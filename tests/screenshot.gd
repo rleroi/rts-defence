@@ -1,7 +1,7 @@
 extends SceneTree
 ## Dev tool: opens the game, builds a barricade line, optionally runs a wave,
 ## saves a screenshot, quits.
-## godot --path . --script tests/screenshot.gd -- /absolute/output.png [sealed] [traps] [economy] [models] [overview] [wave <number>]
+## godot --path . --script tests/screenshot.gd -- /absolute/output.png [sealed] [traps] [economy] [models] [vacant] [overview] [wave <number>]
 
 var _frames := 0
 var _main: Node
@@ -51,6 +51,10 @@ func _process(_delta: float) -> bool:
 			_main._camera_rig.look_at_cell(_main.sim.grid.keep + Vector2i(0, 4))
 			_main._camera_rig.distance = 13.0
 			_main._camera_rig._apply()
+		if args.has("vacant"):
+			# More farms than beds, so the last ones show a vacancy sign.
+			for x in range(74, 86):
+				_main.sim.try_place(Vector2i(x, 52), "farm")
 		if args.has("overview"):
 			_main._camera_rig.distance = 125.0
 			_main._camera_rig._apply()

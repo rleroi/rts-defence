@@ -9,6 +9,7 @@ var _main: Node
 var _failures := 0
 var _count_before := 0
 var _wood_before := 0
+var _vacant := Vector2i(-1, -1)
 
 
 func _initialize() -> void:
@@ -172,7 +173,18 @@ func _process(_delta: float) -> bool:
 		78:
 			_check(sim.stock.wood == _wood_before + sim.trade_lot(), "Buy wood button adds a lot, wood %d" % sim.stock.wood)
 			_check(sim.grid.structures.size() == _count_before + 1, "trade click builds nothing behind the button")
-		80:
+			# Vacant building: more farms than beds, the last one gets a sign.
+			sim.stock.wood = 5000
+			for x in range(60, 75):
+				sim.try_place(Vector2i(x, 52), "farm")
+				if sim.workforce.unstaffed > 0:
+					_vacant = Vector2i(x, 52)
+					break
+			_check(sim.workforce.status(_vacant) == "housing", "farm beyond housing is vacant: %s" % sim.workforce.status(_vacant))
+		140:
+			_check(_main._vacancy_view.sign_reason(_vacant) == "housing", "warning sign over it: '%s'" % _main._vacancy_view.sign_reason(_vacant))
+			_check(_main._structure_info(_vacant).contains("VACANT: no free housing"), "hover text says why")
+			_check(_main._vacancy_view.sign_reason(Vector2i(70, 45)) == "", "no sign over the market")
 			print("%d failed" % _failures)
 			return true
 	return false

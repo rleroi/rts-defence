@@ -26,10 +26,14 @@ var workers: Array[Worker] = []
 var capacity := -1
 ## Gathering buildings that have no worker because housing is full.
 var unstaffed := 0
+## Gathering buildings without a worker: cell -> "housing" (no free bed) or
+## "route" (no way there from the stronghold).
+var vacant: Dictionary = {}
 ## Work and walking speed factor; below 1 when the workers go hungry.
 var pace := 1.0
 
 var _claimed_trees: Dictionary = {}
+var _retry := 0.0
 
 
 func _init(target_grid: Grid) -> void:
@@ -58,13 +62,37 @@ func sync() -> void:
 		staffed.erase(leaving.home)
 		worker_removed.emit(leaving)
 	unstaffed = 0
+	vacant.clear()
 	for cell: Vector2i in grid.structures:
 		var def: Dictionary = grid.structures[cell].def
 		if def.has("gather") and not staffed.has(cell):
 			if capacity >= 0 and workers.size() >= capacity:
 				unstaffed += 1
-			else:
-				_hire(cell, def.gather)
+				vacant[cell] = "housing"
+			elif not _hire(cell, def.gather):
+				vacant[cell] = "route"
+
+
+## Why the gathering building in this cell is not producing, or "" when it is:
+## "housing", "route", "walking" (its worker is on the way) or "no_trees".
+func status(cell: Vector2i) -> String:
+	if vacant.has(cell):
+		return vacant[cell]
+	for worker in workers:
+		if worker.home == cell:
+			if worker.state == Worker.State.TO_HOME:
+				return "walking"
+			return "no_trees" if worker.is_idle() else ""
+	return ""
+
+
+## Buildings waiting for the given reason.
+func vacant_count(reason: String) -> int:
+	var count := 0
+	for cell in vacant:
+		if vacant[cell] == reason:
+			count += 1
+	return count
 
 
 func idle_count() -> int:
@@ -88,6 +116,12 @@ func trees_in_reach(home: Vector2i, gather: Dictionary) -> Array[Vector2i]:
 
 
 func step(delta: float) -> void:
+	# A felled tree or a sold wall may have opened the way to a cut-off building.
+	_retry -= delta
+	if _retry <= 0.0:
+		_retry = IDLE_RETRY_SECONDS
+		if vacant.values().has("route"):
+			sync()
 	delta *= pace
 	for worker in workers:
 		match worker.state:
@@ -129,18 +163,20 @@ func step(delta: float) -> void:
 					worker.state = Worker.State.SEEK
 
 
-func _hire(home: Vector2i, gather: Dictionary) -> void:
+## Sends a worker from the stronghold. Returns false, hiring nobody, when
+## there is no way to the building.
+func _hire(home: Vector2i, gather: Dictionary) -> bool:
 	var worker := Worker.new()
 	worker.home = home
 	worker.gather = gather
 	worker.resource = gather.get("resource", "wood")
 	worker.pos = Vector2(grid.keep) + Vector2(0.5, 0.5)
 	if not _set_path(worker, home, 1000000):
-		# No way from the stronghold: start at the building instead of never arriving.
-		worker.pos = Vector2(home) + Vector2(0.5, 0.5)
+		return false
 	worker.state = Worker.State.TO_HOME
 	workers.append(worker)
 	worker_added.emit(worker)
+	return true
 
 
 func _seek_tree(worker: Worker) -> void:

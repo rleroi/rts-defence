@@ -304,6 +304,33 @@ func test_no_repair_under_attack() -> void:
 	done()
 
 
+func test_vacant_buildings_say_why() -> void:
+	# The right-hand room is closed off by rock; only trees stand in the gap.
+	var rows := ["#########", "#S.K.#..#", "#....T..#", "#....#..#", "#########"]
+	var level := {"grid": make_grid(rows), "gold": 500, "wood": 500, "keep_health": 20, "wave_lines": ["grunt x1"]}
+	var sim := Simulation.new(level, MORE_STRUCTURES, MORE_ENEMIES, 1, {"base_housing": 1})
+	sim.try_place(Vector2i(2, 3), "farm")
+	check_eq(sim.workforce.status(Vector2i(2, 3)), "walking", "worker on the way")
+	for i in 600:
+		sim.step(STEP)
+	check_eq(sim.workforce.status(Vector2i(2, 3)), "", "arrived and working")
+	sim.try_place(Vector2i(4, 3), "farm")
+	check_eq(sim.workforce.status(Vector2i(4, 3)), "housing", "second farm: no bed")
+	check_eq(sim.workforce.vacant_count("housing"), 1, "counted")
+	sim.try_sell(Vector2i(4, 3))
+	sim.try_sell(Vector2i(2, 3))
+	sim.try_place(Vector2i(7, 2), "farm")
+	check_eq(sim.workforce.status(Vector2i(7, 2)), "route", "behind the trees: no way there")
+	check_eq(sim.workforce.workers.size(), 0, "nobody hired for it")
+	check_eq(sim.workforce.unstaffed, 0, "not a housing problem")
+	sim.grid.fell_tree(Vector2i(5, 2))
+	for i in 180:
+		sim.step(STEP)
+	check_eq(sim.workforce.workers.size(), 1, "tree felled: a worker sets out")
+	check(not sim.workforce.vacant.has(Vector2i(7, 2)), "no longer vacant")
+	done()
+
+
 func test_upgrade_needs_resources() -> void:
 	var sim := more_sim(LANE, ["grunt x1"])
 	sim.try_place(Vector2i(4, 1), "spikes")

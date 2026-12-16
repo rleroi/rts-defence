@@ -70,7 +70,9 @@ func _build_terrain() -> void:
 	_add_layer(by_terrain.get(Grid.Terrain.ROCK, []), Vector3(1.0, ROCK_HEIGHT, 1.0), ROCK_HEIGHT * 0.5, rock if rock != null else _flat(ROCK_COLOR))
 	var water := Models.terrain("water")
 	_add_layer(by_terrain.get(Grid.Terrain.WATER, []), Vector3(1.0, 0.1, 1.0), -0.2, water if water != null else _flat(WATER_COLOR))
-	_add_layer(by_terrain.get(Grid.Terrain.PIT, []), Vector3(1.0, 0.1, 1.0), -0.6, _flat(PIT_COLOR))
+	# Pits: a sunken, near-black floor with dark walls down to it.
+	var chasm := Models.terrain("ground", {"color_a": PIT_COLOR, "color_b": Color("1c1a22"), "patch_size": 1.5, "grid_lines": 0.0, "speckle": 0.3})
+	_add_layer(by_terrain.get(Grid.Terrain.PIT, []), Vector3(1.0, 1.0, 1.0), -0.85, chasm if chasm != null else _flat(PIT_COLOR))
 	# Landmarks standing on their tiles.
 	if Models.find("keep") == null:
 		_add_layer(by_terrain.get(Grid.Terrain.KEEP, []), Vector3(0.7, 1.0, 0.7), 0.5, _flat(KEEP_COLOR))

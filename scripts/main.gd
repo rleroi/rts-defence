@@ -20,6 +20,14 @@ const SIM_STEP := 1.0 / 60.0
 const SPEEDS: Array[float] = [1.0, 2.0, 4.0]
 const MAX_STEPS_PER_FRAME := 16
 const WAVE_REPORT_SECONDS := 8.0
+const WORK_STATUS := {
+	"housing": "VACANT: no free housing. Build a house",
+	"route": "VACANT: no way here from the stronghold. Clear trees or open a wall",
+	"walking": "Worker is on the way",
+	"no_trees": "IDLE: no trees left in reach. Sell it or build nearer a forest",
+}
+const VacancyView = preload("res://scripts/view/vacancy_view.gd")
+const Models = preload("res://scripts/view/models.gd")
 const CURSOR_OK := Color(0.4, 1.0, 0.5, 0.45)
 const CURSOR_BAD := Color(1.0, 0.3, 0.25, 0.45)
 const GATE_ACTIVE_COLOR := Color("ff5a3a")
@@ -55,6 +63,7 @@ var _hud_clock := 0.0
 var _shown_wave := 0
 var _gate_labels: Array[Label3D] = []
 var _gate_beacons: Array[MeshInstance3D] = []
+var _vacancy_view: Node3D
 
 
 func _ready() -> void:
@@ -80,6 +89,9 @@ func _ready() -> void:
 	var workers_view := WorkersView.new()
 	add_child(workers_view)
 	workers_view.setup(sim.workforce)
+	_vacancy_view = VacancyView.new()
+	add_child(_vacancy_view)
+	_vacancy_view.setup(sim)
 	_preview = PathPreview.new()
 	add_child(_preview)
 	_range_preview = RangePreview.new()
@@ -328,6 +340,8 @@ func _structure_info(cell: Vector2i) -> String:
 		lines.append("U: upgrade to %s for %s   (Shift+U: all like it)" % [upgrade.get("name", ""), Hud.price_text(upgrade.get("cost", {}))])
 	elif level > 0:
 		lines.append("Fully upgraded")
+	if structure.def.has("gather"):
+		lines.append(WORK_STATUS.get(sim.workforce.status(cell), "Working") + (", workers are hungry (half speed)" if sim.hungry else ""))
 	if structure.has("dealt"):
 		lines.append("%d kills, %d damage dealt" % [int(structure.get("kills", 0)), int(structure.dealt)])
 	if structure.hp < structure.max_hp:
@@ -350,6 +364,13 @@ func _add_gate_labels() -> void:
 		label.position = Grid.cell_to_world(gate[gate.size() / 2]) + Vector3(0.0, 3.0, 0.0)
 		add_child(label)
 		_gate_labels.append(label)
+		var post := Models.find("gate_post")
+		if post != null:
+			for cell: Vector2i in [gate[0], gate[gate.size() - 1]]:
+				var pillar := MeshInstance3D.new()
+				pillar.mesh = post
+				pillar.position = Grid.cell_to_world(cell)
+				add_child(pillar)
 		# Pillar of light over a gate that opens this wave.
 		var material := StandardMaterial3D.new()
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

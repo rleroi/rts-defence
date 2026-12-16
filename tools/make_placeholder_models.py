@@ -5,7 +5,7 @@ Runs inside Blender (it needs bpy), for example from the Scripting tab or:
 
 Every model is one mesh, one cell wide (1 m), origin on the ground at the cell
 centre, Z up. Output: assets/placeholder/placeholder_model_<name>.glb, where
-<name> is a structure type id, "keep", "tree", "site_stone", "site_iron",
+<name> is a structure type id, "keep", "tree", "site_stone", "site_iron", "gate_post",
 "worker" or "enemy_<enemy type id>". scripts/view/models.gd loads them.
 The objects stay in the collection "bulwark_placeholder" for a look around;
 running again replaces them and touches nothing else in the scene.
@@ -341,6 +341,20 @@ m = Model("site_iron")
 m.cone(0.36, 0.14, 0.34, (0, 0, 0.17), "5a4c44", seg=6)
 for (x, y, z, side) in ((0.14, -0.1, 0.3, 0.14), (-0.16, 0.06, 0.26, 0.12), (0.02, 0.16, 0.36, 0.1), (-0.28, -0.24, 0.05, 0.1), (0.3, 0.2, 0.05, 0.09)):
     m.box((side, side, side), (x, y, z), "c8703f", rot=(0.4, 0.3, 0.7))
+add(m)
+
+# Stands at both ends of a spawn gate: dark stone, red banner, a fire on top.
+m = Model("gate_post")
+m.box((0.9, 0.9, 0.25), (0, 0, 0.125), "2a2c33")
+m.cone(0.36, 0.28, 1.9, (0, 0, 1.2), "3a3d45", seg=6)
+m.box((0.8, 0.8, 0.14), (0, 0, 2.2), "2a2c33")
+m.cone(0.3, 0.38, 0.16, (0, 0, 2.35), "1c1d20", seg=8)
+m.cone(0.24, 0.0, 0.5, (0, 0, 2.66), "ff7a1f", seg=6)
+m.cone(0.12, 0.0, 0.34, (0.08, 0.05, 2.6), "ffc23a", seg=5)
+m.box((0.5, 0.04, 0.9), (0, -0.36, 1.45), "8a2f2a")
+m.box((0.5, 0.04, 0.9), (0, 0.36, 1.45), "8a2f2a")
+m.ball(0.1, (0, -0.4, 1.6), "e8e0c8")
+m.ball(0.1, (0, 0.4, 1.6), "e8e0c8")
 add(m)
 
 # ---- People. They face +Y here, which is -Z (forward) in the game. ----

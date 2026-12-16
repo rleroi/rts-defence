@@ -324,6 +324,9 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 			lines.append("%d woodcutter%s idle: no trees in reach" % [idle, "" if idle == 1 else "s"])
 		if simulation.workforce.unstaffed > 0:
 			lines.append("%d building%s without a worker: build houses" % [simulation.workforce.unstaffed, "" if simulation.workforce.unstaffed == 1 else "s"])
+		var cut_off: int = simulation.workforce.vacant_count("route")
+		if cut_off > 0:
+			lines.append("%d building%s without a worker: no way there from the stronghold" % [cut_off, "" if cut_off == 1 else "s"])
 		if simulation.hungry:
 			lines.append("Workers are hungry: half speed, no tax. Build farms")
 	var over := simulation.phase == Simulation.Phase.WON or simulation.phase == Simulation.Phase.LOST
