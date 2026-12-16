@@ -118,6 +118,6 @@ grunt x40 every 0.35, shieldbearer x8 every 1.5 after 6 gate 2, brute x3 every 5
 grunt x60 every 0.3, runner x30 every 0.25 after 5, brute x6 every 4 after 10, sapper x4 every 3 after 8 gate 2, shaman x3 every 4 after 6 gate 3
 grunt x84 every 0.3, shieldbearer x22 every 1.2 after 5, brood_mother x6 every 5 after 10, shaman x6 every 4 after 8, flyer x17 every 1.0 after 20, raider x4 every 2 after 6 gate 2
 grunt x126 every 0.25, runner x56 every 0.2 after 5, brute x14 every 3 after 10, sapper x11 every 2 after 12, scuttler x84 every 0.1 after 25, ram x1 after 30 gate 3
-grunt x140 every 0.25, shieldbearer x42 every 0.8 after 5, shaman x11 every 3 after 8, brood_mother x11 every 4 after 12, flyer x28 every 0.8 after 20, ram x2 every 10 after 30, raider x6 every 2 after 6
+grunt x140 every 0.25, shieldbearer x30 every 1.0 after 5, shaman x8 every 3 after 8, brood_mother x8 every 4 after 12, flyer x24 every 0.8 after 20, ram x2 every 10 after 30, raider x6 every 2 after 6
 grunt x196 every 0.2, runner x84 every 0.2 after 5, brute x22 every 3 after 10, sapper x14 every 2 after 12, shieldbearer x42 every 0.8 after 15, flyer x34 every 0.7 after 20, ram x3 every 8 after 30
 grunt x224 every 0.18, runner x112 every 0.15 after 5, brute x28 every 2.5 after 10, shieldbearer x56 every 0.6 after 10, shaman x17 every 2 after 12, brood_mother x17 every 3 after 15, sapper x17 every 2 after 15, flyer x42 every 0.6 after 20, ram x4 every 8 after 30, warlord x1 after 45 gate 1, raider x8 every 1.5 after 8
