@@ -1,15 +1,18 @@
 extends SceneTree
 ## Dev tool: a scripted player plays a level headless and prints how each wave went.
-## godot --headless --path . --script tests/playtest.gd -- [idle|economy|turtle|ring] [level number]
+## godot --headless --path . --script tests/playtest.gd -- [idle|economy|turtle|lane|ring] [level number]
 ##   idle:    builds nothing
 ##   economy: work buildings, farms and houses only
 ##   turtle:  economy, then archer posts and traps near the stronghold, no maze
+##   lane:    economy, then traps along the last stretch of every route, arrow slits in the
+##            rock beside it and towers a step back; works on any map
 ##   ring:    economy, a barricade ring around the stronghold with one opening, towers
 ##            inside it, traps at the opening, and upgrades with what is left over
 
 const LevelLoader = preload("res://scripts/core/level_loader.gd")
 const Data = preload("res://scripts/core/data.gd")
 const Simulation = preload("res://scripts/sim/simulation.gd")
+const Grid = preload("res://scripts/core/grid.gd")
 
 const STEP := 1.0 / 60.0
 ## Economy build order: [type, cell]. Built strictly in this order.
@@ -157,6 +160,8 @@ func _act() -> void:
 		_act_ring()
 	elif plan == "turtle":
 		_act_turtle()
+	elif plan == "lane":
+		_act_lane()
 
 
 ## The same build order as ECONOMY with spots found on the map: sites nearest
@@ -194,7 +199,69 @@ func _find_economy_spots() -> Array:
 			taken[cell] = true
 			found.append([type_id, cell])
 			break
+	# Trade first: on a map short of wood nothing else gets built without it.
+	for i in found.size():
+		if found[i][0] == "market":
+			found.push_front(found.pop_at(i))
+			break
 	return found
+
+
+## Works on any map: turns the last stretch of every route into a killing lane.
+## Spikes and tar on the route itself, arrow slits in rock beside it, archer
+## posts and later ballistas a step back, fire on tarred ground, then upgrades.
+func _act_lane() -> void:
+	var keep := sim.grid.keep
+	var on_route := {}
+	for route in sim.routes():
+		for cell: Vector2i in route.cells:
+			on_route[cell] = true
+	# Gates of the coming wave first.
+	var order: Array[int] = []
+	for i in sim.gates_in_wave(sim.wave_index):
+		order.append(i)
+	for i in sim.gates.size():
+		if not order.has(i):
+			order.append(i)
+	var depth := 14 + sim.wave_index * 3
+	for gate_index in order:
+		var cells: Array = sim.routes()[gate_index].cells
+		for back in range(3, depth):
+			var index := cells.size() - 1 - back
+			if index <= 2:
+				break
+			var cell: Vector2i = cells[index]
+			if _free(cell):
+				if back % 5 == 0:
+					sim.try_place(cell, "tar_pit")
+				elif back % 5 == 1 and sim.stock["iron"] >= 5 and sim.gold >= 80:
+					sim.try_place(cell, "fire_vent")
+				elif back % 2 == 0 and sim.gold >= 40:
+					sim.try_place(cell, "spike_trap")
+			for offset in Grid.NEIGHBORS:
+				var beside: Vector2i = cell + offset
+				if sim.grid.get_terrain(beside) == Grid.Terrain.ROCK and _free(beside) and sim.gold >= 60:
+					sim.try_place(beside, "arrow_slits")
+			if back % 3 == 0:
+				for offset in [Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2)]:
+					var post: Vector2i = cell + offset
+					if on_route.has(post) or not _free(post) or (post - keep).length() < 2.0:
+						continue
+					var near_route := false
+					for step in Grid.NEIGHBORS:
+						if on_route.has(post + step):
+							near_route = true
+					if near_route:
+						continue
+					if back % 9 == 0 and sim.wave_index >= 3 and sim.gold >= 160:
+						sim.try_place(post, "ballista")
+					elif sim.gold >= 60:
+						sim.try_place(post, "archer_post")
+					break
+	for type_id in UPGRADE_ORDER:
+		for cell: Vector2i in sim.grid.structures.keys():
+			if sim.grid.structures[cell].type == type_id and sim.gold >= 200:
+				sim.try_upgrade(cell)
 
 
 func _act_turtle() -> void:

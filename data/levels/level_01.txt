@@ -111,9 +111,9 @@ map:
 waves:
 ; One wave per line. Groups separated by commas:
 ;   <enemy> x<count> [every <seconds>] [after <seconds>] [gate <number>]
-grunt x16 every 0.8 gate 3
-grunt x24 every 0.6 gate 2, runner x10 every 0.4 after 8 gate 1
-grunt x36 every 0.4 gate 4, runner x16 every 0.3 after 6 gate 3, brute x2 every 5 after 12 gate 2, scuttler x16 every 0.2 after 15 gate 1
+grunt x12 every 0.9 gate 3
+grunt x20 every 0.6 gate 2, runner x8 every 0.4 after 8 gate 1
+grunt x30 every 0.5 gate 4, runner x10 every 0.4 after 6 gate 3, brute x2 every 5 after 12 gate 2, scuttler x10 every 0.3 after 15 gate 1
 grunt x40 every 0.35, shieldbearer x8 every 1.5 after 6 gate 2, brute x3 every 5 after 12 gate 4, flyer x6 every 1.5 after 15 gate 1, raider x3 every 2 after 10 gate 3
 grunt x60 every 0.3, runner x30 every 0.25 after 5, brute x6 every 4 after 10, sapper x4 every 3 after 8 gate 2, shaman x3 every 4 after 6 gate 3
 grunt x84 every 0.3, shieldbearer x22 every 1.2 after 5, brood_mother x6 every 5 after 10, shaman x6 every 4 after 8, flyer x17 every 1.0 after 20, raider x4 every 2 after 6 gate 2
