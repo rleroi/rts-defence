@@ -331,6 +331,16 @@ func test_vacant_buildings_say_why() -> void:
 	done()
 
 
+func test_flight_gates() -> void:
+	var rows := ["#########", "#S..K..S#", "#########"]
+	var sim := more_sim(rows, ["grunt x2, flyer x1 gate 1", "grunt x1", "flyer x2"])
+	check_eq(sim.flight_gates(0), [0] as Array[int], "only the gate that sends flyers (gate 1 in the level text is the first)")
+	check_eq(sim.flight_gates(1), [] as Array[int], "no flyers, no line")
+	check_eq(sim.flight_gates(2), [0, 1] as Array[int], "flyers from every gate")
+	check_eq(sim.flight_gates(9), [] as Array[int], "past the last wave")
+	done()
+
+
 func test_upgrade_needs_resources() -> void:
 	var sim := more_sim(LANE, ["grunt x1"])
 	sim.try_place(Vector2i(4, 1), "spikes")

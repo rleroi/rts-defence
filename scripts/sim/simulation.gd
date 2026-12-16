@@ -601,6 +601,21 @@ func gate_groups(wave: int, gate_index: int) -> Array[Dictionary]:
 	return groups
 
 
+## Gates that send flyers in the given wave. Flyers go straight from the gate
+## to the Keep over everything, so the walking route says nothing about them.
+func flight_gates(wave: int) -> Array[int]:
+	var found: Array[int] = []
+	if wave < 0 or wave >= waves.size():
+		return found
+	for group in waves[wave]:
+		if not enemy_defs.get(group.type, {}).get("flying", false):
+			continue
+		for i in gates.size():
+			if (group.gate < 0 or group.gate == i) and not found.has(i):
+				found.append(i)
+	return found
+
+
 ## Rating after a victory: 3 stars with at least 80% of the Keep left, 2 with 40%, else 1.
 func stars() -> int:
 	var share := float(keep_health) / maxf(float(max_keep_health), 1.0)

@@ -2,6 +2,7 @@ extends Node3D
 ## Draws the one route all enemies from each spawn gate follow, as a line with
 ## pulses running toward the stronghold.
 ## Green: open route. Red with markers: sealed, enemies break the marked structures.
+## Light blue, raised: the straight line flyers take from a gate.
 
 const Grid = preload("res://scripts/core/grid.gd")
 
@@ -12,6 +13,9 @@ const INACTIVE_ALPHA := 0.3
 const HALF_WIDTH := 0.12
 const RIBBON_Y := 0.12
 const MARKER_Y := 1.25
+## Flyers: a straight line in the sky, in another colour.
+const FLIGHT_COLOR := Color(0.5, 0.85, 1.0, 0.85)
+const FLIGHT_Y := 1.6
 
 var _shader: Shader
 
@@ -31,7 +35,14 @@ func show_routes(routes: Array) -> void:
 			_add_marker(cell)
 
 
-func _add_ribbon(cells: Array, color: Color) -> void:
+## Straight lines from each of these cells to the Keep, at flying height.
+## Call after show_routes, which clears everything drawn before.
+func show_flights(from_cells: Array, keep: Vector2i) -> void:
+	for from: Vector2i in from_cells:
+		_add_ribbon([from, keep], FLIGHT_COLOR, FLIGHT_Y)
+
+
+func _add_ribbon(cells: Array, color: Color, height: float = RIBBON_Y) -> void:
 	var material := ShaderMaterial.new()
 	material.shader = _flow_shader()
 	material.set_shader_parameter("color", color)
@@ -39,8 +50,8 @@ func _add_ribbon(cells: Array, color: Color) -> void:
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, material)
 	var walked := 0.0
 	for i in cells.size() - 1:
-		var from := Grid.cell_to_world(cells[i]) + Vector3(0.0, RIBBON_Y, 0.0)
-		var to := Grid.cell_to_world(cells[i + 1]) + Vector3(0.0, RIBBON_Y, 0.0)
+		var from := Grid.cell_to_world(cells[i]) + Vector3(0.0, height, 0.0)
+		var to := Grid.cell_to_world(cells[i + 1]) + Vector3(0.0, height, 0.0)
 		var length := from.distance_to(to)
 		var along := (to - from).normalized() * HALF_WIDTH
 		var side := Vector3(-along.z, 0.0, along.x)

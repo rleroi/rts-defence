@@ -281,6 +281,10 @@ func _on_routes_changed() -> void:
 	for i in _routes.size():
 		_routes[i]["active"] = used.has(i)
 	_preview.show_routes(_routes)
+	var flight_starts: Array[Vector2i] = []
+	for i in sim.flight_gates(sim.wave_index):
+		flight_starts.append(sim.gates[i][sim.gates[i].size() / 2])
+	_preview.show_flights(flight_starts, grid.keep)
 	# Gates the coming wave uses stand out: bright label with what they send, and a beacon.
 	var over := sim.phase == Simulation.Phase.WON or sim.phase == Simulation.Phase.LOST
 	for i in _gate_labels.size():
