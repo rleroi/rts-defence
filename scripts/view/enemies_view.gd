@@ -4,6 +4,9 @@ extends Node3D
 const Simulation = preload("res://scripts/sim/simulation.gd")
 const Enemy = preload("res://scripts/sim/enemy.gd")
 
+const HEALTH_FULL := Color("4fd65a")
+const HEALTH_LOW := Color("e0392b")
+
 var _nodes: Dictionary = {}  # Enemy -> MeshInstance3D
 
 
@@ -17,6 +20,12 @@ func _process(_delta: float) -> void:
 		var node: MeshInstance3D = _nodes[enemy]
 		var at := enemy.position()
 		node.position = Vector3(at.x, node.mesh.height * 0.5, at.y)
+		var fraction := clampf(enemy.hp / enemy.max_hp, 0.0, 1.0)
+		var bar: MeshInstance3D = node.get_node("HealthBar")
+		bar.visible = fraction < 1.0
+		if bar.visible:
+			bar.scale.x = maxf(fraction, 0.02)
+			bar.mesh.material.albedo_color = HEALTH_LOW.lerp(HEALTH_FULL, fraction)
 
 
 func _on_spawned(enemy: Enemy) -> void:
@@ -32,6 +41,18 @@ func _on_spawned(enemy: Enemy) -> void:
 	node.position = Vector3(at.x, mesh.height * 0.5, at.y)
 	add_child(node)
 	_nodes[enemy] = node
+	var bar_material := StandardMaterial3D.new()
+	bar_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var bar_mesh := BoxMesh.new()
+	bar_mesh.size = Vector3(0.5, 0.06, 0.1)
+	bar_mesh.material = bar_material
+	var bar := MeshInstance3D.new()
+	bar.name = "HealthBar"
+	bar.mesh = bar_mesh
+	bar.position = Vector3(0.0, mesh.height * 0.5 + 0.2, 0.0)
+	bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bar.visible = false
+	node.add_child(bar)
 
 
 func _on_removed(enemy: Enemy) -> void:

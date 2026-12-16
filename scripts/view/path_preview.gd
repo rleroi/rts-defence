@@ -7,7 +7,7 @@ const Grid = preload("res://scripts/core/grid.gd")
 const OPEN_COLOR := Color(0.35, 0.95, 0.45, 0.9)
 const SEALED_COLOR := Color(1.0, 0.25, 0.2, 0.9)
 const HALF_WIDTH := 0.09
-const RIBBON_Y := 0.04
+const RIBBON_Y := 0.12
 const MARKER_Y := 1.25
 
 

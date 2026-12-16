@@ -10,10 +10,13 @@ const GridView = preload("res://scripts/view/grid_view.gd")
 const EnemiesView = preload("res://scripts/view/enemies_view.gd")
 const CameraRig = preload("res://scripts/view/camera_rig.gd")
 const PathPreview = preload("res://scripts/view/path_preview.gd")
+const RangePreview = preload("res://scripts/view/range_preview.gd")
+const EffectsView = preload("res://scripts/view/effects_view.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 
 const LEVEL_PATH := "res://data/levels/level_01.txt"
 const SIM_STEP := 1.0 / 60.0
+const SPEEDS: Array[float] = [1.0, 2.0, 4.0]
 const MAX_STEPS_PER_FRAME := 16
 const CURSOR_OK := Color(0.4, 1.0, 0.5, 0.45)
 const CURSOR_BAD := Color(1.0, 0.3, 0.25, 0.45)
@@ -30,6 +33,8 @@ var paused := false
 
 var _camera_rig: CameraRig
 var _preview: PathPreview
+var _range_preview: RangePreview
+var _hovered := Grid.INVALID_CELL
 var _hud: Hud
 var _cursor: MeshInstance3D
 var _cursor_material: StandardMaterial3D
@@ -62,6 +67,11 @@ func _ready() -> void:
 	enemies_view.setup(sim)
 	_preview = PathPreview.new()
 	add_child(_preview)
+	_range_preview = RangePreview.new()
+	add_child(_range_preview)
+	var effects := EffectsView.new()
+	add_child(effects)
+	effects.setup(sim)
 	_camera_rig = CameraRig.new()
 	add_child(_camera_rig)
 	_camera_rig.frame_board(grid.width, grid.height)
@@ -70,6 +80,9 @@ func _ready() -> void:
 	_hud = Hud.new()
 	add_child(_hud)
 	_hud.start_wave_pressed.connect(_start_wave)
+	_hud.set_build_menu(structure_defs)
+	_hud.structure_selected.connect(_select)
+	_select(selected_type)
 
 	sim.routes_changed.connect(_on_routes_changed)
 	sim.state_changed.connect(func(): _hud_dirty = true)
@@ -112,14 +125,17 @@ func _unhandled_input(event: InputEvent) -> void:
 					_start_wave()
 				else:
 					paused = not paused
-			KEY_1:
-				speed = 1.0
-			KEY_2:
-				speed = 2.0
-			KEY_3:
-				speed = 4.0
+			KEY_BRACKETLEFT:
+				speed = SPEEDS[maxi(SPEEDS.find(speed) - 1, 0)]
+			KEY_BRACKETRIGHT:
+				speed = SPEEDS[mini(SPEEDS.find(speed) + 1, SPEEDS.size() - 1)]
 			KEY_R:
 				get_tree().reload_current_scene()
+			_:
+				var number: int = event.physical_keycode - KEY_1
+				var types := structure_defs.keys()
+				if number >= 0 and number < types.size():
+					_select(types[number])
 		_hud_dirty = true
 		return
 	if not event is InputEventMouseButton:
@@ -138,6 +154,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		_paint = Paint.NONE
 
 
+func _select(type_id: String) -> void:
+	selected_type = type_id
+	_hovered = Grid.INVALID_CELL
+	_hud.set_selected(type_id)
+
+
 func _start_wave() -> void:
 	paused = false
 	sim.start_wave()
@@ -152,6 +174,7 @@ func _try_place(cell: Vector2i) -> void:
 
 
 func _on_routes_changed() -> void:
+	_hovered = Grid.INVALID_CELL
 	_routes = sim.routes()
 	_preview.show_routes(_routes)
 	_hud_dirty = true
@@ -173,10 +196,21 @@ func _mouse_cell() -> Vector2i:
 func _update_cursor(cell: Vector2i) -> void:
 	_cursor.visible = grid.in_bounds(cell)
 	if not _cursor.visible:
+		_range_preview.show_cells([])
+		_hovered = Grid.INVALID_CELL
 		return
 	var ok := sim.place_error(cell, selected_type) == ""
 	_cursor_material.albedo_color = CURSOR_OK if ok else CURSOR_BAD
-	_cursor.position = Grid.cell_to_world(cell) + Vector3(0.0, 0.08, 0.0)
+	var lift := GridView.ROCK_HEIGHT if grid.get_terrain(cell) == Grid.Terrain.ROCK else 0.0
+	_cursor.position = Grid.cell_to_world(cell) + Vector3(0.0, lift + 0.08, 0.0)
+	if cell != _hovered:
+		_hovered = cell
+		# Reach of the structure under the cursor, or of the one about to be built.
+		var existing = grid.structure_at(cell)
+		var type_id: String = existing.type if existing != null else selected_type
+		var can_show: bool = existing != null or grid.place_error(cell, structure_defs.get(type_id, {})) == ""
+		var no_cells: Array[Vector2i] = []
+		_range_preview.show_cells(sim.covered_cells(cell, type_id) if can_show else no_cells)
 
 
 func _add_cursor() -> void:

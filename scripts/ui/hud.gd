@@ -5,9 +5,10 @@ extends CanvasLayer
 const Simulation = preload("res://scripts/sim/simulation.gd")
 
 signal start_wave_pressed
+signal structure_selected(type_id: String)
 
 const FLASH_SECONDS := 2.0
-const HELP_TEXT := "Left mouse: build (drag to paint)   Right mouse: sell   Space: start wave / pause   1 2 3: speed   WASD: pan   Q/E: rotate   Wheel: zoom   R: restart"
+const HELP_TEXT := "Left mouse: build (drag to paint)   Right mouse: sell   1-9: pick structure   Space: start wave / pause   [ ]: speed   WASD: pan   Q/E: rotate   Wheel: zoom   R: restart"
 
 var _status: Label
 var _help: Label
@@ -15,6 +16,8 @@ var _flash: Label
 var _banner: Label
 var _start_button: Button
 var _flash_left := 0.0
+var _menu: HBoxContainer
+var _menu_buttons: Dictionary = {}
 
 
 func _init() -> void:
@@ -73,6 +76,37 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 		_banner.text = "VICTORY\nPress R to play again"
 	elif simulation.phase == Simulation.Phase.LOST:
 		_banner.text = "THE KEEP HAS FALLEN\nPress R to try again"
+
+
+## One toggle button per structure type, numbered in file order.
+func set_build_menu(structure_defs: Dictionary) -> void:
+	_menu = HBoxContainer.new()
+	_menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_menu.add_theme_constant_override("separation", 8)
+	_menu.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE)
+	_menu.offset_top = -100.0
+	_menu.offset_bottom = -52.0
+	_menu.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	add_child(_menu)
+	var group := ButtonGroup.new()
+	var number := 1
+	for type_id: String in structure_defs:
+		var def: Dictionary = structure_defs[type_id]
+		var button := Button.new()
+		button.text = "%d  %s  %dg" % [number, def.get("name", type_id), int(def.get("cost", {}).get("gold", 0))]
+		button.toggle_mode = true
+		button.button_group = group
+		button.focus_mode = Control.FOCUS_NONE
+		button.add_theme_font_size_override("font_size", 18)
+		button.pressed.connect(func(): structure_selected.emit(type_id))
+		_menu.add_child(button)
+		_menu_buttons[type_id] = button
+		number += 1
+
+
+func set_selected(type_id: String) -> void:
+	if _menu_buttons.has(type_id):
+		_menu_buttons[type_id].set_pressed_no_signal(true)
 
 
 func flash(message: String) -> void:

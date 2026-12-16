@@ -9,6 +9,10 @@ const Waves = preload("res://scripts/sim/waves.gd")
 
 signal enemy_spawned(enemy: Enemy)
 signal enemy_removed(enemy: Enemy)
+## A ranged structure hit an enemy.
+signal shot_fired(from_cell: Vector2i, enemy: Enemy)
+## A floor trap went off.
+signal trap_triggered(cell: Vector2i)
 ## Gold, Keep health, phase or wave number changed.
 signal state_changed
 ## Flow fields were recomputed; predicted routes may differ.
@@ -88,9 +92,10 @@ func place_error(cell: Vector2i, type_id: String) -> String:
 	var error := grid.place_error(cell, structure_defs[type_id])
 	if error != "":
 		return error
-	for enemy in enemies:
-		if enemy.cell == cell or enemy.target == cell:
-			return "Enemies in the way"
+	if structure_defs[type_id].get("blocks_path", false):
+		for enemy in enemies:
+			if enemy.cell == cell or enemy.target == cell:
+				return "Enemies in the way"
 	if gold < gold_cost(type_id):
 		return "Not enough gold"
 	return ""
@@ -125,6 +130,32 @@ func try_sell(cell: Vector2i) -> bool:
 	return true
 
 
+## Cells a ranged structure of this type would cover from this cell.
+## line: straight out in four directions until rock, water, pit or a blocking structure.
+## radius: every walkable cell within range; shots fly over obstacles.
+func covered_cells(cell: Vector2i, type_id: String) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	var attack: Dictionary = structure_defs.get(type_id, {}).get("attack", {})
+	if attack.is_empty():
+		return cells
+	var reach := float(attack.get("range", 1.0))
+	if attack.get("pattern", "radius") == "line":
+		for offset in Grid.NEIGHBORS:
+			for i in range(1, int(reach) + 1):
+				var covered: Vector2i = cell + offset * i
+				if not grid.is_walkable(covered) or grid.blocker_at(covered) != null:
+					break
+				cells.append(covered)
+	else:
+		var span := int(ceil(reach))
+		for dy in range(-span, span + 1):
+			for dx in range(-span, span + 1):
+				var covered := cell + Vector2i(dx, dy)
+				if (dx != 0 or dy != 0) and Vector2(dx, dy).length() <= reach and grid.is_walkable(covered):
+					cells.append(covered)
+	return cells
+
+
 # --- Waves ------------------------------------------------------------------
 
 func start_wave() -> bool:
@@ -147,8 +178,12 @@ func step(delta: float) -> void:
 		_flow_timer -= delta
 		if _flow_timer <= 0.0:
 			_refresh_flow()
+	_step_structures(delta)
 	for i in range(enemies.size() - 1, -1, -1):
 		var enemy := enemies[i]
+		if enemy.hp <= 0.0:
+			gold += int(enemy.def.get("reward", 0))
+			state_changed.emit()
 		if _step_enemy(enemy, delta):
 			enemies.remove_at(i)
 			enemy_removed.emit(enemy)
@@ -178,6 +213,9 @@ func _step_enemy(enemy: Enemy, delta: float) -> bool:
 		return true
 	enemy.attacking = false
 	var budget := enemy.speed * delta
+	var underfoot = grid.structure_at(enemy.occupied_cell())
+	if underfoot != null and underfoot.def.has("slow"):
+		budget *= float(underfoot.def.slow)
 	while budget > 0.0:
 		if enemy.target == enemy.cell:
 			if enemy.cell == grid.keep:
@@ -203,6 +241,54 @@ func _step_enemy(enemy: Enemy, delta: float) -> bool:
 			enemy.cell = enemy.target
 			enemy.progress = 0.0
 	return false
+
+
+## Floor traps and ranged structures act on enemies.
+func _step_structures(delta: float) -> void:
+	if grid.structures.is_empty():
+		return
+	var by_cell := {}
+	for enemy in enemies:
+		var at := enemy.occupied_cell()
+		if not by_cell.has(at):
+			by_cell[at] = []
+		by_cell[at].append(enemy)
+	for cell: Vector2i in grid.structures:
+		var structure: Dictionary = grid.structures[cell]
+		var cooldown := float(structure.get("cooldown", 0.0))
+		if cooldown > 0.0:
+			structure["cooldown"] = cooldown - delta
+			continue
+		var def: Dictionary = structure.def
+		if def.has("damage"):
+			if not by_cell.has(cell):
+				continue
+			for enemy in by_cell[cell]:
+				enemy.hp -= float(def.damage)
+			structure["cooldown"] = float(def.get("cooldown", 1.0))
+			trap_triggered.emit(cell)
+		elif def.has("attack"):
+			var target := _pick_target(cell, structure.type, by_cell)
+			if target == null:
+				continue
+			target.hp -= float(def.attack.get("damage", 0.0))
+			structure["cooldown"] = float(def.attack.get("cooldown", 1.0))
+			shot_fired.emit(cell, target)
+
+
+## The living enemy in reach that is closest to the Keep.
+func _pick_target(cell: Vector2i, type_id: String, by_cell: Dictionary) -> Enemy:
+	var best: Enemy = null
+	var best_distance := INF
+	for covered in covered_cells(cell, type_id):
+		for enemy: Enemy in by_cell.get(covered, []):
+			if enemy.hp <= 0.0:
+				continue
+			var distance := flow.breach[grid.index(covered)]
+			if distance < best_distance:
+				best_distance = distance
+				best = enemy
+	return best
 
 
 func _mark_flow_dirty() -> void:

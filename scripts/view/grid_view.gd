@@ -12,6 +12,7 @@ const SPAWN_COLOR := Color("8a2f2a")
 const KEEP_COLOR := Color("d9b23c")
 const WOOD_COLOR := Color("2f5a33")
 const STONE_COLOR := Color("9aa0a8")
+const ROCK_HEIGHT := 1.3
 const HEALTH_FULL := Color("4fd65a")
 const HEALTH_LOW := Color("e0392b")
 
@@ -45,7 +46,7 @@ func _build_terrain() -> void:
 	_add_layer(by_terrain.get(Grid.Terrain.KEEP, []), floor_size, -0.05, KEEP_COLOR)
 	_add_layer(by_terrain.get(Grid.Terrain.RESOURCE_WOOD, []), floor_size, -0.05, WOOD_COLOR)
 	_add_layer(by_terrain.get(Grid.Terrain.RESOURCE_STONE, []), floor_size, -0.05, STONE_COLOR)
-	_add_layer(by_terrain.get(Grid.Terrain.ROCK, []), Vector3(1.0, 1.3, 1.0), 0.65, ROCK_COLOR)
+	_add_layer(by_terrain.get(Grid.Terrain.ROCK, []), Vector3(1.0, ROCK_HEIGHT, 1.0), ROCK_HEIGHT * 0.5, ROCK_COLOR)
 	_add_layer(by_terrain.get(Grid.Terrain.WATER, []), Vector3(1.0, 0.1, 1.0), -0.2, WATER_COLOR)
 	_add_layer(by_terrain.get(Grid.Terrain.PIT, []), Vector3(1.0, 0.1, 1.0), -0.6, PIT_COLOR)
 	# Landmarks standing on their tiles.
@@ -80,14 +81,17 @@ func _on_structure_added(cell: Vector2i) -> void:
 		return
 	var def: Dictionary = structure.def
 	var height := float(def.get("height", 0.7))
+	var width := float(def.get("width", 0.9))
+	# Rock-mounted structures sit on top of the rock block.
+	var base_y := ROCK_HEIGHT if grid.get_terrain(cell) == Grid.Terrain.ROCK else 0.0
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color(str(def.get("color", "b5803c")))
 	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.9, height, 0.9)
+	mesh.size = Vector3(width, height, width)
 	mesh.material = material
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
-	node.position = Grid.cell_to_world(cell) + Vector3(0.0, height * 0.5, 0.0)
+	node.position = Grid.cell_to_world(cell) + Vector3(0.0, base_y + height * 0.5, 0.0)
 	add_child(node)
 	_structure_nodes[cell] = node
 	# Health bar, hidden until the structure takes damage.

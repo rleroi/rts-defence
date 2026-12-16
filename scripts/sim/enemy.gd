@@ -30,3 +30,8 @@ func _init(enemy_type: String, enemy_def: Dictionary, spawn_cell: Vector2i) -> v
 ## Position in board units (cell centre is x + 0.5, y + 0.5).
 func position() -> Vector2:
 	return Vector2(cell).lerp(Vector2(target), progress) + Vector2(0.5, 0.5) + offset
+
+
+## The cell this enemy counts as standing in, for traps and targeting.
+func occupied_cell() -> Vector2i:
+	return cell if progress < 0.5 else target

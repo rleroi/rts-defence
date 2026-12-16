@@ -77,12 +77,20 @@ func blocker_at(cell: Vector2i):
 
 
 ## Empty string when the structure may be placed, otherwise the reason it may not.
-func place_error(cell: Vector2i, _def: Dictionary) -> String:
+func place_error(cell: Vector2i, def: Dictionary) -> String:
 	if not in_bounds(cell):
 		return "Outside the map"
 	if structures.has(cell):
 		return "Cell already occupied"
-	match get_terrain(cell):
+	var terrain := get_terrain(cell)
+	if def.get("placement", "floor") == "rock":
+		if terrain != Terrain.ROCK:
+			return "Must be mounted on rock"
+		for offset in NEIGHBORS:
+			if is_walkable(cell + offset):
+				return ""
+		return "Needs open ground beside it"
+	match terrain:
 		Terrain.FLOOR:
 			return ""
 		Terrain.ROCK:
