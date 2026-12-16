@@ -19,6 +19,9 @@ signal trap_triggered(cell: Vector2i)
 signal state_changed
 ## Flow fields were recomputed; predicted routes may differ.
 signal routes_changed
+## Something the player did succeeded: place, sell, upgrade, repair, repair_all,
+## trade, wave_start. For replay logs.
+signal player_action(kind: String, data: Dictionary)
 ## A wave was beaten. report: { wave, kills, gold, keep_lost, leaks { enemy type: count } }.
 signal wave_ended(report: Dictionary)
 
@@ -95,12 +98,16 @@ var errors: Array[String] = []
 
 var _pending: Array[Dictionary] = []
 var _wave_time := 0.0
+## Seconds of simulation since the level began.
+var clock := 0.0
 var _spawn_count := 0
 var _flow_dirty := false
 var _flow_timer := 0.0
 var _rng := RandomNumberGenerator.new()
 var _def_cache: Dictionary = {}
 var _seen_blockers := 0
+## True while the player's own sale removes a structure (not an enemy).
+var selling := false
 ## Tally of the running wave, sent with wave_ended.
 var wave_report := {"wave": 0, "kills": 0, "gold": 0, "keep_lost": 0, "leaks": {}}
 var _cover_version := 0
@@ -204,6 +211,7 @@ func try_place(cell: Vector2i, type_id: String) -> String:
 	_pay(cost_of(type_id))
 	grid.place(cell, type_id, structure_defs[type_id])
 	state_changed.emit()
+	player_action.emit("place", {"cell": [cell.x, cell.y], "type": type_id})
 	return ""
 
 
@@ -229,8 +237,12 @@ func try_sell(cell: Vector2i) -> bool:
 	var value := sell_value(cell)
 	for resource in value:
 		stock[resource] += value[resource]
+	var sold_type: String = grid.structure_at(cell).type
+	selling = true
 	grid.remove(cell)
+	selling = false
 	state_changed.emit()
+	player_action.emit("sell", {"cell": [cell.x, cell.y], "type": sold_type, "value": value})
 	return true
 
 
@@ -264,6 +276,7 @@ func try_repair(cell: Vector2i) -> String:
 	grid.repair(cell)
 	_refresh_flow()
 	state_changed.emit()
+	player_action.emit("repair", {"cell": [cell.x, cell.y], "type": structure.type})
 	return ""
 
 
@@ -280,6 +293,7 @@ func repair_all() -> int:
 	if repaired > 0:
 		_refresh_flow()
 		state_changed.emit()
+		player_action.emit("repair_all", {"count": repaired})
 	return repaired
 
 
@@ -347,6 +361,7 @@ func try_upgrade(cell: Vector2i) -> String:
 	_pay(next_upgrade(cell).get("cost", {}))
 	grid.upgrade(cell, def_at_level(structure.type, int(structure.get("level", 0)) + 1))
 	state_changed.emit()
+	player_action.emit("upgrade", {"cell": [cell.x, cell.y], "type": structure.type, "level": int(structure.level)})
 	return ""
 
 
@@ -428,6 +443,7 @@ func try_trade(resource: String, buying: bool) -> String:
 		stock[resource] -= lot
 		stock.gold += price
 	state_changed.emit()
+	player_action.emit("trade", {"resource": resource, "buying": buying})
 	return ""
 
 
@@ -536,11 +552,18 @@ func start_wave() -> bool:
 ## Starts the next wave now and pays a bonus for the countdown time given up.
 func call_wave_early() -> bool:
 	var bonus := int(maxf(countdown, 0.0) * EARLY_CALL_BONUS) if has_countdown() else 0
+	var early := maxf(countdown, 0.0) if has_countdown() else 0.0
 	if not start_wave():
 		return false
 	stock.gold += bonus
+	player_action.emit("call_early", {"wave": wave_index, "seconds_early": snappedf(early, 0.1), "bonus": bonus})
 	state_changed.emit()
 	return true
+
+
+## Seconds since the running (or last) wave began.
+func wave_seconds() -> float:
+	return _wave_time
 
 
 ## Compass name of a gate, from where it lies on the map: North, East, South or West.
@@ -629,6 +652,7 @@ func has_countdown() -> bool:
 func step(delta: float) -> void:
 	if phase == Phase.WON or phase == Phase.LOST:
 		return
+	clock += delta
 	_step_economy(delta)
 	workforce.step(delta)
 	if _flow_dirty:

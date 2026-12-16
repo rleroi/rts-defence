@@ -4,12 +4,15 @@ extends SceneTree
 ## Runs without a window, so it does not disturb a game being played:
 ## godot --headless --path . --script tests/input_check.gd
 
+const Grid = preload("res://scripts/core/grid.gd")
+
 var _frames := 0
 var _main: Node
 var _failures := 0
 var _count_before := 0
 var _wood_before := 0
 var _vacant := Vector2i(-1, -1)
+var _pick := Vector2i(72, 49)
 
 
 func _initialize() -> void:
@@ -185,6 +188,27 @@ func _process(_delta: float) -> bool:
 			_check(_main._vacancy_view.sign_reason(_vacant) == "housing", "warning sign over it: '%s'" % _main._vacancy_view.sign_reason(_vacant))
 			_check(_main._structure_info(_vacant).contains("VACANT: no free housing"), "hover text says why")
 			_check(_main._vacancy_view.sign_reason(Vector2i(70, 45)) == "", "no sign over the market")
+			# Click a structure: it is selected and its buttons work.
+			sim.stock = {"gold": 5000, "wood": 5000, "stone": 5000, "iron": 5000, "food": 5000}
+			_check(sim.try_place(_pick, "archer_post") == "", "archer post placed for the selection check")
+			_count_before = sim.grid.structures.size()
+			_move(_pick)
+		142:
+			_button(_pick, MOUSE_BUTTON_LEFT, true)
+		144:
+			_button(_pick, MOUSE_BUTTON_LEFT, false)
+		150:
+			_check(_main._selected == _pick, "left click on a structure selects it")
+			_check(sim.grid.structures.size() == _count_before, "and builds nothing")
+			_check(_main._hud._actions.visible, "action buttons show")
+			_click_at(_main._hud._action_buttons["upgrade"].get_global_rect().get_center())
+		156:
+			_check(sim.grid.structure_at(_pick).level == 1, "Upgrade button upgrades it")
+			_check(_main._hud._action_buttons["repair"].disabled, "Repair button is greyed out on an undamaged structure")
+			_click_at(_main._hud._action_buttons["sell"].get_global_rect().get_center())
+		162:
+			_check(sim.grid.structure_at(_pick) == null, "Sell button sells it")
+			_check(_main._selected == Grid.INVALID_CELL and not _main._hud._actions.visible, "selection and buttons gone")
 			print("%d failed" % _failures)
 			return true
 	return false

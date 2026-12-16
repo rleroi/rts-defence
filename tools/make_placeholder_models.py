@@ -58,6 +58,12 @@ def linear(hex_color):
     return [(int(hex_color[i:i + 2], 16) / 255.0) ** 2.2 for i in (0, 2, 4)] + [1.0]
 
 
+def use_colors(data):
+    """Makes the "Color" layer the one that viewports and renders show."""
+    data.color_attributes.active_color = data.color_attributes["Color"]
+    data.color_attributes.render_color_index = data.color_attributes.find("Color")
+
+
 class Model:
     """One mesh with one surface. Parts are coloured per face through vertex
     colours, so a crowd of them costs one draw call per model."""
@@ -101,6 +107,7 @@ class Model:
         self.mesh.to_mesh(data)
         self.mesh.free()
         data.materials.append(paint_material())
+        use_colors(data)
         made_object = bpy.data.objects.new("placeholder_model_" + self.name, data)
         collection.objects.link(made_object)
         for other in bpy.context.view_layer.objects:
@@ -464,5 +471,72 @@ add(m)
 m, hand, top = person("worker", 0.6, 0.24, "e0b890", "3f7fd9")
 m.cone(0.13, 0.03, 0.08, (0, 0.02, top - 0.03), "c9b24a", seg=8)
 add(m)
+
+
+# ---- HUD badges rendered from models that have no drawn icon ----
+
+BADGES = ["enemy_raider"]
+BADGE_SIZE = 96
+
+
+def render_badge(name):
+    """Front view of a model on a round dark medal, written as
+    placeholder_icon_<name>.png. Uses a scene of its own, removed afterwards."""
+    source = bpy.data.objects["placeholder_model_" + name]
+    top = max(corner[2] for corner in source.bound_box)
+    half = top * 0.62
+    scene = bpy.data.scenes.new("placeholder_badge")
+    made = []
+    figure = bpy.data.objects.new("badge_figure", source.data)
+    scene.collection.objects.link(figure)
+    made.append(figure)
+    medal = bmesh.new()
+    layer = medal.loops.layers.float_color.new("Color")
+    for (radius, back, color) in ((half * 1.0, -0.6, "d9a84a"), (half * 0.88, -0.55, "2a3040")):
+        disc = bmesh.ops.create_cone(medal, cap_ends=True, segments=48, radius1=radius, radius2=radius, depth=0.02,
+                matrix=Matrix.Translation((0, back, top * 0.5)) @ Euler((math.pi / 2, 0, 0)).to_matrix().to_4x4())
+        wanted = set(disc["verts"])
+        for face in medal.faces:
+            if all(vert in wanted for vert in face.verts):
+                for loop in face.loops:
+                    loop[layer] = linear(color)
+    medal_data = bpy.data.meshes.new("badge_medal")
+    medal.to_mesh(medal_data)
+    medal.free()
+    use_colors(medal_data)
+    medal_object = bpy.data.objects.new("badge_medal", medal_data)
+    scene.collection.objects.link(medal_object)
+    made.append(medal_object)
+    camera_data = bpy.data.cameras.new("badge_camera")
+    camera_data.type = 'ORTHO'
+    camera_data.ortho_scale = half * 2.35
+    camera = bpy.data.objects.new("badge_camera", camera_data)
+    camera.location = (half * 0.9, 3.0, top * 0.5 + half * 0.5)
+    camera.rotation_euler = (Vector((0, 0, top * 0.5)) - Vector(camera.location)).to_track_quat('-Z', 'Y').to_euler()
+    scene.collection.objects.link(camera)
+    made.append(camera)
+    scene.camera = camera
+    scene.render.engine = 'BLENDER_WORKBENCH'
+    scene.display.shading.light = 'STUDIO'
+    scene.display.shading.show_cavity = True
+    scene.view_settings.view_transform = 'Standard'
+    scene.display.shading.color_type = 'VERTEX'
+    scene.render.film_transparent = True
+    scene.render.resolution_x = BADGE_SIZE
+    scene.render.resolution_y = BADGE_SIZE
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = 'PNG'
+    scene.render.image_settings.color_mode = 'RGBA'
+    scene.render.filepath = os.path.join(OUT, "placeholder_icon_%s.png" % name)
+    bpy.ops.render.render(write_still=True, scene=scene.name)
+    for old in made:
+        bpy.data.objects.remove(old)
+    bpy.data.meshes.remove(medal_data)
+    bpy.data.cameras.remove(camera_data)
+    bpy.data.scenes.remove(scene)
+
+
+for badge in BADGES:
+    render_badge(badge)
 
 print("wrote %d models to %s" % (len(exported), OUT))

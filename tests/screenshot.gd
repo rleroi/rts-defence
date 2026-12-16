@@ -1,7 +1,7 @@
 extends SceneTree
 ## Dev tool: opens the game, builds a barricade line, optionally runs a wave,
 ## saves a screenshot, quits.
-## godot --path . --script tests/screenshot.gd -- /absolute/output.png [sealed] [traps] [economy] [models] [vacant] [overview] [wave <number>]
+## godot --path . --script tests/screenshot.gd -- /absolute/output.png [sealed] [traps] [economy] [models] [vacant] [enemies] [overview] [wave <number>]
 
 var _frames := 0
 var _main: Node
@@ -62,6 +62,20 @@ func _process(_delta: float) -> bool:
 			_main.speed = 4.0
 			_main.sim.wave_index = int(args[args.find("wave") + 1]) - 1 if args.size() > args.find("wave") + 1 else 0
 			_main._start_wave()
+	if args.has("enemies") and _frames == 330 and not _main.sim.enemies.is_empty():
+		# Close-up of the crowd, with one enemy each burning, stunned and tarred.
+		var crowd: Array = _main.sim.enemies
+		var middle = crowd[crowd.size() * 3 / 8]
+		_main.speed = 1.0
+		_main._camera_rig.look_at_cell(middle.occupied_cell())
+		_main._camera_rig.distance = 12.0
+		_main._camera_rig._apply()
+		for i in crowd.size():
+			# In thirds along the crowd, so each state shows as a group.
+			match (i * 4) / crowd.size():
+				1: crowd[i].burn_time = 5.0
+				2: crowd[i].stun_time = 5.0
+				3: crowd[i].tar_time = 5.0
 	if _frames == (360 if args.has("wave") or args.has("economy") else 30):
 		var path: String = args[0] if args.size() > 0 else "user://screenshot.png"
 		root.get_texture().get_image().save_png(path)

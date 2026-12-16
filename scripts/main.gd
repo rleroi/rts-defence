@@ -20,12 +20,14 @@ const SIM_STEP := 1.0 / 60.0
 const SPEEDS: Array[float] = [1.0, 2.0, 4.0]
 const MAX_STEPS_PER_FRAME := 16
 const WAVE_REPORT_SECONDS := 8.0
+const SELECTION_COLOR := Color("ffe07a")
 const WORK_STATUS := {
 	"housing": "VACANT: no free housing. Build a house",
 	"route": "VACANT: no way here from the stronghold. Clear trees or open a wall",
 	"walking": "Worker is on the way",
 	"no_trees": "IDLE: no trees left in reach. Sell it or build nearer a forest",
 }
+const ReplayLog = preload("res://scripts/replay_log.gd")
 const VacancyView = preload("res://scripts/view/vacancy_view.gd")
 const Models = preload("res://scripts/view/models.gd")
 const CURSOR_OK := Color(0.4, 1.0, 0.5, 0.45)
@@ -49,6 +51,10 @@ var _camera_rig: CameraRig
 var _preview: PathPreview
 var _range_preview: RangePreview
 var _hovered := Grid.INVALID_CELL
+## The structure the player clicked; its details and action buttons stay on screen.
+var _selected := Grid.INVALID_CELL
+var _selection_marker: MeshInstance3D
+var _replay: ReplayLog
 var _hud: Hud
 var _cursor: MeshInstance3D
 var _cursor_material: StandardMaterial3D
@@ -114,6 +120,12 @@ func _ready() -> void:
 	_hud.add_minimap(sim, _camera_rig)
 	_hud.set_trade(sim)
 	_hud.trade_pressed.connect(_trade)
+	_hud.structure_action.connect(_on_structure_action)
+	_add_selection_marker()
+	# Games played in a window are logged for later study; headless runs are not.
+	if DisplayServer.get_name() != "headless":
+		_replay = ReplayLog.new()
+		_replay.start(sim, level_name)
 	_hud.minimap.jump.connect(_camera_rig.look_at_cell)
 	_select(selected_type)
 
@@ -155,7 +167,7 @@ func _process(delta: float) -> void:
 		if _shown_wave != sim.wave_index:
 			_on_routes_changed()
 		_hud.set_status(level_name, sim, _routes, speed, paused)
-		_hud.set_info(_structure_info(cell))
+		_show_details(cell)
 
 
 ## The pointer position is taken from mouse events rather than polled, so the
@@ -173,6 +185,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_start_wave()
 			KEY_P:
 				paused = not paused
+			KEY_ESCAPE:
+				_select_cell(Grid.INVALID_CELL)
 			KEY_HOME:
 				_camera_rig.look_at_cell(grid.keep)
 			KEY_TAB:
@@ -220,6 +234,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	else:
 		return
 	if event.pressed:
+		var cell := _mouse_cell()
+		if wanted == Paint.PLACE and grid.in_bounds(cell) and grid.structure_at(cell) != null and sim.place_error(cell, selected_type) != "":
+			# A click on something already built selects it instead of building.
+			_select_cell(cell)
+			return
+		_select_cell(Grid.INVALID_CELL)
 		_paint = wanted
 		_last_painted = Grid.INVALID_CELL
 	elif _paint == wanted:
@@ -332,6 +352,78 @@ func _update_cursor(cell: Vector2i) -> void:
 		_range_preview.show_cells(sim.covered_cells(cell, type_id) if can_show else no_cells)
 
 
+func _select_cell(cell: Vector2i) -> void:
+	_selected = cell
+	_hud_dirty = true
+
+
+## Details of the selected structure with its buttons, or else of the one under the pointer.
+func _show_details(hovered: Vector2i) -> void:
+	if _selected != Grid.INVALID_CELL and grid.structure_at(_selected) == null:
+		_selected = Grid.INVALID_CELL
+	_selection_marker.visible = _selected != Grid.INVALID_CELL
+	if _selected == Grid.INVALID_CELL:
+		_hud.set_info(_structure_info(hovered))
+		_hud.set_actions([])
+		return
+	var lift := GridView.ROCK_HEIGHT if grid.get_terrain(_selected) == Grid.Terrain.ROCK else 0.0
+	_selection_marker.position = Grid.cell_to_world(_selected) + Vector3(0.0, lift + 0.1, 0.0)
+	_hud.set_info(_structure_info(_selected))
+	var upgrade := sim.next_upgrade(_selected)
+	var upgrade_error := sim.upgrade_error(_selected)
+	var repair := sim.repair_cost(_selected)
+	var repair_error := "Not damaged" if repair.is_empty() else ("Under attack: cannot repair now" if sim.under_attack(_selected) else ("Not enough %s" % sim.missing_resource(repair) if sim.missing_resource(repair) != "" else ""))
+	var sale := Hud.price_text(sim.sell_value(_selected))
+	_hud.set_actions([
+		{"id": "upgrade", "text": "Max level" if upgrade.is_empty() else "%s  %s" % [upgrade.get("name", "Upgrade"), Hud.price_text(upgrade.get("cost", {}))],
+			"tip": upgrade_error if upgrade_error != "" else "Upgrade (U)", "enabled": upgrade_error == ""},
+		{"id": "repair", "text": "Repair" if repair.is_empty() else "Repair  %s" % Hud.price_text(repair),
+			"tip": repair_error if repair_error != "" else "Repair (F)", "enabled": repair_error == ""},
+		{"id": "sell", "text": "Sell  +%s" % sale if sale != "" else "Remove", "tip": "Sell (right mouse)", "enabled": true},
+	])
+
+
+func _on_structure_action(action: String) -> void:
+	if _selected == Grid.INVALID_CELL:
+		return
+	match action:
+		"upgrade":
+			var upgrade := sim.next_upgrade(_selected)
+			var error := sim.try_upgrade(_selected)
+			_hud.flash(error if error != "" else "Upgraded: %s" % upgrade.get("name", ""))
+		"repair":
+			var error := sim.try_repair(_selected)
+			_hud.flash(error if error != "" else "Repaired")
+		"sell":
+			sim.try_sell(_selected)
+			_selected = Grid.INVALID_CELL
+	_hovered = Grid.INVALID_CELL
+	_hud_dirty = true
+
+
+## A bright frame on the ground around the selected structure.
+func _add_selection_marker() -> void:
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = SELECTION_COLOR
+	material.no_depth_test = true
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, material)
+	var outer := 0.56
+	var inner := 0.47
+	for turn in 4:
+		var basis := Basis(Vector3.UP, turn * PI / 2.0)
+		for corner in [Vector3(-outer, 0, -outer), Vector3(outer, 0, -outer), Vector3(inner, 0, -inner), Vector3(-outer, 0, -outer), Vector3(inner, 0, -inner), Vector3(-inner, 0, -inner)]:
+			mesh.surface_add_vertex(basis * corner)
+	mesh.surface_end()
+	_selection_marker = MeshInstance3D.new()
+	_selection_marker.mesh = mesh
+	_selection_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_selection_marker.visible = false
+	add_child(_selection_marker)
+
+
 ## A few lines about the structure under the cursor: health, level, next upgrade, sale value.
 func _structure_info(cell: Vector2i) -> String:
 	var structure = grid.structure_at(cell) if grid.in_bounds(cell) else null
@@ -359,9 +451,11 @@ func _add_gate_labels() -> void:
 		var gate: Array = sim.gates[i]
 		var label := Label3D.new()
 		label.text = "%s gate" % sim.gate_name(i)
-		label.font_size = 96
-		label.pixel_size = 0.02
-		label.outline_size = 24
+		# Same size on screen at every zoom, so it never covers the view up close.
+		label.fixed_size = true
+		label.font_size = 30
+		label.pixel_size = 0.0011
+		label.outline_size = 10
 		label.modulate = GATE_IDLE_COLOR
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		label.no_depth_test = true

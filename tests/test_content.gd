@@ -1,6 +1,8 @@
 extends "res://tests/test_base.gd"
 
 const Simulation = preload("res://scripts/sim/simulation.gd")
+const ReplayLog = preload("res://scripts/replay_log.gd")
+const ReplayReport = preload("res://tests/replay_report.gd")
 
 const STRUCTURES := {
 	"barricade": {"cost": {"gold": 1}, "health": 100, "blocks_path": true},
@@ -338,6 +340,32 @@ func test_flight_gates() -> void:
 	check_eq(sim.flight_gates(1), [] as Array[int], "no flyers, no line")
 	check_eq(sim.flight_gates(2), [0, 1] as Array[int], "flyers from every gate")
 	check_eq(sim.flight_gates(9), [] as Array[int], "past the last wave")
+	done()
+
+
+func test_replay_log_records_a_game() -> void:
+	var sim := more_sim(LANE, ["grunt x1", "flyer x25 every 0.1"])
+	var log := ReplayLog.new()
+	check(log.start(sim, "Test lane", "user://test_replays"), "log file opened")
+	sim.try_place(Vector2i(4, 1), "spikes")
+	sim.try_upgrade(Vector2i(4, 1))
+	sim.try_place(Vector2i(5, 1), "spikes")
+	sim.try_sell(Vector2i(5, 1))
+	sim.call_wave_early()
+	run_wave(sim)
+	sim.start_wave()
+	run_wave(sim)
+	var events := ReplayReport.read(log.path)
+	var kinds: Array = events.map(func(event): return event.kind)
+	check_eq(kinds, ["start", "place", "upgrade", "place", "sell", "call_early", "wave", "end"], "every step is on record, in order")
+	check_eq(events[1].type, "spikes", "what was placed")
+	check_eq(events[1].cell, [4.0, 1.0], "and where")
+	check_eq(events[6].kills, 1.0, "wave report: the grunt died on the spikes")
+	check_eq(events[6].built, {"spikes L2": 1.0}, "snapshot of what stands")
+	check_eq(events[7].result, "lost", "25 flyers past floor traps: lost")
+	check(not kinds.has("destroyed"), "a sale is not logged as destroyed")
+	check(ReplayReport.one_line(log.path, events).contains("lost"), "summary line names the result")
+	DirAccess.remove_absolute(log.path)
 	done()
 
 

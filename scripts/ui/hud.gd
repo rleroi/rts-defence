@@ -13,13 +13,15 @@ const Icons = preload("res://scripts/ui/icons.gd")
 signal start_wave_pressed
 signal structure_selected(type_id: String)
 signal group_chosen(group_name: String)
+## One of the buttons for the selected structure: "upgrade", "repair" or "sell".
+signal structure_action(action: String)
 signal trade_pressed(resource: String, buying: bool)
 
 const FLASH_SECONDS := 2.0
 const GATE_ACTIVE := Color("ff8a6a")
 const SEALED_COLOR := Color("ff5a4a")
 const MARGIN := 12.0
-const HELP_TEXT := "Left mouse: build (drag paints)    Right mouse: sell\nU: upgrade (Shift: all alike)    F: repair    G: repair all\nTab: group    1-9: structure    Space: call wave\nP: pause    [ ]: speed    R: restart\nWASD / middle-drag: pan    Q/E: rotate    Wheel: zoom    Home: stronghold"
+const HELP_TEXT := "Left mouse: build (drag paints)    Right mouse: sell\nClick a structure: actions    U: upgrade (Shift: all alike)    F: repair    G: repair all\nTab: group    1-9: structure    Space: call wave\nP: pause    [ ]: speed    R: restart\nWASD / middle-drag: pan    Q/E: rotate    Wheel: zoom    Home: stronghold"
 const PANEL_COLOR := Color(0.07, 0.08, 0.1, 0.9)
 const BORDER_COLOR := Color("6b5a3a")
 const ACCENT_COLOR := Color("3d8bff")
@@ -60,6 +62,8 @@ var _workers_label: Label
 var _hunger_icon: TextureRect
 var _stars: HBoxContainer
 var _info_panel: PanelContainer
+var _actions: HBoxContainer
+var _action_buttons: Dictionary = {}  # action id -> Button
 var _level_label: Label
 var _flash_left := 0.0
 var _menu_buttons: Dictionary = {}
@@ -146,8 +150,18 @@ func _init() -> void:
 		_info_panel.add_theme_stylebox_override("panel", _texture_style(tooltip_art, 8, 10, 0, Color.WHITE))
 		_info_panel.visible = false
 		corner.add_child(_info_panel)
-	_info = _make_label(16, _info_panel if _info_panel != null else corner)
+	var info_box := VBoxContainer.new()
+	info_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_box.add_theme_constant_override("separation", 8)
+	(_info_panel if _info_panel != null else corner).add_child(info_box)
+	_info = _make_label(16, info_box)
 	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_actions = HBoxContainer.new()
+	_actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_actions.alignment = BoxContainer.ALIGNMENT_END
+	_actions.add_theme_constant_override("separation", 8)
+	_actions.visible = false
+	info_box.add_child(_actions)
 	var help_panel := _make_panel()
 	corner.add_child(help_panel)
 	var help := _make_label(13, help_panel)
@@ -615,6 +629,33 @@ func set_info(text: String) -> void:
 	_info.text = text
 	if _info_panel != null:
 		_info_panel.visible = text != ""
+
+
+## Buttons under the info text for the selected structure. Each entry:
+## { id, text, tip, enabled }. An empty list hides the row.
+func set_actions(actions: Array) -> void:
+	_actions.visible = not actions.is_empty()
+	for id in _action_buttons:
+		_action_buttons[id].visible = false
+	for action: Dictionary in actions:
+		if not _action_buttons.has(action.id):
+			var button := Button.new()
+			button.focus_mode = Control.FOCUS_NONE
+			button.add_theme_font_size_override("font_size", 15)
+			button.icon = Icons.find("ui_%s" % action.id)
+			button.expand_icon = true
+			button.custom_minimum_size = Vector2(0.0, 38.0)
+			button.add_theme_constant_override("icon_max_width", 26)
+			_style_button(button)
+			var id: String = action.id
+			button.pressed.connect(func(): structure_action.emit(id))
+			_actions.add_child(button)
+			_action_buttons[id] = button
+		var shown: Button = _action_buttons[action.id]
+		shown.visible = true
+		shown.text = action.text
+		shown.tooltip_text = action.get("tip", "")
+		shown.disabled = not action.get("enabled", true)
 
 
 ## Minimap in the top right corner.
