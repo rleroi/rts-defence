@@ -44,6 +44,8 @@ var _last_painted := Grid.INVALID_CELL
 var _routes: Array = []
 var _time_bank := 0.0
 var _hud_dirty := true
+var _mouse_position := Vector2.ZERO
+var _mouse_seen := false
 var _hud_clock := 0.0
 
 
@@ -127,6 +129,14 @@ func _process(delta: float) -> void:
 		_hud.set_status(level_name, sim, _routes, speed, paused)
 
 
+## The pointer position is taken from mouse events rather than polled, so the
+## game reacts the same to real and to synthetic input.
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouse:
+		_mouse_position = event.position
+		_mouse_seen = true
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
@@ -208,7 +218,9 @@ func _on_routes_changed() -> void:
 
 func _mouse_cell() -> Vector2i:
 	var camera: Camera3D = _camera_rig.camera
-	var mouse := get_viewport().get_mouse_position()
+	if not _mouse_seen:
+		return Grid.INVALID_CELL
+	var mouse := _mouse_position
 	var origin := camera.project_ray_origin(mouse)
 	var direction := camera.project_ray_normal(mouse)
 	if absf(direction.y) < 0.0001:

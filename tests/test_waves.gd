@@ -208,3 +208,29 @@ func test_no_enemy_gets_stuck_on_level_one() -> void:
 	check(seconds > 0.0, "wave ends, %d enemies still walking" % sim.enemies.size())
 	check_eq(1000 - sim.keep_health, 124, "every enemy from every gate reached the stronghold")
 	done()
+
+
+func test_hairpin_walls_do_not_trap_enemies() -> void:
+	# Two staggered walls force a tight S-turn; every lane preference must get through.
+	var rows := [
+		"##############",
+		"#S...........#",
+		"#S...........#",
+		"#S..........K#",
+		"#S...........#",
+		"#S...........#",
+		"##############",
+	]
+	var sim := make_sim(rows, ["grunt x30 every 0.2"], 1000)
+	for y in range(1, 5):
+		check_eq(sim.try_place(Vector2i(5, y), "barricade"), "", "first wall")
+	for y in range(2, 6):
+		check_eq(sim.try_place(Vector2i(7, y), "barricade"), "", "second wall")
+	check(not sim.routes()[0].sealed, "route stays open through the S-turn")
+	sim.start_wave()
+	var seconds := run_wave(sim, 90.0)
+	check(seconds > 0.0, "wave ends, %d enemies still walking" % sim.enemies.size())
+	check_eq(sim.keep_health, 0, "enemies got through the turn")
+	for cell in sim.grid.structures:
+		check_eq(sim.grid.structures[cell].hp, 100.0, "no barricade was attacked")
+	done()

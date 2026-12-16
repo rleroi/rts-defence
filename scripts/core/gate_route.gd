@@ -26,6 +26,7 @@ var _next: Dictionary = {}
 var _offset: Dictionary = {}
 ## Cells whose step runs along the line (on it or parallel to it), not back toward it.
 var _forward: Dictionary = {}
+var _anchor: Dictionary = {}
 
 
 func _init(grid: Grid, flow: FlowField, start: Vector2i) -> void:
@@ -58,21 +59,60 @@ func _init(grid: Grid, flow: FlowField, start: Vector2i) -> void:
 			toward[side] = cell
 			frontier.append(side)
 	for cell: Vector2i in toward:
-		var step: Vector2i = toward[cell]
 		var index: int = anchor[cell]
+		var step: Vector2i = toward[cell]
+		var forward := false
 		if depth[cell] <= LANE and index + 1 < cells.size():
-			# Walk parallel to the route while that stays in the lane and moves forward.
-			var direction := cells[index + 1] - cells[index]
-			var ahead := cell + direction
-			var straight := direction.x == 0 or direction.y == 0
-			if grid.is_open(ahead) and depth.get(ahead, BAND) <= LANE and anchor[ahead] >= index:
-				if straight or (grid.is_open(Vector2i(ahead.x, cell.y)) and grid.is_open(Vector2i(cell.x, ahead.y))):
-					step = ahead
-					_forward[cell] = true
+			# Walk parallel to the route while that stays in the lane.
+			var ahead: Vector2i = cell + (cells[index + 1] - cells[index])
+			# Never trade progress for distance: a step that stays level with the
+			# same stretch of route must not move away from it, or two cells could
+			# send an enemy back and forth forever.
+			if _can_step(grid, cell, ahead) and depth.get(ahead, BAND + 1) <= LANE \
+					and (anchor[ahead] > index or (anchor[ahead] == index and depth[ahead] <= depth[cell])):
+				step = ahead
+				forward = true
+		if not forward:
+			# Parallel is blocked (the route turns, or an obstacle sits in the lane):
+			# take the neighbor that is farther along the route and closest to it,
+			# rather than shuffling sideways. Far-out cells must also close in.
+			var depth_limit: int = LANE if depth[cell] <= LANE else depth[cell] - 1
+			var best_depth := BAND + 1
+			var best_anchor := index
+			for offset in Grid.NEIGHBORS + Grid.DIAGONALS:
+				var other: Vector2i = cell + offset
+				if not anchor.has(other) or anchor[other] <= index or depth[other] > depth_limit:
+					continue
+				if not _can_step(grid, cell, other):
+					continue
+				if depth[other] < best_depth or (depth[other] == best_depth and anchor[other] > best_anchor):
+					best_depth = depth[other]
+					best_anchor = anchor[other]
+					step = other
+					forward = true
 		_next[cell] = step
-		var forward := cells[mini(index + 1, cells.size() - 1)] - cells[maxi(mini(index, cells.size() - 2), 0)]
-		var across := Vector2(forward).cross(Vector2(cell - cells[index]))
+		if forward:
+			_forward[cell] = true
+		var along := cells[mini(index + 1, cells.size() - 1)] - cells[maxi(mini(index, cells.size() - 2), 0)]
+		var across := Vector2(along).cross(Vector2(cell - cells[index]))
 		_offset[cell] = float(depth[cell]) * (-1.0 if across < 0.0 else 1.0)
+	_anchor = anchor
+
+
+## True when an enemy may step from one cell to a neighboring open cell:
+## diagonal steps must not cut a corner.
+static func _can_step(grid: Grid, from: Vector2i, to: Vector2i) -> bool:
+	if not grid.is_open(to):
+		return false
+	if from.x == to.x or from.y == to.y:
+		return true
+	return grid.is_open(Vector2i(to.x, from.y)) and grid.is_open(Vector2i(from.x, to.y))
+
+
+## How far along the route this cell is: the index of its nearest route cell,
+## or -1 outside the band. Never decreases as an enemy follows next().
+func progress(cell: Vector2i) -> int:
+	return _anchor.get(cell, -1)
 
 
 ## Signed distance of this cell from the line, in cells: 0 on the line, positive

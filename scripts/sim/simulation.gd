@@ -39,6 +39,11 @@ const KEEP_REACH := 0.9
 const ATTACK_REACH := 0.3
 ## How strongly an enemy drifts sideways toward its own lane beside the line.
 const LANE_PULL := 0.5
+## An enemy that covers less than this share of its speed over STALL_WATCH_SECONDS
+## counts as stuck and walks straight for cell centres for STALL_RECOVER_SECONDS.
+const STALL_SHARE := 0.25
+const STALL_WATCH_SECONDS := 1.0
+const STALL_RECOVER_SECONDS := 2.0
 ## Fraction of their combined radius two enemies may overlap before pushing apart.
 const CROWD_SPACING := 0.9
 
@@ -390,13 +395,25 @@ func _step_enemy(enemy: Enemy, delta: float) -> bool:
 				return false
 			heading = (Vector2(next) + Vector2(0.5, 0.5) - enemy.pos).normalized()
 		else:
-			heading = Vector2(next - cell).normalized()
-			if on_shared_route:
-				heading = _drift_to_lane(enemy, shared, cell, heading)
+			if enemy.recover_time > 0.0:
+				# Stuck a moment ago: aim for the middle of the next cell, which
+				# always gets around a corner, and skip the sideways drift.
+				heading = (Vector2(next) + Vector2(0.5, 0.5) - enemy.pos).normalized()
+			else:
+				heading = Vector2(next - cell).normalized()
+				if on_shared_route:
+					heading = _drift_to_lane(enemy, shared, cell, heading)
 	var pace := enemy.speed
 	var underfoot = grid.structure_at(cell)
 	if underfoot != null and underfoot.def.has("slow"):
 		pace *= float(underfoot.def.slow)
+	enemy.recover_time = maxf(enemy.recover_time - delta, 0.0)
+	enemy.watch_time += delta
+	if enemy.watch_time >= STALL_WATCH_SECONDS:
+		if enemy.pos.distance_to(enemy.watch_pos) < pace * enemy.watch_time * STALL_SHARE:
+			enemy.recover_time = STALL_RECOVER_SECONDS
+		enemy.watch_pos = enemy.pos
+		enemy.watch_time = 0.0
 	enemy.vel = enemy.vel.lerp(heading * pace, minf(1.0, TURN_RATE * delta))
 	enemy.pos += enemy.vel * delta
 	return false
@@ -413,6 +430,17 @@ func _drift_to_lane(enemy: Enemy, shared: GateRoute, cell: Vector2i, heading: Ve
 	var sideways := Vector2(-heading.y, heading.x) * signf(drift)
 	var side_cell := cell + Vector2i(roundi(sideways.x), roundi(sideways.y))
 	if not shared.runs_forward(side_cell) or absf(shared.offset(side_cell, INF)) > GateRoute.LANE:
+		return heading
+	# The side cell must really be the next lane over: closer to the wanted lane
+	# and at the same stretch of the route, not another leg of a hairpin turn.
+	var want := enemy.lane * GateRoute.LANE
+	if absf(want - shared.offset(side_cell)) >= absf(want - have):
+		return heading
+	if absi(shared.progress(side_cell) - shared.progress(cell)) > 2:
+		return heading
+	# And it must head the same way. A side cell that steps back toward this one
+	# (a lane ending at a rock or a corner) would trap the enemy between the two.
+	if shared.next(side_cell) - side_cell != shared.next(cell) - cell:
 		return heading
 	return (heading + sideways * absf(drift) * LANE_PULL).normalized()
 

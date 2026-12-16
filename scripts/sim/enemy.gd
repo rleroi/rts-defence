@@ -19,6 +19,11 @@ var previous_pos := Vector2.ZERO
 var vel := Vector2.ZERO
 var push := Vector2.ZERO
 var attacking := false
+## Stall watch: where the enemy was at the last check, time since then, and
+## how long it still walks straight for cell centres after getting stuck.
+var watch_pos := Vector2.ZERO
+var watch_time := 0.0
+var recover_time := 0.0
 
 
 func _init(enemy_id: int, enemy_type: String, enemy_def: Dictionary, spawn_pos: Vector2) -> void:
@@ -32,6 +37,7 @@ func _init(enemy_id: int, enemy_type: String, enemy_def: Dictionary, spawn_pos: 
 	structure_dps = float(def.get("structure_dps", 0.0))
 	pos = spawn_pos
 	previous_pos = spawn_pos
+	watch_pos = spawn_pos
 
 
 func position() -> Vector2:
