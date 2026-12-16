@@ -1,0 +1,63 @@
+extends "res://tests/test_base.gd"
+
+const MAP := [
+	"#######",
+	"#S.~^K#",
+	"#.ws..#",
+	"#######",
+]
+
+
+func test_rejected_cells() -> void:
+	var grid = make_grid(MAP)
+	for cell in [Vector2i(0, 0), Vector2i(1, 1), Vector2i(3, 1), Vector2i(4, 1), Vector2i(5, 1), Vector2i(2, 2), Vector2i(3, 2), Vector2i(-1, 0), Vector2i(7, 1)]:
+		check(grid.place_error(cell, BARRICADE) != "", "placement must be rejected at %s" % str(cell))
+		check(not grid.place(cell, "barricade", BARRICADE), "place must fail at %s" % str(cell))
+	check_eq(grid.structures.size(), 0, "nothing was built")
+	done()
+
+
+func test_place_and_remove() -> void:
+	var grid = make_grid(MAP)
+	var cell := Vector2i(2, 1)
+	check_eq(grid.place_error(cell, BARRICADE), "", "floor is buildable")
+	check(grid.place(cell, "barricade", BARRICADE), "place succeeds")
+	check(grid.blocker_at(cell) != null, "barricade blocks the path")
+	check_eq(grid.structure_at(cell).hp, 100.0, "starts at full health")
+	check(grid.place_error(cell, BARRICADE) != "", "occupied cell is rejected")
+	var removed = grid.remove(cell)
+	check(removed != null and removed.type == "barricade", "remove returns the structure")
+	check(grid.structure_at(cell) == null, "cell is empty again")
+	check(grid.remove(cell) == null, "removing an empty cell returns null")
+	done()
+
+
+func test_changed_signal() -> void:
+	var grid = make_grid(MAP)
+	var count := [0]
+	grid.changed.connect(func(): count[0] += 1)
+	grid.place(Vector2i(2, 1), "barricade", BARRICADE)
+	grid.remove(Vector2i(2, 1))
+	check_eq(count[0], 2, "changed fires on place and remove")
+	done()
+
+
+func test_map_errors() -> void:
+	check(LevelLoader.parse_map(["###", "#S"]).error != "", "ragged rows are rejected")
+	check(LevelLoader.parse_map(["#S.#"]).error != "", "missing Keep is rejected")
+	check(LevelLoader.parse_map(["#.K#"]).error != "", "missing spawn is rejected")
+	check(LevelLoader.parse_map(["#SxK#"]).error != "", "unknown symbol is rejected")
+	done()
+
+
+func test_first_level_loads() -> void:
+	var level := LevelLoader.load_level("res://data/levels/level_01.txt")
+	check_eq(level.error, "", "level 1 loads")
+	if level.error != "":
+		return
+	check_eq(level.gold, 300, "starting gold")
+	check_eq(level.grid.spawns.size(), 1, "one spawn gate")
+	check(level.wave_lines.size() > 0, "has waves")
+	var route := FlowField.new(level.grid).route(level.grid.spawns[0])
+	check(route.reachable and not route.sealed, "empty level has an open route")
+	done()

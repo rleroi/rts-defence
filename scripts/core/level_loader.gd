@@ -1,0 +1,102 @@
+extends RefCounted
+## Reads ASCII level files.
+##
+## File layout: "key: value" header lines, then "map:" followed by map rows,
+## then "waves:" followed by wave lines. Lines starting with ";" are comments
+## in the header and waves sections.
+## Map legend: # rock  ~ water  ^ pit  . floor  S spawn gate  K keep  w wood  s stone
+
+const Grid = preload("res://scripts/core/grid.gd")
+
+
+## Returns { error, name, gold, keep_health, grid, wave_lines }. error is empty on success.
+static func load_level(path: String) -> Dictionary:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return {"error": "Cannot open level file %s" % path}
+	return parse_level(file.get_as_text())
+
+
+static func parse_level(text: String) -> Dictionary:
+	var header := {}
+	var rows: Array[String] = []
+	var wave_lines: Array[String] = []
+	var section := "header"
+	for raw_line in text.split("\n"):
+		var line := raw_line.strip_edges()
+		if line == "map:":
+			section = "map"
+			continue
+		if line == "waves:":
+			section = "waves"
+			continue
+		if line.is_empty():
+			continue
+		match section:
+			"map":
+				rows.append(line)
+			"waves":
+				if not line.begins_with(";"):
+					wave_lines.append(line)
+			_:
+				if line.begins_with(";"):
+					continue
+				var colon := line.find(":")
+				if colon > 0:
+					header[line.substr(0, colon).strip_edges()] = line.substr(colon + 1).strip_edges()
+	var parsed := parse_map(rows)
+	if parsed.error != "":
+		return {"error": parsed.error}
+	return {
+		"error": "",
+		"name": header.get("name", "Unnamed"),
+		"gold": int(header.get("gold", "0")),
+		"keep_health": int(header.get("keep_health", "20")),
+		"grid": parsed.grid,
+		"wave_lines": wave_lines,
+	}
+
+
+## Returns { error, grid }. error is empty on success.
+static func parse_map(rows: Array) -> Dictionary:
+	if rows.is_empty():
+		return {"error": "Map has no rows", "grid": null}
+	var width: int = rows[0].length()
+	var grid := Grid.new(width, rows.size())
+	for y in rows.size():
+		var row: String = rows[y]
+		if row.length() != width:
+			return {"error": "Map row %d has %d cells, expected %d" % [y + 1, row.length(), width], "grid": null}
+		for x in width:
+			var terrain := _terrain_for(row[x])
+			if terrain < 0:
+				return {"error": "Unknown map symbol '%s' in row %d" % [row[x], y + 1], "grid": null}
+			if terrain == Grid.Terrain.KEEP and grid.keep != Grid.INVALID_CELL:
+				return {"error": "Map has more than one Keep", "grid": null}
+			grid.set_terrain(Vector2i(x, y), terrain)
+	if grid.keep == Grid.INVALID_CELL:
+		return {"error": "Map has no Keep (K)", "grid": null}
+	if grid.spawns.is_empty():
+		return {"error": "Map has no spawn gate (S)", "grid": null}
+	return {"error": "", "grid": grid}
+
+
+static func _terrain_for(symbol: String) -> int:
+	match symbol:
+		".":
+			return Grid.Terrain.FLOOR
+		"#":
+			return Grid.Terrain.ROCK
+		"~":
+			return Grid.Terrain.WATER
+		"^":
+			return Grid.Terrain.PIT
+		"S":
+			return Grid.Terrain.SPAWN
+		"K":
+			return Grid.Terrain.KEEP
+		"w":
+			return Grid.Terrain.RESOURCE_WOOD
+		"s":
+			return Grid.Terrain.RESOURCE_STONE
+	return -1

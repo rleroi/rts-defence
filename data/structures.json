@@ -1,0 +1,10 @@
+{
+	"barricade": {
+		"name": "Wooden barricade",
+		"cost": {"gold": 10},
+		"health": 100,
+		"blocks_path": true,
+		"color": "b5803c",
+		"height": 0.7
+	}
+}

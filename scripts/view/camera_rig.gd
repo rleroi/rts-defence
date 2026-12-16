@@ -1,0 +1,70 @@
+extends Node3D
+## Top-down strategy camera. The rig sits on the ground at the look-at point;
+## the camera hangs behind and above it.
+## WASD / arrows pan, Q / E rotate, mouse wheel or trackpad pinch zooms.
+
+const PITCH := deg_to_rad(58.0)
+const PAN_SPEED := 0.9  # board cells per second, per unit of camera distance
+const ROTATE_SPEED := 1.8
+const MIN_DISTANCE := 6.0
+const MAX_DISTANCE := 60.0
+
+var camera: Camera3D
+var distance := 24.0
+var bounds := Rect2(0.0, 0.0, 1.0, 1.0)
+
+
+func _init() -> void:
+	camera = Camera3D.new()
+	camera.fov = 50.0
+	add_child(camera)
+	_apply()
+
+
+func frame_board(width: int, height: int) -> void:
+	bounds = Rect2(0.0, 0.0, width, height)
+	position = Vector3(width * 0.5, 0.0, height * 0.5)
+	distance = clampf(maxf(width * 0.75, height * 1.2), MIN_DISTANCE, MAX_DISTANCE)
+	_apply()
+
+
+func _process(delta: float) -> void:
+	var pan := Vector3.ZERO
+	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+		pan.z -= 1.0
+	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+		pan.z += 1.0
+	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+		pan.x -= 1.0
+	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+		pan.x += 1.0
+	if pan != Vector3.ZERO:
+		position += basis * pan.normalized() * PAN_SPEED * distance * delta
+		position.x = clampf(position.x, bounds.position.x, bounds.end.x)
+		position.z = clampf(position.z, bounds.position.y, bounds.end.y)
+	if Input.is_physical_key_pressed(KEY_Q):
+		rotation.y -= ROTATE_SPEED * delta
+	if Input.is_physical_key_pressed(KEY_E):
+		rotation.y += ROTATE_SPEED * delta
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_zoom(0.9)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_zoom(1.1)
+	elif event is InputEventMagnifyGesture:
+		_zoom(1.0 / event.factor)
+	elif event is InputEventPanGesture:
+		_zoom(1.0 + event.delta.y * 0.05)
+
+
+func _zoom(factor: float) -> void:
+	distance = clampf(distance * factor, MIN_DISTANCE, MAX_DISTANCE)
+	_apply()
+
+
+func _apply() -> void:
+	camera.position = Vector3(0.0, sin(PITCH) * distance, cos(PITCH) * distance)
+	camera.rotation = Vector3(-PITCH, 0.0, 0.0)

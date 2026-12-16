@@ -1,0 +1,119 @@
+extends RefCounted
+## Logical game board: fixed level terrain plus player-built structures.
+## Terrain never changes during play; only structures can be placed, damaged and removed.
+
+signal structure_added(cell: Vector2i)
+signal structure_removed(cell: Vector2i)
+signal changed
+
+enum Terrain { FLOOR, ROCK, WATER, PIT, SPAWN, KEEP, RESOURCE_WOOD, RESOURCE_STONE }
+
+const NEIGHBORS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
+const INVALID_CELL := Vector2i(-1, -1)
+
+var width: int
+var height: int
+var spawns: Array[Vector2i] = []
+var keep := INVALID_CELL
+## Vector2i -> { "type": String, "def": Dictionary, "hp": float, "max_hp": float }
+var structures: Dictionary = {}
+
+var _terrain := PackedInt32Array()
+
+
+func _init(w: int, h: int) -> void:
+	width = w
+	height = h
+	_terrain.resize(w * h)
+
+
+static func cell_to_world(cell: Vector2i) -> Vector3:
+	return Vector3(cell.x + 0.5, 0.0, cell.y + 0.5)
+
+
+static func world_to_cell(point: Vector3) -> Vector2i:
+	return Vector2i(floori(point.x), floori(point.z))
+
+
+func in_bounds(cell: Vector2i) -> bool:
+	return cell.x >= 0 and cell.y >= 0 and cell.x < width and cell.y < height
+
+
+func index(cell: Vector2i) -> int:
+	return cell.y * width + cell.x
+
+
+func get_terrain(cell: Vector2i) -> int:
+	return _terrain[index(cell)]
+
+
+func set_terrain(cell: Vector2i, terrain: int) -> void:
+	_terrain[index(cell)] = terrain
+	if terrain == Terrain.SPAWN and not spawns.has(cell):
+		spawns.append(cell)
+	elif terrain == Terrain.KEEP:
+		keep = cell
+
+
+## True when the level terrain itself lets enemies walk here (structures ignored).
+func is_walkable(cell: Vector2i) -> bool:
+	if not in_bounds(cell):
+		return false
+	var terrain := get_terrain(cell)
+	return terrain != Terrain.ROCK and terrain != Terrain.WATER and terrain != Terrain.PIT
+
+
+func structure_at(cell: Vector2i):
+	return structures.get(cell)
+
+
+## The path-blocking structure in this cell, or null.
+func blocker_at(cell: Vector2i):
+	var structure = structures.get(cell)
+	if structure != null and structure.def.get("blocks_path", false):
+		return structure
+	return null
+
+
+## Empty string when the structure may be placed, otherwise the reason it may not.
+func place_error(cell: Vector2i, _def: Dictionary) -> String:
+	if not in_bounds(cell):
+		return "Outside the map"
+	if structures.has(cell):
+		return "Cell already occupied"
+	match get_terrain(cell):
+		Terrain.FLOOR:
+			return ""
+		Terrain.ROCK:
+			return "Cannot build on rock"
+		Terrain.WATER:
+			return "Cannot build on water"
+		Terrain.PIT:
+			return "Cannot build over a pit"
+		Terrain.SPAWN:
+			return "Cannot build on a spawn gate"
+		Terrain.KEEP:
+			return "Cannot build on the Keep"
+		_:
+			return "Only resource buildings fit here"
+
+
+func place(cell: Vector2i, type_id: String, def: Dictionary) -> bool:
+	if place_error(cell, def) != "":
+		return false
+	var health := float(def.get("health", 1.0))
+	structures[cell] = {"type": type_id, "def": def, "hp": health, "max_hp": health}
+	structure_added.emit(cell)
+	changed.emit()
+	return true
+
+
+## Removes and returns the structure in this cell, or null when the cell is empty.
+func remove(cell: Vector2i):
+	var structure = structures.get(cell)
+	if structure == null:
+		return null
+	structures.erase(cell)
+	structure_removed.emit(cell)
+	changed.emit()
+	return structure
