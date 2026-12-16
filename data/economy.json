@@ -1,0 +1,21 @@
+{
+	"base_housing": 4,
+	"food_per_worker_per_minute": 6.0,
+	"hungry_speed": 0.5,
+	"tax_per_worker_per_minute": 6.0,
+	"trade": {
+		"lot": 50,
+		"buy": {
+			"wood": 40,
+			"stone": 60,
+			"iron": 150,
+			"food": 40
+		},
+		"sell": {
+			"wood": 15,
+			"stone": 25,
+			"iron": 60,
+			"food": 15
+		}
+	}
+}

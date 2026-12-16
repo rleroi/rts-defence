@@ -13,6 +13,8 @@ const KEEP_COLOR := Color("d9b23c")
 const WOOD_COLOR := Color("2f5a33")
 const STONE_COLOR := Color("9aa0a8")
 const TREE_COLOR := Color("1f4d2b")
+const IRON_COLOR := Color("b0623a")
+const LEVEL_PIP_COLOR := Color("ffd84a")
 const TREE_HEIGHT := 1.5
 const ROCK_HEIGHT := 1.3
 const HEALTH_FULL := Color("4fd65a")
@@ -30,6 +32,7 @@ func setup(target_grid: Grid) -> void:
 	grid.structure_added.connect(_on_structure_added)
 	grid.structure_removed.connect(_on_structure_removed)
 	grid.structure_damaged.connect(_on_structure_damaged)
+	grid.structure_changed.connect(_on_structure_changed)
 	grid.terrain_changed.connect(_on_terrain_changed)
 	for cell in grid.structures:
 		_on_structure_added(cell)
@@ -54,6 +57,8 @@ func _build_terrain() -> void:
 	_add_layer(by_terrain.get(Grid.Terrain.KEEP, []), floor_size, -0.05, KEEP_COLOR)
 	_add_layer(by_terrain.get(Grid.Terrain.RESOURCE_WOOD, []), floor_size, -0.05, WOOD_COLOR)
 	_add_layer(by_terrain.get(Grid.Terrain.RESOURCE_STONE, []), floor_size, -0.05, STONE_COLOR)
+	_add_layer(by_terrain.get(Grid.Terrain.RESOURCE_IRON, []), floor_size, -0.05, IRON_COLOR)
+	_add_layer(by_terrain.get(Grid.Terrain.RESOURCE_IRON, []), Vector3(0.4, 0.35, 0.4), 0.17, IRON_COLOR.darkened(0.35))
 	_add_layer(by_terrain.get(Grid.Terrain.ROCK, []), Vector3(1.0, ROCK_HEIGHT, 1.0), ROCK_HEIGHT * 0.5, ROCK_COLOR)
 	_add_layer(by_terrain.get(Grid.Terrain.WATER, []), Vector3(1.0, 0.1, 1.0), -0.2, WATER_COLOR)
 	_add_layer(by_terrain.get(Grid.Terrain.PIT, []), Vector3(1.0, 0.1, 1.0), -0.6, PIT_COLOR)
@@ -148,7 +153,27 @@ func _on_structure_added(cell: Vector2i) -> void:
 	bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	bar.visible = false
 	node.add_child(bar)
+	# One bright pip on top per upgrade level.
+	var level := int(structure.get("level", 0))
+	for i in level:
+		var pip_material := StandardMaterial3D.new()
+		pip_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		pip_material.albedo_color = LEVEL_PIP_COLOR
+		var pip_mesh := BoxMesh.new()
+		pip_mesh.size = Vector3(0.16, 0.1, 0.16)
+		pip_mesh.material = pip_material
+		var pip := MeshInstance3D.new()
+		pip.mesh = pip_mesh
+		pip.position = Vector3((i - (level - 1) * 0.5) * 0.24, height * 0.5 + 0.06, 0.0)
+		pip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(pip)
 	_on_structure_damaged(cell)
+
+
+## Upgraded: rebuild the model from the new definition.
+func _on_structure_changed(cell: Vector2i) -> void:
+	_on_structure_removed(cell)
+	_on_structure_added(cell)
 
 
 func _on_structure_removed(cell: Vector2i) -> void:

@@ -2,7 +2,8 @@ extends RefCounted
 ## The player's workers. Every structure whose definition has a "gather" entry
 ## gets one worker, who walks out from the stronghold and then works unattended:
 ##   wood:  walk to the nearest tree in reach, fell it, carry the wood home, repeat
-##   stone: quarry at home and deliver at fixed intervals
+##   anything else (stone, iron, food): work at home and deliver at fixed intervals
+## Workers need housing: with `capacity` set, buildings beyond it wait unstaffed.
 ## Deliveries arrive the moment the worker is back at its building.
 
 const Grid = preload("res://scripts/core/grid.gd")
@@ -21,6 +22,12 @@ const TREES_TRIED_PER_SEARCH := 6
 
 var grid: Grid
 var workers: Array[Worker] = []
+## Most workers that can be housed; below zero means no limit.
+var capacity := -1
+## Gathering buildings that have no worker because housing is full.
+var unstaffed := 0
+## Work and walking speed factor; below 1 when the workers go hungry.
+var pace := 1.0
 
 var _claimed_trees: Dictionary = {}
 
@@ -41,11 +48,23 @@ func sync() -> void:
 			workers.remove_at(i)
 			worker_removed.emit(worker)
 		else:
+			# An upgrade may have changed the numbers.
+			worker.gather = structure.def.gather
 			staffed[worker.home] = true
+	# Housing lost: the workers hired last leave first.
+	while capacity >= 0 and workers.size() > capacity:
+		var leaving: Worker = workers.pop_back()
+		_claimed_trees.erase(leaving.tree)
+		staffed.erase(leaving.home)
+		worker_removed.emit(leaving)
+	unstaffed = 0
 	for cell: Vector2i in grid.structures:
 		var def: Dictionary = grid.structures[cell].def
 		if def.has("gather") and not staffed.has(cell):
-			_hire(cell, def.gather)
+			if capacity >= 0 and workers.size() >= capacity:
+				unstaffed += 1
+			else:
+				_hire(cell, def.gather)
 
 
 func idle_count() -> int:
@@ -69,6 +88,7 @@ func trees_in_reach(home: Vector2i, gather: Dictionary) -> Array[Vector2i]:
 
 
 func step(delta: float) -> void:
+	delta *= pace
 	for worker in workers:
 		match worker.state:
 			Worker.State.TO_HOME:

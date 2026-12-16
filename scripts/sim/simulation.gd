@@ -27,7 +27,12 @@ const MID_WAVE_REFUND := 0.5
 const REPAIR_PRICE := 0.5
 ## Gold paid per second of countdown skipped by calling a wave early.
 const EARLY_CALL_BONUS := 1.0
-const RESOURCES: Array[String] = ["gold", "wood", "stone"]
+const RESOURCES: Array[String] = ["gold", "wood", "stone", "iron", "food"]
+## A ranged structure with nothing in reach looks again after this long.
+const IDLE_SCAN_SECONDS := 0.1
+## Income shown per minute is summed over this many buckets of this length.
+const INCOME_BUCKET_SECONDS := 5.0
+const INCOME_BUCKETS := 12
 ## Damaged structures change breach costs; refresh the fields at most this often.
 const FLOW_REFRESH_SECONDS := 0.5
 const SPAWN_SCATTER := 0.3
@@ -52,7 +57,13 @@ var flow: FlowField
 var structure_defs: Dictionary = {}
 var enemy_defs: Dictionary = {}
 ## What the player owns, per resource in RESOURCES.
-var stock := {"gold": 0, "wood": 0, "stone": 0}
+var stock := {"gold": 0, "wood": 0, "stone": 0, "iron": 0, "food": 0}
+## Economy rules from data/economy.json: base_housing, food_per_worker_per_minute,
+## hungry_speed, tax_per_worker_per_minute, trade { lot, buy { resource: gold }, sell { ... } }. Without them there is no housing limit,
+## no eating and no tax.
+var rules: Dictionary = {}
+## True while the workers have nothing to eat: they slow down and pay no tax.
+var hungry := false
 var gold: int:
 	get:
 		return stock.gold
@@ -70,6 +81,8 @@ var workforce: Workforce
 var prep_seconds := -1.0
 ## Seconds until the next wave starts by itself (only while preparing with a timer).
 var countdown := 0.0
+## Enemy health rises by this share with every wave after the first.
+var health_growth := 0.0
 ## Spawn gates: each is a list of touching spawn cells.
 var gates: Array[Array] = []
 ## One shared route per gate; every enemy from that gate follows it.
@@ -82,14 +95,25 @@ var _spawn_count := 0
 var _flow_dirty := false
 var _flow_timer := 0.0
 var _rng := RandomNumberGenerator.new()
+var _def_cache: Dictionary = {}
+var _cover_version := 0
+var _food_owed := 0.0
+var _income: Dictionary = {}
+var _income_slot := 0
+var _income_clock := 0.0
+var _tax_owed := 0.0
 
 
-func _init(level: Dictionary, structures: Dictionary, enemy_types: Dictionary, rng_seed: int = 1) -> void:
+func _init(level: Dictionary, structures: Dictionary, enemy_types: Dictionary, rng_seed: int = 1, economy_rules: Dictionary = {}) -> void:
 	grid = level.grid
+	rules = economy_rules
 	structure_defs = structures
 	enemy_defs = enemy_types
 	for resource in RESOURCES:
 		stock[resource] = int(level.get(resource, 0))
+		var buckets := PackedInt32Array()
+		buckets.resize(INCOME_BUCKETS)
+		_income[resource] = buckets
 	max_keep_health = int(level.get("keep_health", 20))
 	keep_health = max_keep_health
 	_rng.seed = rng_seed
@@ -110,9 +134,11 @@ func _init(level: Dictionary, structures: Dictionary, enemy_types: Dictionary, r
 	flow = FlowField.new(grid, cost_per_hp)
 	_rebuild_gate_routes()
 	prep_seconds = float(level.get("prep_seconds", -1.0))
+	health_growth = float(level.get("health_growth", 0.0))
 	countdown = prep_seconds
 	workforce = Workforce.new(grid)
 	workforce.delivered.connect(_on_delivered)
+	workforce.capacity = housing()
 	workforce.sync()
 	grid.changed.connect(_on_structures_changed)
 	grid.terrain_changed.connect(func(_cell): _mark_flow_dirty())
@@ -184,7 +210,7 @@ func sell_value(cell: Vector2i) -> Dictionary:
 	var share := clampf(structure.hp / structure.max_hp, 0.0, 1.0)
 	if phase != Phase.BUILD:
 		share *= MID_WAVE_REFUND
-	var cost := cost_of(structure.type)
+	var cost := invested(structure)
 	for resource in cost:
 		value[resource] = int(float(cost[resource]) * share)
 	return value
@@ -208,7 +234,7 @@ func repair_cost(cell: Vector2i) -> Dictionary:
 	if structure == null or structure.hp >= structure.max_hp:
 		return price
 	var damage := 1.0 - clampf(structure.hp / structure.max_hp, 0.0, 1.0)
-	var cost := cost_of(structure.type)
+	var cost := invested(structure)
 	for resource in cost:
 		price[resource] = int(ceil(float(cost[resource]) * damage * REPAIR_PRICE))
 	return price
@@ -253,16 +279,204 @@ func _pay(cost: Dictionary) -> void:
 		stock[resource] -= int(cost[resource])
 
 
+# --- Upgrades ---------------------------------------------------------------
+# A structure type may list "upgrades": [{ name, cost, set }, ...]. Each level's
+# "set" is merged over the definition of the level before it.
+
+## Definition of a structure type after this many upgrades.
+func def_at_level(type_id: String, level: int) -> Dictionary:
+	var key := "%s:%d" % [type_id, level]
+	if not _def_cache.has(key):
+		var def: Dictionary = structure_defs.get(type_id, {})
+		var upgrades: Array = def.get("upgrades", [])
+		for i in mini(level, upgrades.size()):
+			def = _merged(def, upgrades[i].get("set", {}))
+		_def_cache[key] = def
+	return _def_cache[key]
+
+
+static func _merged(base: Dictionary, overrides: Dictionary) -> Dictionary:
+	var result := base.duplicate()
+	for key in overrides:
+		if overrides[key] is Dictionary and result.get(key) is Dictionary:
+			result[key] = _merged(result[key], overrides[key])
+		else:
+			result[key] = overrides[key]
+	return result
+
+
+## The upgrade the structure in this cell can get next ({ name, cost, set }), or {}.
+func next_upgrade(cell: Vector2i) -> Dictionary:
+	var structure = grid.structure_at(cell)
+	if structure == null:
+		return {}
+	var upgrades: Array = structure_defs.get(structure.type, {}).get("upgrades", [])
+	var level := int(structure.get("level", 0))
+	return upgrades[level] if level < upgrades.size() else {}
+
+
+func upgrade_error(cell: Vector2i) -> String:
+	if phase == Phase.WON or phase == Phase.LOST:
+		return "The battle is over"
+	if grid.structure_at(cell) == null:
+		return "Nothing to upgrade here"
+	var upgrade := next_upgrade(cell)
+	if upgrade.is_empty():
+		return "Fully upgraded"
+	var missing := missing_resource(upgrade.get("cost", {}))
+	if missing != "":
+		return "Not enough %s to upgrade" % missing
+	return ""
+
+
+## Upgrades and pays. Returns "" on success, otherwise the reason it failed.
+func try_upgrade(cell: Vector2i) -> String:
+	var error := upgrade_error(cell)
+	if error != "":
+		return error
+	var structure: Dictionary = grid.structure_at(cell)
+	_pay(next_upgrade(cell).get("cost", {}))
+	grid.upgrade(cell, def_at_level(structure.type, int(structure.get("level", 0)) + 1))
+	state_changed.emit()
+	return ""
+
+
+## Everything paid for a structure: its build price plus the upgrades it has.
+func invested(structure: Dictionary) -> Dictionary:
+	var total: Dictionary = cost_of(structure.type).duplicate()
+	var upgrades: Array = structure_defs.get(structure.type, {}).get("upgrades", [])
+	for i in mini(int(structure.get("level", 0)), upgrades.size()):
+		var cost: Dictionary = upgrades[i].get("cost", {})
+		for resource in cost:
+			total[resource] = int(total.get(resource, 0)) + int(cost[resource])
+	return total
+
+
+# --- People -----------------------------------------------------------------
+
+## How many workers can be housed, or -1 when the rules set no limit.
+func housing() -> int:
+	if not rules.has("base_housing"):
+		return -1
+	var total := int(rules.base_housing)
+	for cell in grid.structures:
+		total += int(grid.structures[cell].def.get("housing", 0))
+	return total
+
+
+## True when the player owns a structure with "market": true.
+func has_market() -> bool:
+	for cell in grid.structures:
+		if grid.structures[cell].def.get("market", false):
+			return true
+	return false
+
+
+## Units per trade.
+func trade_lot() -> int:
+	return int(rules.get("trade", {}).get("lot", 0))
+
+
+## Gold paid (buying) or received (selling) for one lot; 0 when the resource is not traded.
+func trade_price(resource: String, buying: bool) -> int:
+	return int(rules.get("trade", {}).get("buy" if buying else "sell", {}).get(resource, 0))
+
+
+## Buys or sells one lot at the market. Returns "" on success, otherwise the reason it failed.
+func try_trade(resource: String, buying: bool) -> String:
+	if phase == Phase.WON or phase == Phase.LOST:
+		return "The battle is over"
+	if not has_market():
+		return "Build a market first"
+	var price := trade_price(resource, buying)
+	var lot := trade_lot()
+	if price <= 0 or lot <= 0:
+		return "%s is not traded" % resource.capitalize()
+	if buying:
+		if stock.gold < price:
+			return "Not enough gold"
+		stock.gold -= price
+		stock[resource] += lot
+	else:
+		if stock[resource] < lot:
+			return "Not enough %s to sell" % resource
+		stock[resource] -= lot
+		stock.gold += price
+	state_changed.emit()
+	return ""
+
+
+## Adds to the stock and to the income shown in the resource bar. Negative
+## amounts (food eaten) count against the income without touching the stock.
+func _earn(resource: String, amount: int) -> void:
+	if amount > 0:
+		stock[resource] = int(stock.get(resource, 0)) + amount
+	_income[resource][_income_slot] += amount
+
+
+## What came in over the last minute from work, tax and kills, less food eaten.
+func income_per_minute(resource: String) -> int:
+	var total := 0
+	for amount in _income[resource]:
+		total += amount
+	return total
+
+
+## Workers eat and, while fed, pay tax.
+func _step_economy(delta: float) -> void:
+	_income_clock += delta
+	if _income_clock >= INCOME_BUCKET_SECONDS:
+		_income_clock -= INCOME_BUCKET_SECONDS
+		_income_slot = (_income_slot + 1) % INCOME_BUCKETS
+		for resource in RESOURCES:
+			_income[resource][_income_slot] = 0
+	var workers := workforce.workers.size()
+	_food_owed += float(rules.get("food_per_worker_per_minute", 0.0)) * workers * delta / 60.0
+	if _food_owed >= 1.0:
+		var due := int(_food_owed)
+		_food_owed -= due
+		var eaten := mini(due, stock.food)
+		stock.food -= eaten
+		_earn("food", -eaten)
+		if (eaten < due) != hungry:
+			hungry = eaten < due
+			state_changed.emit()
+	elif hungry and workers == 0:
+		hungry = false
+	workforce.pace = float(rules.get("hungry_speed", 1.0)) if hungry else 1.0
+	if not hungry:
+		_tax_owed += float(rules.get("tax_per_worker_per_minute", 0.0)) * workers * delta / 60.0
+		if _tax_owed >= 1.0:
+			_earn("gold", int(_tax_owed))
+			_tax_owed -= int(_tax_owed)
+
+
 ## Cells a ranged structure of this type would cover from this cell.
 ## line: straight out in four directions until rock, water, pit or a blocking structure.
 ## radius: every walkable cell within range; shots fly over obstacles.
 func covered_cells(cell: Vector2i, type_id: String) -> Array[Vector2i]:
+	var existing = grid.structure_at(cell)
+	if existing != null and existing.type == type_id:
+		return _covered(cell, existing.def)
+	return _covered(cell, structure_defs.get(type_id, {}))
+
+
+func _covered(cell: Vector2i, def: Dictionary) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
-	var attack: Dictionary = structure_defs.get(type_id, {}).get("attack", {})
+	var attack: Dictionary = def.get("attack", {})
 	if attack.is_empty():
-		var gather: Dictionary = structure_defs.get(type_id, {}).get("gather", {})
+		if def.has("reach"):
+			# Floor trap that also catches the cells around it.
+			var around := int(def.reach)
+			for dy in range(-around, around + 1):
+				for dx in range(-around, around + 1):
+					if grid.is_walkable(cell + Vector2i(dx, dy)):
+						cells.append(cell + Vector2i(dx, dy))
+			return cells
+		var gather: Dictionary = def.get("gather", {})
 		return workforce.trees_in_reach(cell, gather) if gather.has("radius") else cells
 	var reach := float(attack.get("range", 1.0))
+	var min_range := float(attack.get("min_range", 0.0))
 	if attack.get("pattern", "radius") == "line":
 		for offset in Grid.NEIGHBORS:
 			for i in range(1, int(reach) + 1):
@@ -275,7 +489,8 @@ func covered_cells(cell: Vector2i, type_id: String) -> Array[Vector2i]:
 		for dy in range(-span, span + 1):
 			for dx in range(-span, span + 1):
 				var covered := cell + Vector2i(dx, dy)
-				if (dx != 0 or dy != 0) and Vector2(dx, dy).length() <= reach and grid.is_walkable(covered):
+				var away := Vector2(dx, dy).length()
+				if (dx != 0 or dy != 0) and away <= reach and away >= min_range and grid.is_walkable(covered):
 					cells.append(covered)
 	return cells
 
@@ -338,6 +553,20 @@ func describe_wave(index: int) -> String:
 	return ", ".join(parts)
 
 
+## What one gate sends in a wave, such as "16 Grunt, 4 Flyer". Groups without a
+## gate are shared out over all gates, so their numbers are per gate and rounded.
+func describe_gate(wave: int, gate_index: int) -> String:
+	if wave < 0 or wave >= waves.size():
+		return ""
+	var parts: Array[String] = []
+	for group in waves[wave]:
+		if group.gate >= 0 and group.gate != gate_index:
+			continue
+		var count: int = group.count if group.gate >= 0 else int(ceil(float(group.count) / maxi(gates.size(), 1)))
+		parts.append("%d %s" % [count, enemy_defs.get(group.type, {}).get("name", group.type)])
+	return ", ".join(parts)
+
+
 ## Rating after a victory: 3 stars with at least 80% of the Keep left, 2 with 40%, else 1.
 func stars() -> int:
 	var share := float(keep_health) / maxf(float(max_keep_health), 1.0)
@@ -351,6 +580,7 @@ func has_countdown() -> bool:
 func step(delta: float) -> void:
 	if phase == Phase.WON or phase == Phase.LOST:
 		return
+	_step_economy(delta)
 	workforce.step(delta)
 	if _flow_dirty:
 		_flow_timer -= delta
@@ -369,9 +599,22 @@ func step(delta: float) -> void:
 	_step_structures(delta)
 	for i in range(enemies.size() - 1, -1, -1):
 		var enemy := enemies[i]
+		enemy.tar_time = maxf(enemy.tar_time - delta, 0.0)
+		if enemy.burn_time > 0.0:
+			enemy.burn_time -= delta
+			enemy.hp -= enemy.burn_dps * delta
+		if enemy.heal_amount > 0.0 and enemy.hp > 0.0:
+			enemy.heal_timer -= delta
+			if enemy.heal_timer <= 0.0:
+				enemy.heal_timer += enemy.heal_seconds
+				_heal_around(enemy)
 		if enemy.hp <= 0.0:
-			gold += int(enemy.def.get("reward", 0))
+			_earn("gold", int(enemy.def.get("reward", 0)))
+			enemies.remove_at(i)
+			enemy_removed.emit(enemy)
+			_spawn_brood(enemy)
 			state_changed.emit()
+			continue
 		if _step_enemy(enemy, delta):
 			enemies.remove_at(i)
 			enemy_removed.emit(enemy)
@@ -398,12 +641,42 @@ func _spawn(type_id: String, gate_index: int) -> void:
 	var gate: Array = gates[gate_index]
 	var cell: Vector2i = gate[_rng.randi_range(0, gate.size() - 1)]
 	var scatter := Vector2(_rng.randf_range(-SPAWN_SCATTER, SPAWN_SCATTER), _rng.randf_range(-SPAWN_SCATTER, SPAWN_SCATTER))
-	var enemy := Enemy.new(_spawn_count, type_id, enemy_defs[type_id], Vector2(cell) + Vector2(0.5, 0.5) + scatter)
+	_add_enemy(type_id, gate_index, Vector2(cell) + Vector2(0.5, 0.5) + scatter)
+
+
+func _add_enemy(type_id: String, gate_index: int, at: Vector2) -> void:
+	var enemy := Enemy.new(_spawn_count, type_id, enemy_defs[type_id], at)
+	enemy.max_hp *= 1.0 + health_growth * wave_index
+	enemy.hp = enemy.max_hp
 	enemy.gate = gate_index
 	enemy.lane = _rng.randf_range(-1.0, 1.0)
 	_spawn_count += 1
 	enemies.append(enemy)
 	enemy_spawned.emit(enemy)
+
+
+## What a dying enemy leaves behind: "spawn_on_death": { type, count }.
+func _spawn_brood(parent: Enemy) -> void:
+	var brood: Dictionary = parent.def.get("spawn_on_death", {})
+	if brood.is_empty() or not enemy_defs.has(brood.get("type", "")):
+		return
+	for i in int(brood.get("count", 1)):
+		_add_enemy(brood.type, parent.gate, parent.pos + Vector2.RIGHT.rotated(i * 2.4) * 0.05)
+
+
+## A healer restores health to the other enemies around it.
+func _heal_around(healer: Enemy) -> void:
+	var reach := healer.heal_radius * healer.heal_radius
+	for other in enemies:
+		if other != healer and other.hp > 0.0 and other.hp < other.max_hp and other.pos.distance_squared_to(healer.pos) <= reach:
+			other.hp = minf(other.hp + healer.heal_amount, other.max_hp)
+
+
+## Damage from a hit. Armour takes its share off unless the hit pierces.
+func _hurt(enemy: Enemy, amount: float, pierce: bool = false) -> void:
+	if not pierce:
+		amount = maxf(amount - enemy.armor, minf(amount, 1.0))
+	enemy.hp -= amount
 
 
 ## Steers one enemy. Returns true when it left the board (reached the Keep or died).
@@ -425,6 +698,10 @@ func _step_enemy(enemy: Enemy, delta: float) -> bool:
 		var straight := (Vector2(grid.keep) + Vector2(0.5, 0.5) - enemy.pos).normalized()
 		enemy.vel = enemy.vel.lerp(straight * enemy.speed, minf(1.0, TURN_RATE * delta))
 		enemy.pos += enemy.vel * delta
+		return false
+	if enemy.stun_time > 0.0:
+		enemy.stun_time -= delta
+		enemy.vel = Vector2.ZERO
 		return false
 	var shared: GateRoute = gate_routes[enemy.gate]
 	var next: Vector2i = Grid.INVALID_CELL if enemy.sapper else shared.next(cell)
@@ -458,6 +735,7 @@ func _step_enemy(enemy: Enemy, delta: float) -> bool:
 	var underfoot = grid.structure_at(cell)
 	if underfoot != null and underfoot.def.has("slow"):
 		pace *= float(underfoot.def.slow)
+		enemy.tar_time = float(underfoot.def.get("tarred_seconds", 0.0))
 	enemy.recover_time = maxf(enemy.recover_time - delta, 0.0)
 	enemy.watch_time += delta
 	if enemy.watch_time >= STALL_WATCH_SECONDS:
@@ -556,6 +834,11 @@ func _distance_to_cell(point: Vector2, cell: Vector2i) -> float:
 
 
 ## Floor traps and ranged structures act on enemies.
+##   floor trap: top-level "damage", "burn" { dps, seconds, tar_bonus } and/or "stun";
+##               goes off when a walking enemy stands on it (or within "reach" cells)
+##   ranged:     "attack" { pattern, range, damage, cooldown } plus optional min_range,
+##               splash (radius around the target), area (hits everything in reach),
+##               ground_only (cannot hit flyers), pierce (ignores armour)
 func _step_structures(delta: float) -> void:
 	if grid.structures.is_empty():
 		return
@@ -567,37 +850,99 @@ func _step_structures(delta: float) -> void:
 		by_cell[at].append(enemy)
 	for cell: Vector2i in grid.structures:
 		var structure: Dictionary = grid.structures[cell]
+		var def: Dictionary = structure.def
+		var is_trap := def.has("damage") or def.has("burn") or def.has("stun")
+		if not is_trap and not def.has("attack"):
+			continue
 		var cooldown := float(structure.get("cooldown", 0.0))
 		if cooldown > 0.0:
 			structure["cooldown"] = cooldown - delta
 			continue
-		var def: Dictionary = structure.def
-		if def.has("damage"):
-			var hit := false
-			for enemy: Enemy in by_cell.get(cell, []):
-				if not enemy.flying:
-					enemy.hp -= float(def.damage)
-					hit = true
-			if not hit:
+		if is_trap:
+			var caught: Array[Enemy] = []
+			if def.has("reach"):
+				caught = _enemies_in(_cover(cell, structure), by_cell, true)
+			elif by_cell.has(cell):
+				caught = _enemies_in([cell], by_cell, true)
+			if caught.is_empty():
 				continue
+			for enemy in caught:
+				if def.has("damage"):
+					_hurt(enemy, float(def.damage))
+				if def.has("burn"):
+					var burn: Dictionary = def.burn
+					var dps := float(burn.get("dps", 0.0)) * (float(burn.get("tar_bonus", 1.0)) if enemy.tar_time > 0.0 else 1.0)
+					enemy.burn_dps = maxf(dps, enemy.burn_dps if enemy.burn_time > 0.0 else 0.0)
+					enemy.burn_time = float(burn.get("seconds", 1.0))
+				if def.has("stun") and not enemy.stun_immune:
+					enemy.stun_time = float(def.stun)
 			structure["cooldown"] = float(def.get("cooldown", 1.0))
 			trap_triggered.emit(cell)
-		elif def.has("attack"):
-			var target := _pick_target(cell, structure.type, by_cell)
-			if target == null:
+			continue
+		var attack: Dictionary = def.attack
+		var damage := float(attack.get("damage", 0.0))
+		var pierce: bool = attack.get("pierce", false)
+		var ground_only: bool = attack.get("ground_only", false)
+		if attack.get("area", false):
+			var victims := _enemies_in(_cover(cell, structure), by_cell, ground_only)
+			if victims.is_empty():
+				structure["cooldown"] = IDLE_SCAN_SECONDS
 				continue
-			target.hp -= float(def.attack.get("damage", 0.0))
-			structure["cooldown"] = float(def.attack.get("cooldown", 1.0))
-			shot_fired.emit(cell, target)
+			var flashed := {}
+			for enemy in victims:
+				_hurt(enemy, damage, pierce)
+				var at := enemy.occupied_cell()
+				if not flashed.has(at):
+					flashed[at] = true
+					trap_triggered.emit(at)
+			structure["cooldown"] = float(attack.get("cooldown", 1.0))
+			continue
+		var target := _pick_target(cell, structure, by_cell, ground_only)
+		if target == null:
+			structure["cooldown"] = IDLE_SCAN_SECONDS
+			continue
+		_hurt(target, damage, pierce)
+		var splash := float(attack.get("splash", 0.0))
+		if splash > 0.0:
+			var centre := target.occupied_cell()
+			var span := int(ceil(splash))
+			for dy in range(-span, span + 1):
+				for dx in range(-span, span + 1):
+					for other: Enemy in by_cell.get(centre + Vector2i(dx, dy), []):
+						if other != target and other.hp > 0.0 and not (ground_only and other.flying) and other.pos.distance_to(target.pos) <= splash:
+							_hurt(other, damage, pierce)
+			trap_triggered.emit(centre)
+		structure["cooldown"] = float(attack.get("cooldown", 1.0))
+		shot_fired.emit(cell, target)
+
+
+## Living enemies standing in these cells.
+func _enemies_in(cells: Array, by_cell: Dictionary, walkers_only: bool) -> Array[Enemy]:
+	var found: Array[Enemy] = []
+	for cell in cells:
+		for enemy: Enemy in by_cell.get(cell, []):
+			if enemy.hp > 0.0 and not (walkers_only and enemy.flying):
+				found.append(enemy)
+	return found
+
+
+## Cells the structure reaches, remembered until structures or routes change.
+func _cover(cell: Vector2i, structure: Dictionary) -> Array[Vector2i]:
+	if structure.get("cover_version", -1) != _cover_version:
+		structure["cover"] = _covered(cell, structure.def)
+		structure["cover_version"] = _cover_version
+	return structure["cover"]
 
 
 ## The living enemy in reach that is closest to the Keep.
-func _pick_target(cell: Vector2i, type_id: String, by_cell: Dictionary) -> Enemy:
+func _pick_target(cell: Vector2i, structure: Dictionary, by_cell: Dictionary, ground_only: bool) -> Enemy:
 	var best: Enemy = null
 	var best_distance := INF
-	for covered in covered_cells(cell, type_id):
-		for enemy: Enemy in by_cell.get(covered, []):
-			if enemy.hp <= 0.0:
+	for covered in _cover(cell, structure):
+		if not by_cell.has(covered):
+			continue
+		for enemy: Enemy in by_cell[covered]:
+			if enemy.hp <= 0.0 or (ground_only and enemy.flying):
 				continue
 			var distance := enemy.pos.distance_to(Vector2(grid.keep)) if enemy.flying else flow.distance_to_keep(covered)
 			if distance < best_distance:
@@ -607,12 +952,13 @@ func _pick_target(cell: Vector2i, type_id: String, by_cell: Dictionary) -> Enemy
 
 
 func _on_structures_changed() -> void:
+	workforce.capacity = housing()
 	workforce.sync()
 	_refresh_flow()
 
 
 func _on_delivered(resource: String, amount: int) -> void:
-	stock[resource] = int(stock.get(resource, 0)) + amount
+	_earn(resource, amount)
 	state_changed.emit()
 
 
@@ -630,6 +976,7 @@ func _mark_flow_dirty() -> void:
 
 func _refresh_flow() -> void:
 	_flow_dirty = false
+	_cover_version += 1
 	flow.recompute()
 	_rebuild_gate_routes()
 	routes_changed.emit()

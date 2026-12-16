@@ -21,6 +21,10 @@ const SPEEDS: Array[float] = [1.0, 2.0, 4.0]
 const MAX_STEPS_PER_FRAME := 16
 const CURSOR_OK := Color(0.4, 1.0, 0.5, 0.45)
 const CURSOR_BAD := Color(1.0, 0.3, 0.25, 0.45)
+const GATE_ACTIVE_COLOR := Color("ff5a3a")
+const GATE_IDLE_COLOR := Color(0.75, 0.75, 0.75, 0.4)
+const GATE_BEACON_COLOR := Color(1.0, 0.3, 0.2, 0.3)
+const GATE_BEACON_HEIGHT := 14.0
 
 enum Paint { NONE, PLACE, SELL }
 
@@ -48,6 +52,8 @@ var _mouse_position := Vector2.ZERO
 var _mouse_seen := false
 var _hud_clock := 0.0
 var _shown_wave := 0
+var _gate_labels: Array[Label3D] = []
+var _gate_beacons: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
@@ -57,7 +63,7 @@ func _ready() -> void:
 	if level.error != "":
 		push_error(level.error)
 		return
-	sim = Simulation.new(level, structure_defs, enemy_defs)
+	sim = Simulation.new(level, structure_defs, enemy_defs, 1, Data.load_json("res://data/economy.json"))
 	for error in sim.errors:
 		push_error(error)
 	grid = sim.grid
@@ -92,6 +98,10 @@ func _ready() -> void:
 	_hud.set_build_menu(structure_defs)
 	_hud.structure_selected.connect(_select)
 	_hud.group_chosen.connect(_select_group)
+	_hud.add_minimap(sim, _camera_rig)
+	_hud.set_trade(sim)
+	_hud.trade_pressed.connect(_trade)
+	_hud.minimap.jump.connect(_camera_rig.look_at_cell)
 	_select(selected_type)
 
 	sim.routes_changed.connect(_on_routes_changed)
@@ -131,6 +141,7 @@ func _process(delta: float) -> void:
 		if _shown_wave != sim.wave_index:
 			_on_routes_changed()
 		_hud.set_status(level_name, sim, _routes, speed, paused)
+		_hud.set_info(_structure_info(cell))
 
 
 ## The pointer position is taken from mouse events rather than polled, so the
@@ -163,6 +174,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				var price := Hud.price_text(sim.repair_cost(cell))
 				var error := sim.try_repair(cell)
 				_hud.flash(error if error != "" else "Repaired for %s" % price)
+			KEY_U:
+				var cell := _mouse_cell()
+				var upgrade := sim.next_upgrade(cell)
+				var error := sim.try_upgrade(cell)
+				_hovered = Grid.INVALID_CELL
+				_hud.flash(error if error != "" else "Upgraded: %s" % upgrade.get("name", ""))
 			KEY_G:
 				var count := sim.repair_all()
 				_hud.flash("Repaired %d structure%s" % [count, "" if count == 1 else "s"] if count > 0 else "Nothing repaired")
@@ -207,6 +224,13 @@ func _start_wave() -> void:
 		paused = false
 
 
+func _trade(resource: String, buying: bool) -> void:
+	var error := sim.try_trade(resource, buying)
+	if error != "":
+		_hud.flash(error)
+	_hud_dirty = true
+
+
 func _try_place(cell: Vector2i) -> void:
 	if not grid.in_bounds(cell):
 		return
@@ -223,6 +247,15 @@ func _on_routes_changed() -> void:
 	for i in _routes.size():
 		_routes[i]["active"] = used.has(i)
 	_preview.show_routes(_routes)
+	# Gates the coming wave uses stand out: bright label with what they send, and a beacon.
+	var over := sim.phase == Simulation.Phase.WON or sim.phase == Simulation.Phase.LOST
+	for i in _gate_labels.size():
+		var active := used.has(i) and not over
+		_gate_labels[i].text = "%s gate\n%s" % [sim.gate_name(i), sim.describe_gate(sim.wave_index, i)] if active else "%s gate" % sim.gate_name(i)
+		_gate_labels[i].modulate = GATE_ACTIVE_COLOR if active else GATE_IDLE_COLOR
+		_gate_beacons[i].visible = active
+	if _hud != null and _hud.minimap != null:
+		_hud.minimap.active_gates = used if not over else ([] as Array[int])
 	_hud_dirty = true
 
 
@@ -261,6 +294,24 @@ func _update_cursor(cell: Vector2i) -> void:
 		_range_preview.show_cells(sim.covered_cells(cell, type_id) if can_show else no_cells)
 
 
+## A few lines about the structure under the cursor: health, level, next upgrade, sale value.
+func _structure_info(cell: Vector2i) -> String:
+	var structure = grid.structure_at(cell) if grid.in_bounds(cell) else null
+	if structure == null:
+		return ""
+	var level := int(structure.get("level", 0))
+	var lines: Array[String] = ["%s%s   %d / %d health" % [structure.def.get("name", structure.type), "  (level %d)" % (level + 1) if level > 0 else "", int(ceil(structure.hp)), int(structure.max_hp)]]
+	var upgrade := sim.next_upgrade(cell)
+	if not upgrade.is_empty():
+		lines.append("U: upgrade to %s for %s" % [upgrade.get("name", ""), Hud.price_text(upgrade.get("cost", {}))])
+	elif level > 0:
+		lines.append("Fully upgraded")
+	if structure.hp < structure.max_hp:
+		lines.append("F: repair for %s" % Hud.price_text(sim.repair_cost(cell)))
+	lines.append("Right mouse: sell for %s" % Hud.price_text(sim.sell_value(cell)))
+	return "\n".join(lines)
+
+
 func _add_gate_labels() -> void:
 	for i in sim.gates.size():
 		var gate: Array = sim.gates[i]
@@ -269,11 +320,29 @@ func _add_gate_labels() -> void:
 		label.font_size = 96
 		label.pixel_size = 0.02
 		label.outline_size = 24
-		label.modulate = Color("ff8a7a")
+		label.modulate = GATE_IDLE_COLOR
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		label.no_depth_test = true
 		label.position = Grid.cell_to_world(gate[gate.size() / 2]) + Vector3(0.0, 3.0, 0.0)
 		add_child(label)
+		_gate_labels.append(label)
+		# Pillar of light over a gate that opens this wave.
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.albedo_color = GATE_BEACON_COLOR
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = 1.2
+		mesh.bottom_radius = 2.4
+		mesh.height = GATE_BEACON_HEIGHT
+		mesh.material = material
+		var beacon := MeshInstance3D.new()
+		beacon.mesh = mesh
+		beacon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		beacon.position = Grid.cell_to_world(gate[gate.size() / 2]) + Vector3(0.0, GATE_BEACON_HEIGHT * 0.5, 0.0)
+		beacon.visible = false
+		add_child(beacon)
+		_gate_beacons.append(beacon)
 
 
 func _add_cursor() -> void:

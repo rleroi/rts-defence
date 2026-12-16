@@ -109,7 +109,7 @@ func test_real_data_files() -> void:
 	var level := LevelLoader.load_level("res://data/levels/level_01.txt")
 	var sim := Simulation.new(level, data.load_json("res://data/structures.json"), data.load_json("res://data/enemies.json"))
 	check_eq(sim.errors, [] as Array[String], "level waves use known enemies")
-	check_eq(sim.waves.size(), 5, "five waves")
+	check_eq(sim.waves.size(), 10, "ten waves")
 	check_eq(sim.gates.size(), 4, "four gates")
 	for route in sim.routes():
 		check(route.reachable and not route.sealed, "every gate starts with an open route")

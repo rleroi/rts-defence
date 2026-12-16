@@ -8,6 +8,8 @@ const Enemy = preload("res://scripts/sim/enemy.gd")
 const FLY_HEIGHT := 1.6
 const HEALTH_FULL := Color("4fd65a")
 const HEALTH_LOW := Color("e0392b")
+const BURNING_COLOR := Color("ff7a1a")
+const STUNNED_COLOR := Color("f2f2f2")
 
 var _nodes: Dictionary = {}  # Enemy -> MeshInstance3D
 
@@ -22,6 +24,14 @@ func _process(_delta: float) -> void:
 		var node: MeshInstance3D = _nodes[enemy]
 		var at := enemy.position()
 		node.position = Vector3(at.x, node.mesh.height * 0.5 + (FLY_HEIGHT if enemy.flying else 0.0), at.y)
+		var tint: Color = node.get_meta("color")
+		if enemy.burn_time > 0.0:
+			tint = BURNING_COLOR
+		elif enemy.stun_time > 0.0:
+			tint = STUNNED_COLOR
+		elif enemy.tar_time > 0.0:
+			tint = tint.darkened(0.55)
+		node.mesh.material.albedo_color = tint
 		var fraction := clampf(enemy.hp / enemy.max_hp, 0.0, 1.0)
 		var bar: MeshInstance3D = node.get_node("HealthBar")
 		bar.visible = fraction < 1.0
@@ -39,6 +49,7 @@ func _on_spawned(enemy: Enemy) -> void:
 	mesh.material = material
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
+	node.set_meta("color", material.albedo_color)
 	var at := enemy.position()
 	node.position = Vector3(at.x, mesh.height * 0.5, at.y)
 	add_child(node)

@@ -16,7 +16,7 @@ func _process(_delta: float) -> bool:
 	_frames += 1
 	var args := OS.get_cmdline_user_args()
 	if _frames == 5:
-		_main.sim.stock = {"gold": 5000, "wood": 5000, "stone": 5000}
+		_main.sim.stock = {"gold": 5000, "wood": 5000, "stone": 5000, "iron": 5000, "food": 5000}
 		# Funnel the east and west entrances of the plain down to one cell each.
 		var last_road_row := 50 if args.has("sealed") else 49
 		for y in range(46, last_road_row + 1):
@@ -33,6 +33,11 @@ func _process(_delta: float) -> bool:
 			_main.sim.try_place(Vector2i(95, 48), "archer_post")
 		if args.has("economy"):
 			_main.sim.try_place(Vector2i(63, 38), "woodcutter")
+			_main.sim.try_place(Vector2i(80, 44), "market")
+			_main.sim.try_place(Vector2i(81, 44), "house")
+			_main.sim.try_place(Vector2i(95, 47), "fire_vent")
+			_main.sim.try_upgrade(Vector2i(95, 48))
+			_main.sim.try_upgrade(Vector2i(95, 48))
 			_main.sim.try_place(Vector2i(88, 59), "woodcutter")
 			_main.sim.try_place(Vector2i(95, 34), "quarry")
 			_main.speed = 4.0

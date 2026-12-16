@@ -126,3 +126,297 @@ func test_stars() -> void:
 	sim.keep_health = 7
 	check_eq(sim.stars(), 1, "35% left")
 	done()
+
+
+# --- Upgrades, new traps, new enemies, people ---------------------------------
+
+const MORE_STRUCTURES := {
+	"spikes": {"cost": {"gold": 10}, "damage": 20, "cooldown": 0.1, "upgrades": [
+		{"name": "Barbed", "cost": {"gold": 5, "iron": 2}, "set": {"damage": 50}},
+		{"name": "Sprung", "cost": {"gold": 7}, "set": {"cooldown": 0.05}}]},
+	"wall": {"cost": {"stone": 10}, "health": 100, "blocks_path": true, "upgrades": [{"name": "Thick", "cost": {"stone": 10}, "set": {"health": 300}}]},
+	"tower": {"cost": {"gold": 1}, "health": 100, "blocks_path": true, "attack": {"pattern": "radius", "range": 2.5, "damage": 5, "cooldown": 0.5},
+		"upgrades": [{"name": "Longbows", "cost": {"gold": 1}, "set": {"attack": {"range": 4.5}}}]},
+	"tar": {"cost": {"gold": 1}, "slow": 0.5, "tarred_seconds": 5.0},
+	"fire": {"cost": {"gold": 1}, "burn": {"dps": 10, "seconds": 2.0, "tar_bonus": 3.0}, "cooldown": 60.0},
+	"snare": {"cost": {"gold": 1}, "stun": 4.0, "cooldown": 60.0},
+	"log": {"cost": {"gold": 1}, "placement": "rock", "attack": {"pattern": "line", "range": 2, "damage": 500, "cooldown": 60.0, "area": true, "ground_only": true}},
+	"ballista": {"cost": {"gold": 1}, "health": 100, "blocks_path": true, "attack": {"pattern": "radius", "range": 3.5, "damage": 30, "cooldown": 0.2, "pierce": true}},
+	"mortar": {"cost": {"gold": 1}, "health": 100, "blocks_path": true, "attack": {"pattern": "radius", "range": 5.0, "min_range": 2.0, "damage": 500, "cooldown": 60.0, "splash": 1.5, "ground_only": true}},
+	"farm": {"cost": {"gold": 1}, "health": 100, "blocks_path": true, "gather": {"resource": "food", "work_seconds": 1.0, "amount": 5, "speed": 10.0}},
+	"mine": {"cost": {"gold": 1}, "placement": "iron", "health": 100, "blocks_path": true, "gather": {"resource": "iron", "work_seconds": 1.0, "amount": 2, "speed": 10.0}},
+	"market": {"cost": {"gold": 1}, "market": true, "health": 100, "blocks_path": true},
+	"house": {"cost": {"gold": 1}, "housing": 2, "health": 100, "blocks_path": true, "upgrades": [{"name": "Floor", "cost": {"gold": 1}, "set": {"housing": 4}}]},
+}
+const MORE_ENEMIES := {
+	"grunt": {"name": "Grunt", "speed": 2.0, "health": 40, "structure_dps": 10, "keep_damage": 1, "reward": 5},
+	"tank": {"name": "Tank", "speed": 2.0, "health": 40, "armor": 8, "structure_dps": 10, "keep_damage": 1, "reward": 5},
+	"boss": {"name": "Boss", "speed": 2.0, "health": 40, "stun_immune": true, "structure_dps": 10, "keep_damage": 1, "reward": 5},
+	"flyer": {"name": "Flyer", "speed": 2.0, "health": 40, "structure_dps": 0, "keep_damage": 1, "reward": 5, "flying": true},
+	"healer": {"name": "Healer", "speed": 2.0, "health": 40, "heal": {"radius": 3.0, "amount": 1000, "seconds": 0.05}, "structure_dps": 0, "keep_damage": 1, "reward": 5},
+	"mother": {"name": "Mother", "speed": 2.0, "health": 10, "structure_dps": 0, "keep_damage": 1, "reward": 5, "spawn_on_death": {"type": "grunt", "count": 3}},
+}
+const LANE := ["##########", "#S......K#", "##########"]
+const YARD := ["##########", "#S......K#", "#........#", "#..i.....#", "##########"]
+
+
+func more_sim(rows: Array, wave_lines: Array, rules: Dictionary = {}) -> Simulation:
+	var level := {"grid": make_grid(rows), "gold": 100, "stone": 100, "iron": 10, "keep_health": 20, "wave_lines": wave_lines}
+	return Simulation.new(level, MORE_STRUCTURES, MORE_ENEMIES, 1, rules)
+
+
+func test_upgrade_changes_numbers_and_costs() -> void:
+	var sim := more_sim(LANE, ["grunt x1"])
+	var cell := Vector2i(4, 1)
+	sim.try_place(cell, "spikes")
+	check_eq(sim.next_upgrade(cell).name, "Barbed", "first upgrade offered")
+	check_eq(sim.try_upgrade(cell), "", "upgrade bought")
+	check_eq(sim.stock.gold, 85, "gold paid")
+	check_eq(sim.stock.iron, 8, "iron paid")
+	check_eq(sim.grid.structure_at(cell).level, 1, "level 1")
+	check_eq(sim.grid.structure_at(cell).def.damage, 50, "damage raised")
+	check_eq(MORE_STRUCTURES.spikes.damage, 20, "base definition untouched")
+	check_eq(sim.try_upgrade(cell), "", "second upgrade bought")
+	check_eq(sim.grid.structure_at(cell).def.damage, 50, "earlier upgrade kept")
+	check_eq(sim.try_upgrade(cell), "Fully upgraded", "no third level")
+	check_eq(sim.sell_value(cell), {"gold": 22, "iron": 2}, "sale returns build price and upgrades")
+	sim.start_wave()
+	run_wave(sim)
+	check_eq(sim.keep_health, 20, "50 damage kills a 40 health grunt in one hit")
+	done()
+
+
+func test_upgrade_needs_resources() -> void:
+	var sim := more_sim(LANE, ["grunt x1"])
+	sim.try_place(Vector2i(4, 1), "spikes")
+	sim.stock.iron = 0
+	check_eq(sim.try_upgrade(Vector2i(4, 1)), "Not enough iron to upgrade", "refused")
+	check_eq(sim.grid.structure_at(Vector2i(4, 1)).level, 0, "still level 0")
+	check_eq(sim.try_upgrade(Vector2i(5, 1)), "Nothing to upgrade here", "empty cell")
+	done()
+
+
+func test_wall_upgrade_adds_health_and_nested_set_merges() -> void:
+	var sim := more_sim(YARD, ["grunt x1"])
+	sim.try_place(Vector2i(4, 2), "wall")
+	sim.grid.damage(Vector2i(4, 2), 60.0)
+	sim.try_upgrade(Vector2i(4, 2))
+	var wall: Dictionary = sim.grid.structure_at(Vector2i(4, 2))
+	check_eq(wall.max_hp, 300.0, "new maximum")
+	check_eq(wall.hp, 240.0, "extra health added, damage kept")
+	sim.try_place(Vector2i(4, 3), "tower")
+	var before := sim.covered_cells(Vector2i(4, 3), "tower").size()
+	sim.try_upgrade(Vector2i(4, 3))
+	var tower: Dictionary = sim.grid.structure_at(Vector2i(4, 3))
+	check_eq(tower.def.attack.range, 4.5, "range upgraded")
+	check_eq(tower.def.attack.damage, 5, "other attack numbers kept")
+	check(sim.covered_cells(Vector2i(4, 3), "tower").size() > before, "preview shows the longer reach")
+	done()
+
+
+func test_armor_blunts_small_hits_but_not_piercing_ones() -> void:
+	var sim := more_sim(["##########", "#S......K#", "#........#", "##########"], ["tank x1"])
+	sim.try_place(Vector2i(4, 2), "tower")
+	sim.start_wave()
+	run_wave(sim)
+	check_eq(sim.keep_health, 19, "5 damage against 8 armour does next to nothing")
+	sim = more_sim(["##########", "#S......K#", "#........#", "##########"], ["tank x1"])
+	sim.try_place(Vector2i(4, 2), "ballista")
+	sim.start_wave()
+	run_wave(sim)
+	check_eq(sim.keep_health, 20, "piercing bolts kill it")
+	done()
+
+
+func test_fire_burns_over_time_and_harder_on_tar() -> void:
+	var sim := more_sim(LANE, ["grunt x1"])
+	sim.try_place(Vector2i(3, 1), "fire")
+	sim.start_wave()
+	run_wave(sim)
+	check_eq(sim.keep_health, 19, "10 a second for 2 s does not kill 40 health")
+	sim = more_sim(LANE, ["grunt x1"])
+	sim.try_place(Vector2i(2, 1), "tar")
+	sim.try_place(Vector2i(3, 1), "fire")
+	sim.start_wave()
+	run_wave(sim)
+	check_eq(sim.keep_health, 20, "tarred: 30 a second for 2 s kills")
+	check_eq(sim.gold, 100 - 2 + 5, "burn kill pays the reward")
+	done()
+
+
+func test_snare_holds_but_not_the_immune() -> void:
+	var times := {}
+	for type_id in ["grunt", "boss"]:
+		var sim := more_sim(LANE, ["%s x1" % type_id])
+		sim.try_place(Vector2i(4, 1), "snare")
+		sim.start_wave()
+		times[type_id] = run_wave(sim)
+	check(times.grunt > times.boss + 3.5, "snared grunt arrives about 4 s later: %.1f against %.1f" % [times.grunt, times.boss])
+	done()
+
+
+func test_swing_log_hits_everyone_in_reach_at_once() -> void:
+	var sim := more_sim(["##########", "#S......K#", "#S.......#", "##########"], ["grunt x6 every 0.01"])
+	check_eq(sim.try_place(Vector2i(4, 0), "log"), "", "log mounts on rock")
+	check_eq(sim.covered_cells(Vector2i(4, 0), "log"), [Vector2i(4, 1), Vector2i(4, 2)] as Array[Vector2i], "reaches two cells out")
+	sim.start_wave()
+	while sim.enemies.size() < 6:
+		sim.step(STEP)
+	var spots := [Vector2(4.3, 1.4), Vector2(4.7, 1.4), Vector2(4.3, 1.7), Vector2(4.7, 1.7), Vector2(4.3, 2.5), Vector2(4.7, 2.5)]
+	for i in 6:
+		sim.enemies[i].pos = spots[i]
+	var gold := sim.gold
+	for i in 20:
+		sim.step(STEP)
+	check_eq(sim.enemies.size(), 0, "one swing killed everyone in reach")
+	check_eq(sim.gold, gold + 30, "six rewards")
+	done()
+
+
+func test_mortar_splashes_and_has_a_dead_zone() -> void:
+	var rows := ["###########", "#S.......K#", "#.........#", "#.........#", "###########"]
+	var sim := more_sim(rows, ["grunt x4 every 0.1"])
+	sim.try_place(Vector2i(6, 3), "mortar")
+	var cover := sim.covered_cells(Vector2i(6, 3), "mortar")
+	check(not cover.has(Vector2i(6, 2)), "cell beside the mortar is out of reach")
+	check(cover.has(Vector2i(2, 1)), "far cell is in reach")
+	sim.start_wave()
+	run_wave(sim)
+	check(sim.keep_health >= 19, "one shell killed (nearly) the whole bunch, Keep at %d" % sim.keep_health)
+	sim = more_sim(rows, ["flyer x1"])
+	sim.try_place(Vector2i(6, 3), "mortar")
+	sim.start_wave()
+	run_wave(sim)
+	check_eq(sim.keep_health, 19, "mortar cannot hit flyers")
+	done()
+
+
+func test_healer_keeps_others_alive() -> void:
+	var rows := ["##########", "#S......K#", "#........#", "##########"]
+	var sim := more_sim(rows, ["grunt x1"])
+	sim.try_place(Vector2i(4, 2), "tower")
+	sim.try_place(Vector2i(5, 2), "tower")
+	sim.start_wave()
+	run_wave(sim)
+	check_eq(sim.keep_health, 20, "two towers kill a lone grunt")
+	sim = more_sim(rows, ["grunt x1, healer x1"])
+	sim.try_place(Vector2i(4, 2), "tower")
+	sim.try_place(Vector2i(5, 2), "tower")
+	sim.start_wave()
+	run_wave(sim)
+	check(sim.keep_health <= 19, "with a healer beside it someone gets through")
+	done()
+
+
+func test_dying_mother_releases_brood() -> void:
+	var sim := more_sim(LANE, ["mother x1"])
+	sim.try_place(Vector2i(3, 1), "spikes")
+	sim.start_wave()
+	var most := 0
+	while sim.phase == Simulation.Phase.WAVE:
+		sim.step(STEP)
+		most = maxi(most, sim.enemies.size())
+	check_eq(most, 3, "three grunts appear where she died")
+	check_eq(sim.gold, 100 - 10 + 5 + 15, "the spikes got the brood too; every kill paid")
+	done()
+
+
+func test_housing_limits_workers() -> void:
+	var sim := more_sim(YARD, ["grunt x1"], {"base_housing": 1})
+	sim.try_place(Vector2i(2, 2), "farm")
+	sim.try_place(Vector2i(3, 3), "mine")
+	check_eq(sim.workforce.workers.size(), 1, "one worker housed")
+	check_eq(sim.workforce.unstaffed, 1, "the mine waits")
+	sim.try_place(Vector2i(6, 3), "house")
+	check_eq(sim.workforce.workers.size(), 2, "house brings the second worker")
+	sim.try_upgrade(Vector2i(6, 3))
+	check_eq(sim.housing(), 5, "upgraded house holds 4")
+	sim.try_sell(Vector2i(6, 3))
+	check_eq(sim.workforce.workers.size(), 1, "without the house the last hired leaves")
+	for i in 240:
+		sim.step(STEP)
+	check(sim.stock.food > 0 and sim.stock.iron == 10, "farm (hired first) works, mine stands still")
+	done()
+
+
+func test_workers_eat_pay_tax_and_starve() -> void:
+	var rules := {"base_housing": 4, "food_per_worker_per_minute": 60.0, "tax_per_worker_per_minute": 120.0, "hungry_speed": 0.5}
+	var sim := more_sim(YARD, ["grunt x1"], rules)
+	sim.stock.food = 3
+	sim.try_place(Vector2i(3, 3), "mine")
+	var gold := sim.gold
+	for i in 120:
+		sim.step(STEP)
+	check_eq(sim.stock.food, 1, "one worker ate 2 food in 2 s")
+	check_eq(sim.gold, gold + 3, "and paid tax (4 less a rounding step)")
+	check(not sim.hungry, "fed")
+	for i in 180:
+		sim.step(STEP)
+	check(sim.hungry, "food ran out")
+	check_eq(sim.workforce.pace, 0.5, "hungry workers slow down")
+	gold = sim.gold
+	for i in 120:
+		sim.step(STEP)
+	check_eq(sim.gold, gold, "no tax while hungry")
+	sim.stock.food = 50
+	for i in 120:
+		sim.step(STEP)
+	check(not sim.hungry, "fed again")
+	done()
+
+
+func test_real_data_upgrades_are_sound() -> void:
+	var data := preload("res://scripts/core/data.gd")
+	var structures: Dictionary = data.load_json("res://data/structures.json")
+	var enemies: Dictionary = data.load_json("res://data/enemies.json")
+	var sim := Simulation.new({"grid": make_grid(LANE), "wave_lines": ["grunt x1"]}, structures, enemies)
+	for type_id: String in structures:
+		var def: Dictionary = structures[type_id]
+		check(def.has("group") and def.has("description"), "%s has group and description" % type_id)
+		var upgrades: Array = def.get("upgrades", [])
+		check(not upgrades.is_empty(), "%s can be upgraded" % type_id)
+		for level in upgrades.size():
+			var upgrade: Dictionary = upgrades[level]
+			check(upgrade.has("name") and not upgrade.get("cost", {}).is_empty() and not upgrade.get("set", {}).is_empty(), "%s upgrade %d is complete" % [type_id, level + 1])
+			for resource in upgrade.get("cost", {}):
+				check(Simulation.RESOURCES.has(resource), "%s upgrade paid in a known resource" % type_id)
+			var changed := sim.def_at_level(type_id, level + 1)
+			for key in upgrade.get("set", {}):
+				check(def.has(key) or key in ["reach", "height", "color"], "%s upgrade sets known key %s" % [type_id, key])
+				if upgrade.set[key] is Dictionary:
+					for inner in upgrade.set[key]:
+						check(def[key].has(inner), "%s upgrade sets known %s.%s" % [type_id, key, inner])
+			check(changed.name == def.name, "%s keeps its name" % type_id)
+	for type_id: String in enemies:
+		var brood: Dictionary = enemies[type_id].get("spawn_on_death", {})
+		check(brood.is_empty() or enemies.has(brood.type), "%s spawns a known enemy" % type_id)
+	done()
+
+
+func test_market_trades_lots_for_gold() -> void:
+	var rules := {"trade": {"lot": 50, "buy": {"wood": 40}, "sell": {"wood": 15}}}
+	var sim := more_sim(YARD, ["grunt x1"], rules)
+	check_eq(sim.try_trade("wood", true), "Build a market first", "no market yet")
+	sim.try_place(Vector2i(2, 2), "market")
+	check_eq(sim.try_trade("wood", true), "", "bought")
+	check_eq([sim.gold, sim.stock.wood], [59, 50], "40 gold for 50 wood")
+	check_eq(sim.try_trade("wood", false), "", "sold")
+	check_eq([sim.gold, sim.stock.wood], [74, 0], "15 gold back")
+	check_eq(sim.try_trade("wood", false), "Not enough wood to sell", "nothing left to sell")
+	check_eq(sim.try_trade("stone", true), "Stone is not traded", "no price, no trade")
+	sim.gold = 10
+	check_eq(sim.try_trade("wood", true), "Not enough gold", "cannot afford")
+	done()
+
+
+func test_enemy_health_grows_with_the_wave_number() -> void:
+	var level := {"grid": make_grid(LANE), "keep_health": 20, "health_growth": 0.5, "wave_lines": ["grunt x1", "grunt x1", "grunt x1"]}
+	var sim := Simulation.new(level, MORE_STRUCTURES, MORE_ENEMIES)
+	var seen: Array[float] = []
+	for wave in 3:
+		sim.start_wave()
+		sim.step(STEP)
+		seen.append(sim.enemies[0].max_hp)
+		run_wave(sim)
+	check_eq(seen, [40.0, 60.0, 80.0] as Array[float], "half as much again per wave")
+	done()

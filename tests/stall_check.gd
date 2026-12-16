@@ -15,7 +15,7 @@ func _init() -> void:
 	level.keep_health = 100000
 	level.prep_seconds = -1.0
 	var sim := Simulation.new(level, Data.load_json("res://data/structures.json"), Data.load_json("res://data/enemies.json"))
-	sim.stock = {"gold": 100000, "wood": 100000, "stone": 100000}
+	sim.stock = {"gold": 100000, "wood": 100000, "stone": 100000, "iron": 100000, "food": 100000}
 	if OS.get_cmdline_user_args().has("barricades"):
 		# Zigzag walls across each entrance of the plain: lots of sharp corners.
 		for y in range(46, 50):

@@ -6,12 +6,14 @@ extends RefCounted
 signal structure_added(cell: Vector2i)
 signal structure_removed(cell: Vector2i)
 signal structure_damaged(cell: Vector2i)
+## The structure was upgraded: its definition and level changed.
+signal structure_changed(cell: Vector2i)
 ## A tree was felled; the cell is open floor now.
 signal terrain_changed(cell: Vector2i)
 ## Structures were placed or removed.
 signal changed
 
-enum Terrain { FLOOR, ROCK, WATER, PIT, SPAWN, KEEP, RESOURCE_WOOD, RESOURCE_STONE, TREE }
+enum Terrain { FLOOR, ROCK, WATER, PIT, SPAWN, KEEP, RESOURCE_WOOD, RESOURCE_STONE, TREE, RESOURCE_IRON }
 
 const NEIGHBORS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 const DIAGONALS: Array[Vector2i] = [Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1)]
@@ -21,7 +23,8 @@ var width: int
 var height: int
 var spawns: Array[Vector2i] = []
 var keep := INVALID_CELL
-## Vector2i -> { "type": String, "def": Dictionary, "hp": float, "max_hp": float }
+## Vector2i -> { "type": String, "def": Dictionary, "level": int, "hp": float, "max_hp": float }
+## def is the definition at the structure's level (upgrades already applied).
 var structures: Dictionary = {}
 ## Goes up every time terrain changes, so caches can tell they are stale.
 var terrain_version := 0
@@ -95,6 +98,8 @@ func place_error(cell: Vector2i, def: Dictionary) -> String:
 		return "" if terrain == Terrain.RESOURCE_WOOD else "Must be built on a wood site"
 	if placement == "stone":
 		return "" if terrain == Terrain.RESOURCE_STONE else "Must be built on a stone site"
+	if placement == "iron":
+		return "" if terrain == Terrain.RESOURCE_IRON else "Must be built on an iron site"
 	if placement == "rock":
 		if terrain != Terrain.ROCK:
 			return "Must be mounted on rock"
@@ -125,8 +130,25 @@ func place(cell: Vector2i, type_id: String, def: Dictionary) -> bool:
 	if place_error(cell, def) != "":
 		return false
 	var health := float(def.get("health", 1.0))
-	structures[cell] = {"type": type_id, "def": def, "hp": health, "max_hp": health}
+	structures[cell] = {"type": type_id, "def": def, "level": 0, "hp": health, "max_hp": health}
 	structure_added.emit(cell)
+	changed.emit()
+	return true
+
+
+## Swaps in the definition of the next level. Extra health is added on top of
+## what the structure has now.
+func upgrade(cell: Vector2i, def: Dictionary) -> bool:
+	var structure = structures.get(cell)
+	if structure == null:
+		return false
+	var health := float(def.get("health", 1.0))
+	structure.hp += maxf(health - structure.max_hp, 0.0)
+	structure.max_hp = health
+	structure.hp = minf(structure.hp, health)
+	structure.def = def
+	structure.level = int(structure.get("level", 0)) + 1
+	structure_changed.emit(cell)
 	changed.emit()
 	return true
 

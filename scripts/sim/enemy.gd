@@ -12,6 +12,21 @@ var lane := 0.0
 var flying := false
 ## Sappers break through structures whenever that is quicker for them than walking around.
 var sapper := false
+## Taken off every hit, except burning and armour-piercing shots.
+var armor := 0.0
+## Burning: damage per second for burn_time more seconds.
+var burn_time := 0.0
+var burn_dps := 0.0
+## Covered in tar for this long: burns harder.
+var tar_time := 0.0
+## Held in place for this long.
+var stun_time := 0.0
+var stun_immune := false
+## Healers restore heal_amount to others within heal_radius every heal_seconds.
+var heal_amount := 0.0
+var heal_radius := 0.0
+var heal_seconds := 1.0
+var heal_timer := 0.0
 var def: Dictionary = {}
 var hp := 1.0
 var max_hp := 1.0
@@ -41,6 +56,13 @@ func _init(enemy_id: int, enemy_type: String, enemy_def: Dictionary, spawn_pos: 
 	structure_dps = float(def.get("structure_dps", 0.0))
 	flying = def.get("flying", false)
 	sapper = def.get("sapper", false)
+	armor = float(def.get("armor", 0.0))
+	stun_immune = def.get("stun_immune", false)
+	var heal: Dictionary = def.get("heal", {})
+	heal_amount = float(heal.get("amount", 0.0))
+	heal_radius = float(heal.get("radius", 0.0))
+	heal_seconds = float(heal.get("seconds", 1.0))
+	heal_timer = heal_seconds
 	pos = spawn_pos
 	previous_pos = spawn_pos
 	watch_pos = spawn_pos

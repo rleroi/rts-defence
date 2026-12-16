@@ -37,7 +37,7 @@ func test_level_header_sets_stock() -> void:
 	var level := LevelLoader.parse_level("gold: 40\nwood: 25\nstone: 7\nmap:\n#S.K#\nwaves:\ngrunt x1\n")
 	check_eq(level.error, "", "level parses")
 	var sim := Simulation.new(level, STRUCTURES, ENEMIES)
-	check_eq(sim.stock, {"gold": 40, "wood": 25, "stone": 7}, "starting stock")
+	check_eq(sim.stock, {"gold": 40, "wood": 25, "stone": 7, "iron": 0, "food": 0}, "starting stock")
 	check_eq(sim.gold, 40, "gold shortcut reads the stock")
 	done()
 
@@ -46,10 +46,10 @@ func test_prices_in_several_resources() -> void:
 	var sim := make_sim(MAP, ["grunt x1"], {"gold": 100, "wood": 35, "stone": 0})
 	check_eq(sim.place_error(Vector2i(3, 2), "wall"), "Not enough stone", "stone is needed for walls")
 	check_eq(sim.try_place(Vector2i(3, 2), "post"), "", "post bought")
-	check_eq(sim.stock, {"gold": 40, "wood": 5, "stone": 0}, "gold and wood both paid")
+	check_eq(sim.stock, {"gold": 40, "wood": 5, "stone": 0, "iron": 0, "food": 0}, "gold and wood both paid")
 	check_eq(sim.place_error(Vector2i(4, 2), "barricade"), "Not enough wood", "wood ran out")
 	check(sim.try_sell(Vector2i(3, 2)), "post sold")
-	check_eq(sim.stock, {"gold": 100, "wood": 35, "stone": 0}, "full refund of both resources")
+	check_eq(sim.stock, {"gold": 100, "wood": 35, "stone": 0, "iron": 0, "food": 0}, "full refund of both resources")
 	done()
 
 
@@ -85,7 +85,7 @@ func test_quarry() -> void:
 	check_eq(sim.place_error(Vector2i(2, 2), "quarry"), "Must be built on a stone site", "quarry needs a stone site")
 	check(sim.place_error(Vector2i(2, 4), "barricade") != "", "ordinary structures cannot use stone sites")
 	check_eq(sim.try_place(Vector2i(2, 4), "quarry"), "", "quarry built")
-	check_eq(sim.stock, {"gold": 30, "wood": 0, "stone": 0}, "paid in gold and wood")
+	check_eq(sim.stock, {"gold": 30, "wood": 0, "stone": 0, "iron": 0, "food": 0}, "paid in gold and wood")
 	step_seconds(sim, 1.0)
 	check_eq(sim.stock.stone, 0, "nothing before the worker arrives")
 	step_seconds(sim, 11.0)

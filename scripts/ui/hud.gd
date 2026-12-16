@@ -1,24 +1,50 @@
 extends CanvasLayer
-## Overlay: level status top-left, controls bottom-left, notices top-centre,
-## start-wave button top-right.
+## Overlay.
+##   top left:      resource bar (stock and income per minute), status lines under it
+##   top centre:    countdown, wave counter, Keep health, call-wave button, notices
+##   top right:     minimap, market buttons under it
+##   bottom left:   build menu: group tabs beside one card per structure
+##   bottom right:  what is under the cursor, and the controls
 
 const Simulation = preload("res://scripts/sim/simulation.gd")
+const Minimap = preload("res://scripts/ui/minimap.gd")
 
 signal start_wave_pressed
 signal structure_selected(type_id: String)
 signal group_chosen(group_name: String)
+signal trade_pressed(resource: String, buying: bool)
 
 const FLASH_SECONDS := 2.0
-const HELP_TEXT := "Left mouse: build (drag to paint)   Right mouse: sell   F: repair   G: repair all   Tab: build group   1-9: pick structure\nSpace: call wave now   P: pause   [ ]: speed   WASD or middle-drag: pan   Home: stronghold   Q/E: rotate   Wheel: zoom   R: restart"
+const MARGIN := 12.0
+const HELP_TEXT := "Left mouse: build (drag paints)    Right mouse: sell\nU: upgrade    F: repair    G: repair all\nTab: group    1-9: structure    Space: call wave\nP: pause    [ ]: speed    R: restart\nWASD / middle-drag: pan    Q/E: rotate    Wheel: zoom    Home: stronghold"
+const PANEL_COLOR := Color(0.07, 0.08, 0.1, 0.9)
+const BORDER_COLOR := Color("6b5a3a")
+const ACCENT_COLOR := Color("3d8bff")
+const DIM_TEXT := Color("9aa3ad")
+const GAIN_COLOR := Color("7fd67a")
+const LOSS_COLOR := Color("e0735a")
+const RESOURCE_COLORS := {"gold": Color("ffd24a"), "wood": Color("b5803c"), "stone": Color("c4c8ce"), "iron": Color("7f93a8"), "food": Color("e07a4a")}
+const KEEP_FULL := Color("4fd65a")
+const KEEP_LOW := Color("e0392b")
+
+var active_group := ""
+var minimap: Minimap
 
 var _status: Label
-var _help: Label
 var _flash: Label
 var _banner: Label
+var _info: Label
 var _start_button: Button
+var _timer_title: Label
+var _timer_value: Label
+var _wave_value: Label
+var _keep_value: Label
+var _keep_bar: ProgressBar
+var _keep_fill: StyleBoxFlat
+var _amounts: Dictionary = {}
+var _rates: Dictionary = {}
+var _trade: GridContainer
 var _flash_left := 0.0
-var active_group := ""
-var _menu: VBoxContainer
 var _menu_buttons: Dictionary = {}
 var _groups: Array[String] = []
 var _group_rows: Dictionary = {}
@@ -28,31 +54,34 @@ var _type_group: Dictionary = {}
 
 
 func _init() -> void:
-	_status = _make_label(18)
-	_status.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
-	_help = _make_label(15)
-	_help.text = HELP_TEXT
-	_help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 16)
-	_help.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_flash = _make_label(24)
-	_flash.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 16)
-	_flash.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_flash.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_flash.add_theme_color_override("font_color", Color("ffb347"))
+	_build_resource_bar()
+	_build_centre()
+	_status = _make_label(15)
+	_status.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE)
+	_status.position = Vector2(MARGIN + 4.0, 74.0)
 	_banner = _make_label(56)
 	_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_banner.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_banner.visible = false
-	_start_button = Button.new()
-	_start_button.text = "Call wave now (Space)"
-	_start_button.focus_mode = Control.FOCUS_NONE
-	_start_button.add_theme_font_size_override("font_size", 22)
-	_start_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
-	_start_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_start_button.pressed.connect(func(): start_wave_pressed.emit())
-	add_child(_start_button)
+	# Bottom right: controls in a panel, hover info above it.
+	var corner := VBoxContainer.new()
+	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	corner.alignment = BoxContainer.ALIGNMENT_END
+	corner.add_theme_constant_override("separation", 8)
+	corner.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, int(MARGIN))
+	corner.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	corner.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	add_child(corner)
+	_info = _make_label(16, corner)
+	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var help_panel := _make_panel()
+	corner.add_child(help_panel)
+	var help := _make_label(13, help_panel)
+	help.text = HELP_TEXT
+	help.add_theme_color_override("font_color", DIM_TEXT)
+	help.add_theme_constant_override("outline_size", 0)
 
 
 func _process(delta: float) -> void:
@@ -61,44 +90,145 @@ func _process(delta: float) -> void:
 		_flash.modulate.a = clampf(_flash_left, 0.0, 1.0)
 
 
+func _build_resource_bar() -> void:
+	var panel := _make_panel()
+	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE)
+	panel.position = Vector2(MARGIN, 8.0)
+	add_child(panel)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 22)
+	panel.add_child(row)
+	for resource in Simulation.RESOURCES:
+		var cell := HBoxContainer.new()
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_theme_constant_override("separation", 8)
+		cell.tooltip_text = resource.capitalize()
+		row.add_child(cell)
+		var swatch := ColorRect.new()
+		swatch.color = RESOURCE_COLORS.get(resource, Color.WHITE)
+		swatch.custom_minimum_size = Vector2(16.0, 16.0)
+		swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_child(swatch)
+		var column := VBoxContainer.new()
+		column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_theme_constant_override("separation", -2)
+		cell.add_child(column)
+		var amount := _make_label(20, column)
+		amount.custom_minimum_size.x = 64.0
+		var rate := _make_label(12, column)
+		rate.add_theme_constant_override("outline_size", 0)
+		_amounts[resource] = amount
+		_rates[resource] = rate
+
+
+func _build_centre() -> void:
+	var column := VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_theme_constant_override("separation", 6)
+	column.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE)
+	column.offset_top = 8.0
+	column.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	add_child(column)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	column.add_child(row)
+	var timer := _boxed(row, 170.0)
+	_timer_title = _small_title(timer, "Next wave in")
+	_timer_value = _big_value(timer)
+	var wave := _boxed(row, 110.0)
+	_small_title(wave, "Wave")
+	_wave_value = _big_value(wave)
+	var keep := _boxed(row, 190.0)
+	_small_title(keep, "Keep health")
+	_keep_bar = ProgressBar.new()
+	_keep_bar.show_percentage = false
+	_keep_bar.custom_minimum_size = Vector2(170.0, 24.0)
+	_keep_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0.0, 0.0, 0.0, 0.6)
+	back.set_corner_radius_all(4)
+	_keep_fill = StyleBoxFlat.new()
+	_keep_fill.bg_color = KEEP_FULL
+	_keep_fill.set_corner_radius_all(4)
+	_keep_bar.add_theme_stylebox_override("background", back)
+	_keep_bar.add_theme_stylebox_override("fill", _keep_fill)
+	keep.add_child(_keep_bar)
+	_keep_value = _make_label(15, _keep_bar)
+	_keep_value.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_keep_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_keep_value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_start_button = Button.new()
+	_start_button.text = "Call wave now (Space)"
+	_start_button.focus_mode = Control.FOCUS_NONE
+	_start_button.add_theme_font_size_override("font_size", 16)
+	_start_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_start_button.pressed.connect(func(): start_wave_pressed.emit())
+	column.add_child(_start_button)
+	_flash = _make_label(22, column)
+	_flash.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_flash.add_theme_color_override("font_color", Color("ffb347"))
+
+
 func set_status(level_name: String, simulation: Simulation, routes: Array, speed: float, paused: bool) -> void:
+	for resource in Simulation.RESOURCES:
+		_amounts[resource].text = _thousands(simulation.stock[resource])
+		var rate := simulation.income_per_minute(resource)
+		_rates[resource].text = "%s%d / min" % ["+" if rate >= 0 else "", rate]
+		_rates[resource].add_theme_color_override("font_color", LOSS_COLOR if rate < 0 else (GAIN_COLOR if rate > 0 else DIM_TEXT))
 	var wave_count: int = simulation.waves.size()
-	var lines: Array[String] = [level_name]
-	var wave_text := "Wave %d of %d" % [mini(simulation.wave_index + 1, wave_count), wave_count]
+	_wave_value.text = "%d / %d" % [mini(simulation.wave_index + 1, wave_count), wave_count]
 	match simulation.phase:
 		Simulation.Phase.BUILD:
+			_timer_title.text = "Next wave in"
 			if simulation.has_countdown():
 				var left := int(ceil(maxf(simulation.countdown, 0.0)))
-				lines.append("%s arrives in %d:%02d" % [wave_text, left / 60, left % 60])
+				_timer_value.text = "%02d:%02d" % [left / 60, left % 60]
 			else:
-				lines.append("%s: preparing" % wave_text)
+				_timer_value.text = "--:--"
 		Simulation.Phase.WAVE:
-			lines.append("%s: %d enemies on the board" % [wave_text, simulation.enemies.size()])
-		Simulation.Phase.WON:
-			lines.append("All %d waves beaten" % wave_count)
+			_timer_title.text = "Enemies"
+			_timer_value.text = str(simulation.enemies.size())
 		_:
-			lines.append(wave_text)
-	lines.append("Keep: %d / %d" % [simulation.keep_health, simulation.max_keep_health])
-	var owned: Array[String] = []
-	for resource in Simulation.RESOURCES:
-		owned.append("%s: %d" % [resource.capitalize(), simulation.stock[resource]])
-	lines.append("   ".join(owned))
+			_timer_title.text = "Battle"
+			_timer_value.text = "over"
+	var share := float(simulation.keep_health) / maxf(float(simulation.max_keep_health), 1.0)
+	_keep_bar.value = share * 100.0
+	_keep_fill.bg_color = KEEP_LOW.lerp(KEEP_FULL, share)
+	_keep_value.text = "%d / %d" % [simulation.keep_health, simulation.max_keep_health]
+
+	var lines: Array[String] = ["%s    Speed: %s" % [level_name, "paused" if paused else "%dx" % int(speed)]]
 	var workers: int = simulation.workforce.workers.size()
-	if workers > 0:
+	var housing := simulation.housing()
+	if workers > 0 or housing >= 0:
+		lines.append("Workers: %d" % workers if housing < 0 else "Workers: %d / %d housed" % [workers, housing])
 		var idle: int = simulation.workforce.idle_count()
-		lines.append("Workers: %d%s" % [workers, " (%d idle: no trees in reach)" % idle if idle > 0 else ""])
-	lines.append("Speed: %s" % ("paused" if paused else "%dx" % int(speed)))
-	var coming := simulation.describe_wave(simulation.wave_index)
-	if coming != "" and simulation.phase != Simulation.Phase.WON and simulation.phase != Simulation.Phase.LOST:
-		lines.append("%s: %s" % ["Next wave" if simulation.phase == Simulation.Phase.BUILD else "This wave", coming])
-	for i in routes.size():
-		var marker := "  << this wave" if routes[i].get("active", false) else ""
-		lines.append("%s gate: %s%s" % [simulation.gate_name(i), _describe_route(routes[i]), marker])
+		if idle > 0:
+			lines.append("  %d idle: no trees in reach" % idle)
+		if simulation.workforce.unstaffed > 0:
+			lines.append("  %d building%s without a worker: build houses" % [simulation.workforce.unstaffed, "" if simulation.workforce.unstaffed == 1 else "s"])
+		if simulation.hungry:
+			lines.append("  HUNGRY: half speed, no tax. Build farms")
+	var over := simulation.phase == Simulation.Phase.WON or simulation.phase == Simulation.Phase.LOST
+	if not over:
+		lines.append("")
+		lines.append("Next wave:" if simulation.phase == Simulation.Phase.BUILD else "This wave:")
+		for i in routes.size():
+			if routes[i].get("active", false):
+				lines.append("  %s gate: %s" % [simulation.gate_name(i), simulation.describe_gate(simulation.wave_index, i)])
+		for i in routes.size():
+			if routes[i].sealed or not routes[i].reachable:
+				lines.append("%s gate: %s" % [simulation.gate_name(i), _describe_route(routes[i])])
 	_status.text = "\n".join(lines)
 	_start_button.visible = simulation.phase == Simulation.Phase.BUILD
 	if simulation.has_countdown():
 		_start_button.text = "Call wave now (Space)  +%d gold" % int(maxf(simulation.countdown, 0.0) * Simulation.EARLY_CALL_BONUS)
-	_banner.visible = simulation.phase == Simulation.Phase.WON or simulation.phase == Simulation.Phase.LOST
+	if _trade != null:
+		_trade.visible = simulation.has_market()
+	_banner.visible = over
 	if simulation.phase == Simulation.Phase.WON:
 		var stars := simulation.stars()
 		_banner.text = "VICTORY\n%s%s\nPress R to play again" % ["★".repeat(stars), "☆".repeat(3 - stars)]
@@ -106,20 +236,25 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 		_banner.text = "THE KEEP HAS FALLEN\nPress R to try again"
 
 
-## Build menu: one tab per group ("group" in the structure definition) and,
-## under it, one toggle button per structure type of the shown group,
+## Build menu, bottom left: a column of group tabs ("group" in the structure
+## definition) and, beside it, one card per structure type of the shown group,
 ## numbered from 1 in file order.
 func set_build_menu(structure_defs: Dictionary) -> void:
-	_menu = VBoxContainer.new()
-	_menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_menu.add_theme_constant_override("separation", 6)
-	_menu.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE)
-	_menu.offset_top = -140.0
-	_menu.offset_bottom = -52.0
-	_menu.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_menu.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	add_child(_menu)
-	var tabs := _menu_row()
+	var menu := HBoxContainer.new()
+	menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu.add_theme_constant_override("separation", 6)
+	menu.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, int(MARGIN))
+	menu.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	add_child(menu)
+	var tab_panel := _make_panel()
+	menu.add_child(tab_panel)
+	var tabs := VBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 4)
+	tab_panel.add_child(tabs)
+	var card_panel := _make_panel()
+	menu.add_child(card_panel)
+	var rows := VBoxContainer.new()
+	card_panel.add_child(rows)
 	var tab_group := ButtonGroup.new()
 	var type_group := ButtonGroup.new()
 	for type_id: String in structure_defs:
@@ -127,22 +262,59 @@ func set_build_menu(structure_defs: Dictionary) -> void:
 		var group_name: String = def.get("group", "Build")
 		if not _group_rows.has(group_name):
 			_groups.append(group_name)
-			_group_rows[group_name] = _menu_row()
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 6)
+			rows.add_child(row)
+			_group_rows[group_name] = row
 			_group_types[group_name] = []
-			var tab := _menu_button("%s  (Tab)" % group_name, tab_group)
+			var tab := _menu_button(group_name, tab_group, 18)
+			tab.custom_minimum_size = Vector2(130.0, 34.0)
+			tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			tab.tooltip_text = "Tab: next group"
 			tab.pressed.connect(func(): group_chosen.emit(group_name))
 			tabs.add_child(tab)
 			_tab_buttons[group_name] = tab
 		_group_types[group_name].append(type_id)
 		_type_group[type_id] = group_name
 		var number: int = _group_types[group_name].size()
-		var button := _menu_button("%d  %s  %s" % [number, def.get("name", type_id), price_text(def.get("cost", {}))], type_group)
-		button.pressed.connect(func(): structure_selected.emit(type_id))
-		button.tooltip_text = _tooltip(def)
-		_group_rows[group_name].add_child(button)
-		_menu_buttons[type_id] = button
+		var card := _menu_button("", type_group, 14)
+		card.custom_minimum_size = Vector2(112.0, 132.0)
+		card.pressed.connect(func(): structure_selected.emit(type_id))
+		card.tooltip_text = _tooltip(def)
+		_fill_card(card, number, def)
+		_group_rows[group_name].add_child(card)
+		_menu_buttons[type_id] = card
 	if not _groups.is_empty():
 		show_group(_groups[0])
+
+
+## Card face: hotkey number, a block in the structure's colour, name, price.
+func _fill_card(card: Button, number: int, def: Dictionary) -> void:
+	var face := VBoxContainer.new()
+	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
+	face.alignment = BoxContainer.ALIGNMENT_CENTER
+	face.add_theme_constant_override("separation", 3)
+	card.add_child(face)
+	var key := _make_label(12, face)
+	key.text = str(number)
+	key.add_theme_color_override("font_color", DIM_TEXT)
+	key.add_theme_constant_override("outline_size", 0)
+	var swatch := ColorRect.new()
+	swatch.color = Color(str(def.get("color", "b5803c")))
+	var side := 26.0 + 20.0 * clampf(float(def.get("width", 0.8)), 0.3, 1.0)
+	swatch.custom_minimum_size = Vector2(side, 14.0 + 26.0 * clampf(float(def.get("height", 0.5)), 0.1, 1.4) / 1.4)
+	swatch.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	swatch.size_flags_vertical = Control.SIZE_SHRINK_END | Control.SIZE_EXPAND
+	swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	face.add_child(swatch)
+	var title := _make_label(14, face)
+	title.text = def.get("name", "")
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var price := _make_label(13, face)
+	price.text = price_text(def.get("cost", {}))
+	price.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	price.add_theme_color_override("font_color", RESOURCE_COLORS.gold)
 
 
 func show_group(group_name: String) -> void:
@@ -151,7 +323,7 @@ func show_group(group_name: String) -> void:
 	active_group = group_name
 	for other in _groups:
 		_group_rows[other].visible = other == group_name
-	_tab_buttons[group_name].set_pressed_no_signal(true)
+		_tab_buttons[other].set_pressed_no_signal(other == group_name)
 
 
 ## Structure types of the shown group, in menu order.
@@ -165,7 +337,7 @@ func next_group() -> String:
 	return _groups[(_groups.find(active_group) + 1) % _groups.size()]
 
 
-## Hover text for a menu button: what the structure does and its numbers.
+## Hover text for a menu card: what the structure does and its numbers.
 func _tooltip(def: Dictionary) -> String:
 	var lines: Array[String] = [def.get("description", "")]
 	if def.has("health"):
@@ -180,25 +352,31 @@ func _tooltip(def: Dictionary) -> String:
 	if def.has("gather"):
 		var gather: Dictionary = def.gather
 		lines.append("%d %s per %.0f s of work" % [int(gather.get("amount", 0)), gather.get("resource", ""), float(gather.get("work_seconds", 1.0))])
+	if def.has("burn"):
+		lines.append("Burns for %d a second over %.0f s, every %.0f s" % [int(def.burn.get("dps", 0)), float(def.burn.get("seconds", 1.0)), float(def.get("cooldown", 1.0))])
+	if def.has("stun"):
+		lines.append("Holds for %.1f s, every %.0f s" % [float(def.stun), float(def.get("cooldown", 1.0))])
+	if def.has("housing"):
+		lines.append("Houses %d workers" % int(def.housing))
+	for upgrade in def.get("upgrades", []):
+		lines.append("Upgrade (U): %s  %s" % [upgrade.get("name", ""), price_text(upgrade.get("cost", {}))])
 	return "\n".join(lines)
 
 
-func _menu_row() -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 8)
-	_menu.add_child(row)
-	return row
-
-
-func _menu_button(text: String, group: ButtonGroup) -> Button:
+func _menu_button(text: String, group: ButtonGroup, font_size: int) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.toggle_mode = true
 	button.button_group = group
 	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_font_size_override("font_size", 16)
+	button.add_theme_font_size_override("font_size", font_size)
+	var chosen := StyleBoxFlat.new()
+	chosen.bg_color = Color(ACCENT_COLOR, 0.35)
+	chosen.border_color = ACCENT_COLOR
+	chosen.set_border_width_all(2)
+	chosen.set_corner_radius_all(5)
+	chosen.set_content_margin_all(6)
+	button.add_theme_stylebox_override("pressed", chosen)
 	return button
 
 
@@ -214,7 +392,46 @@ static func price_text(cost: Dictionary) -> String:
 func set_selected(type_id: String) -> void:
 	if _menu_buttons.has(type_id):
 		show_group(_type_group[type_id])
-		_menu_buttons[type_id].set_pressed_no_signal(true)
+		for other in _menu_buttons:
+			_menu_buttons[other].set_pressed_no_signal(other == type_id)
+
+
+## Text about whatever is under the cursor, shown bottom right.
+func set_info(text: String) -> void:
+	_info.text = text
+
+
+## Minimap in the top right corner.
+func add_minimap(simulation: Simulation, camera_rig: Node3D) -> void:
+	minimap = Minimap.new()
+	add_child(minimap)
+	minimap.setup(simulation, camera_rig)
+	minimap.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, int(MARGIN))
+	minimap.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+
+
+## Market buttons, on the right under the minimap: buy and sell one lot per click.
+## Hidden until the player owns a market.
+func set_trade(simulation: Simulation) -> void:
+	_trade = GridContainer.new()
+	_trade.columns = 2
+	_trade.visible = false
+	_trade.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, int(MARGIN))
+	_trade.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_trade.offset_top = (minimap.size.y if minimap != null else 0.0) + MARGIN * 2.0
+	add_child(_trade)
+	var lot := simulation.trade_lot()
+	for resource in Simulation.RESOURCES:
+		for buying in [true, false]:
+			var price := simulation.trade_price(resource, buying)
+			if price <= 0:
+				continue
+			var button := Button.new()
+			button.text = "%s %d %s  %s%dg" % ["Buy" if buying else "Sell", lot, resource, "-" if buying else "+", price]
+			button.focus_mode = Control.FOCUS_NONE
+			button.add_theme_font_size_override("font_size", 13)
+			button.pressed.connect(func(): trade_pressed.emit(resource, buying))
+			_trade.add_child(button)
 
 
 func flash(message: String) -> void:
@@ -233,11 +450,63 @@ func _describe_route(route: Dictionary) -> String:
 	return "route %d cells" % steps
 
 
-func _make_label(font_size: int) -> Label:
+static func _thousands(value: int) -> String:
+	var digits := str(absi(value))
+	var out := ""
+	while digits.length() > 3:
+		out = "," + digits.right(3) + out
+		digits = digits.left(digits.length() - 3)
+	return ("-" if value < 0 else "") + digits + out
+
+
+func _make_panel() -> PanelContainer:
+	var style := StyleBoxFlat.new()
+	style.bg_color = PANEL_COLOR
+	style.border_color = BORDER_COLOR
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(6)
+	style.set_content_margin_all(8)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", style)
+	return panel
+
+
+## A framed column in the top centre row.
+func _boxed(row: HBoxContainer, width: float) -> VBoxContainer:
+	var panel := _make_panel()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.custom_minimum_size.x = width
+	row.add_child(panel)
+	var column := VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_theme_constant_override("separation", 0)
+	panel.add_child(column)
+	return column
+
+
+func _small_title(parent: Control, text: String) -> Label:
+	var label := _make_label(13, parent)
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_color_override("font_color", DIM_TEXT)
+	label.add_theme_constant_override("outline_size", 0)
+	return label
+
+
+func _big_value(parent: Control) -> Label:
+	var label := _make_label(26, parent)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return label
+
+
+func _make_label(font_size: int, parent: Node = null) -> Label:
 	var label := Label.new()
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.add_theme_constant_override("outline_size", 6)
-	add_child(label)
+	if parent == null:
+		add_child(label)
+	else:
+		parent.add_child(label)
 	return label

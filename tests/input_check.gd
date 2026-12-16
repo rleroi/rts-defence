@@ -87,15 +87,15 @@ func _process(_delta: float) -> bool:
 			_check(sim.stock.wood == 70, "sale refunded in full, have %d wood" % sim.stock.wood)
 			_key(KEY_TAB)
 		38:
-			_check(_main.selected_type == "woodcutter", "Tab switches to the Economy group, selected %s" % _main.selected_type)
+			_check(_main.selected_type == "spike_trap", "Tab switches to the Traps group, selected %s" % _main.selected_type)
 			_key(KEY_2)
 		40:
-			_check(_main.selected_type == "quarry", "number key picks within the group, selected %s" % _main.selected_type)
+			_check(_main.selected_type == "tar_pit", "number key picks within the group, selected %s" % _main.selected_type)
 			_key(KEY_TAB)
 		42:
 			_key(KEY_3)
 		44:
-			_check(_main.selected_type == "spike_trap", "back in Defense, 3 picks the spike trap, selected %s" % _main.selected_type)
+			_check(_main.selected_type == "mortar", "next group is Towers, 3 picks the mortar, selected %s" % _main.selected_type)
 			_key(KEY_P)
 		46:
 			_check(_main.paused, "P pauses")
@@ -108,7 +108,7 @@ func _process(_delta: float) -> bool:
 			_check(sim.phase == 1, "Space calls the wave early")
 			_check(sim.gold > 400, "early call paid a bonus, gold %d" % sim.gold)
 			# Click the menu: must select, and must not build through the button.
-			var button: Button = _main._hud._menu_buttons["tar_pit"]
+			var button: Button = _main._hud._menu_buttons["ballista"]
 			var at: Vector2 = button.get_global_rect().get_center()
 			for pressed in [true, false]:
 				var event := InputEventMouseButton.new()
@@ -118,10 +118,10 @@ func _process(_delta: float) -> bool:
 				event.pressed = pressed
 				root.push_input(event, true)
 		54:
-			_check(_main.selected_type == "tar_pit", "clicking a menu button selects it, selected %s" % _main.selected_type)
+			_check(_main.selected_type == "ballista", "clicking a menu button selects it, selected %s" % _main.selected_type)
 			var count := 0
 			for structure in sim.grid.structures.values():
-				if structure.type == "tar_pit":
+				if structure.type == "ballista":
 					count += 1
 			_check(count == 0, "clicking the menu builds nothing behind it")
 		56:
