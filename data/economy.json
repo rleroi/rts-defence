@@ -3,6 +3,7 @@
 	"food_per_worker_per_minute": 6.0,
 	"hungry_speed": 0.5,
 	"tax_per_worker_per_minute": 6.0,
+	"repair_lockout_seconds": 4.0,
 	"trade": {
 		"lot": 50,
 		"buy": {

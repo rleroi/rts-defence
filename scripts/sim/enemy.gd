@@ -29,6 +29,15 @@ var heal_amount := 0.0
 var heal_radius := 0.0
 var heal_seconds := 1.0
 var heal_timer := 0.0
+## Hunters leave the route to wreck player structures they can see within
+## hunt_radius: "tower" (anything that shoots and blocks) or "economy"
+## (work buildings, houses, markets).
+var hunt_what := ""
+var hunt_radius := 0.0
+var hunt_timer := 0.0
+var hunt_cell := Vector2i(-1, -1)
+## Structures it may still wreck before it loses interest; 0 means no limit.
+var hunt_left := 0
 var def: Dictionary = {}
 var hp := 1.0
 var max_hp := 1.0
@@ -65,6 +74,12 @@ func _init(enemy_id: int, enemy_type: String, enemy_def: Dictionary, spawn_pos: 
 	heal_radius = float(heal.get("radius", 0.0))
 	heal_seconds = float(heal.get("seconds", 1.0))
 	heal_timer = heal_seconds
+	var hunts: Dictionary = def.get("hunts", {})
+	hunt_what = hunts.get("what", "")
+	hunt_radius = float(hunts.get("radius", 0.0))
+	hunt_left = int(hunts.get("limit", 0))
+	# Spread the scans of a crowd over time.
+	hunt_timer = (enemy_id % 10) * 0.05
 	pos = spawn_pos
 	previous_pos = spawn_pos
 	watch_pos = spawn_pos

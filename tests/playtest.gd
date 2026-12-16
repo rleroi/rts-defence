@@ -25,6 +25,10 @@ const UPGRADE_ORDER: Array[String] = ["archer_post", "ballista", "spike_trap", "
 
 var sim: Simulation
 var plan := "ring"
+## Structures enemies destroyed this wave, by type.
+var _lost := {}
+var _types := {}
+var _selling := false
 
 
 func _init() -> void:
@@ -34,6 +38,10 @@ func _init() -> void:
 	var level := LevelLoader.load_level("res://data/levels/level_01.txt")
 	sim = Simulation.new(level, Data.load_json("res://data/structures.json"), Data.load_json("res://data/enemies.json"), 1, Data.load_json("res://data/economy.json"))
 	print("plan: %s   start: %s" % [plan, str(sim.stock)])
+	sim.grid.structure_added.connect(func(cell): _types[cell] = sim.grid.structures[cell].type)
+	sim.grid.structure_removed.connect(func(cell):
+		if not _selling:
+			_lost[_types[cell]] = int(_lost.get(_types[cell], 0)) + 1)
 	while sim.phase == Simulation.Phase.BUILD:
 		var wave := sim.wave_index
 		# Prepare: act every 5 seconds until the countdown ends.
@@ -58,6 +66,9 @@ func _init() -> void:
 		print("wave %2d: %3d enemies, keep %2d -> %2d, %3.0f s, %s, structures %d, workers %d/%d%s" % [
 			wave + 1, spawned, keep_before, sim.keep_health, seconds, _stock_text(), sim.grid.structures.size(),
 			sim.workforce.workers.size(), sim.housing(), " HUNGRY" if sim.hungry else ""])
+		if not _lost.is_empty():
+			print("         destroyed: %s" % str(_lost))
+			_lost = {}
 		if not sim.wave_report.leaks.is_empty():
 			print("         got through: %s" % str(sim.wave_report.leaks))
 	var levels := {}
@@ -78,6 +89,13 @@ func _init() -> void:
 	quit()
 
 
+func _sell(cell: Vector2i) -> bool:
+	_selling = true
+	var sold := sim.try_sell(cell)
+	_selling = false
+	return sold
+
+
 func _stock_text() -> String:
 	var parts: Array[String] = []
 	for resource in Simulation.RESOURCES:
@@ -96,7 +114,7 @@ func _act() -> void:
 	# Woodcutters whose trees are gone are sold; the build order moves on to the forests.
 	for worker in sim.workforce.workers:
 		if worker.is_idle():
-			sim.try_sell(worker.home)
+			_sell(worker.home)
 			break
 	# Gold piles up late: buy what runs short.
 	for resource in ["wood", "stone", "food"]:

@@ -245,6 +245,65 @@ func test_traps_do_not_recompute_paths() -> void:
 	done()
 
 
+func test_hunters_wreck_what_they_can_see() -> void:
+	var enemies := MORE_ENEMIES.duplicate(true)
+	enemies["smasher"] = {"name": "Smasher", "speed": 2.0, "health": 100000, "structure_dps": 200, "keep_damage": 1, "reward": 5, "hunts": {"what": "tower", "radius": 2.5}}
+	enemies["raider"] = {"name": "Raider", "speed": 2.0, "health": 100000, "structure_dps": 200, "keep_damage": 1, "reward": 5, "hunts": {"what": "economy", "radius": 4.0}}
+	var rows := ["##########", "#S......K#", "#........#", "#........#", "#........#", "##########"]
+	var built := func(wave: String) -> Simulation:
+		var level := {"grid": make_grid(rows), "gold": 100, "stone": 100, "keep_health": 20, "wave_lines": [wave]}
+		var sim := Simulation.new(level, MORE_STRUCTURES, enemies)
+		sim.try_place(Vector2i(4, 3), "tower")
+		sim.try_place(Vector2i(6, 4), "farm")
+		return sim
+	var sim: Simulation = built.call("smasher x1")
+	sim.start_wave()
+	run_wave(sim)
+	check(sim.grid.structure_at(Vector2i(4, 3)) == null, "tower hunter left the road and wrecked the tower")
+	check(sim.grid.structure_at(Vector2i(6, 4)) != null, "and left the farm alone")
+	check_eq(sim.keep_health, 19, "then went on to the Keep")
+	sim = built.call("raider x1")
+	sim.start_wave()
+	run_wave(sim)
+	check(sim.grid.structure_at(Vector2i(6, 4)) == null, "raider wrecked the farm")
+	check(sim.grid.structure_at(Vector2i(4, 3)) != null, "and left the tower alone")
+	check_eq(sim.keep_health, 19, "then went on to the Keep")
+	sim = built.call("grunt x1")
+	sim.start_wave()
+	run_wave(sim)
+	check(sim.grid.structure_at(Vector2i(4, 3)) != null and sim.grid.structure_at(Vector2i(6, 4)) != null, "ordinary enemies touch nothing while the way is open")
+	# Out of sight behind a wall: left alone.
+	sim = built.call("raider x1")
+	for cell in [Vector2i(5, 3), Vector2i(6, 3), Vector2i(7, 3), Vector2i(5, 4), Vector2i(7, 4)]:
+		sim.try_place(cell, "wall")
+	sim.start_wave()
+	run_wave(sim)
+	check(sim.grid.structure_at(Vector2i(6, 4)) != null, "walled-in farm is safe from raiders")
+	# A limit of one: the second building in sight survives.
+	enemies.raider.hunts["limit"] = 1
+	sim = built.call("raider x1")
+	sim.try_place(Vector2i(3, 4), "farm")
+	sim.start_wave()
+	run_wave(sim)
+	check_eq(int(sim.grid.structure_at(Vector2i(3, 4)) == null) + int(sim.grid.structure_at(Vector2i(6, 4)) == null), 1, "one building burned, then it moved on")
+	done()
+
+
+func test_no_repair_under_attack() -> void:
+	var level := {"grid": make_grid(["#######", "#S...K#", "#######"]), "gold": 500, "stone": 500, "keep_health": 20, "wave_lines": ["grunt x1"]}
+	var sim := Simulation.new(level, MORE_STRUCTURES, MORE_ENEMIES, 1, {"repair_lockout_seconds": 4.0})
+	sim.try_place(Vector2i(3, 1), "wall")
+	sim.start_wave()
+	var wall: Dictionary = sim.grid.structure_at(Vector2i(3, 1))
+	while wall.hp >= wall.max_hp:
+		sim.step(STEP)
+	check(sim.under_attack(Vector2i(3, 1)), "sealed lane: the wall is being hit")
+	check_eq(sim.try_repair(Vector2i(3, 1)), "Under attack: cannot repair now", "repair refused")
+	check_eq(sim.repair_all(), 0, "repair all skips it")
+	check(not sim.under_attack(Vector2i(2, 1)), "empty cell is not under attack")
+	done()
+
+
 func test_upgrade_needs_resources() -> void:
 	var sim := more_sim(LANE, ["grunt x1"])
 	sim.try_place(Vector2i(4, 1), "spikes")

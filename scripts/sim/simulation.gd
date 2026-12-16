@@ -32,6 +32,8 @@ const EARLY_CALL_BONUS := 1.0
 const RESOURCES: Array[String] = ["gold", "wood", "stone", "iron", "food"]
 ## A ranged structure with nothing in reach looks again after this long.
 const IDLE_SCAN_SECONDS := 0.1
+## How often a hunter looks around for something to wreck.
+const HUNT_SCAN_SECONDS := 0.5
 ## Income shown per minute is summed over this many buckets of this length.
 const INCOME_BUCKET_SECONDS := 5.0
 const INCOME_BUCKETS := 12
@@ -252,6 +254,8 @@ func try_repair(cell: Vector2i) -> String:
 		return "Nothing to repair here"
 	if structure.hp >= structure.max_hp:
 		return "Not damaged"
+	if under_attack(cell):
+		return "Under attack: cannot repair now"
 	var price := repair_cost(cell)
 	var missing := missing_resource(price)
 	if missing != "":
@@ -268,7 +272,7 @@ func repair_all() -> int:
 	var repaired := 0
 	for cell: Vector2i in grid.structures.keys():
 		var structure: Dictionary = grid.structures[cell]
-		if structure.hp >= structure.max_hp or missing_resource(repair_cost(cell)) != "":
+		if structure.hp >= structure.max_hp or under_attack(cell) or missing_resource(repair_cost(cell)) != "":
 			continue
 		_pay(repair_cost(cell))
 		grid.repair(cell)
@@ -745,6 +749,8 @@ func _step_enemy(enemy: Enemy, delta: float) -> bool:
 		enemy.stun_time -= delta
 		enemy.vel = Vector2.ZERO
 		return false
+	if enemy.hunt_radius > 0.0 and _step_hunt(enemy, cell, delta):
+		return false
 	var shared: GateRoute = gate_routes[enemy.gate]
 	var next: Vector2i = Grid.INVALID_CELL if enemy.sapper else shared.next(cell)
 	var on_shared_route := next != Grid.INVALID_CELL
@@ -760,7 +766,7 @@ func _step_enemy(enemy: Enemy, delta: float) -> bool:
 			if _distance_to_cell(enemy.pos, next) <= enemy.radius + ATTACK_REACH:
 				enemy.attacking = true
 				enemy.vel = Vector2.ZERO
-				if not grid.damage(next, enemy.structure_dps * delta):
+				if not _strike(next, enemy.structure_dps * delta):
 					_mark_flow_dirty()
 				return false
 			heading = (Vector2(next) + Vector2(0.5, 0.5) - enemy.pos).normalized()
@@ -788,6 +794,95 @@ func _step_enemy(enemy: Enemy, delta: float) -> bool:
 	enemy.vel = enemy.vel.lerp(heading * pace, minf(1.0, TURN_RATE * delta))
 	enemy.pos += enemy.vel * delta
 	return false
+
+
+## An enemy hits a structure. Returns true when that destroyed it.
+## The hit is timed, so a structure under attack cannot be repaired.
+func _strike(cell: Vector2i, amount: float) -> bool:
+	var structure = grid.structure_at(cell)
+	if structure != null:
+		structure["hit_at"] = _wave_time
+	return grid.damage(cell, amount)
+
+
+## True while enemies are hitting the structure in this cell, or did moments ago.
+func under_attack(cell: Vector2i) -> bool:
+	var structure = grid.structure_at(cell)
+	if structure == null or phase != Phase.WAVE or not structure.has("hit_at"):
+		return false
+	return _wave_time - float(structure.hit_at) < float(rules.get("repair_lockout_seconds", 0.0))
+
+
+## Hunters go for a structure of their kind that they can see. Returns true
+## while the enemy is busy with one, so it skips its normal walk this step.
+func _step_hunt(enemy: Enemy, cell: Vector2i, delta: float) -> bool:
+	enemy.hunt_timer -= delta
+	if enemy.hunt_timer <= 0.0:
+		enemy.hunt_timer = HUNT_SCAN_SECONDS
+		enemy.hunt_cell = _find_prey(enemy, cell)
+	if enemy.hunt_cell == Grid.INVALID_CELL:
+		return false
+	if grid.structure_at(enemy.hunt_cell) == null:
+		enemy.hunt_cell = Grid.INVALID_CELL
+		return false
+	if _distance_to_cell(enemy.pos, enemy.hunt_cell) <= enemy.radius + ATTACK_REACH:
+		enemy.attacking = true
+		enemy.vel = Vector2.ZERO
+		if _strike(enemy.hunt_cell, enemy.structure_dps * delta):
+			enemy.hunt_cell = Grid.INVALID_CELL
+			if enemy.hunt_left > 0:
+				enemy.hunt_left -= 1
+				if enemy.hunt_left == 0:
+					enemy.hunt_radius = 0.0
+		else:
+			_mark_flow_dirty()
+		return true
+	var heading := (Vector2(enemy.hunt_cell) + Vector2(0.5, 0.5) - enemy.pos).normalized()
+	enemy.vel = enemy.vel.lerp(heading * enemy.speed, minf(1.0, TURN_RATE * delta))
+	enemy.pos += enemy.vel * delta
+	return true
+
+
+## The nearest structure of the hunter's kind within its radius that it can
+## walk straight at, or INVALID_CELL. A target already chosen is kept while it stays valid.
+func _find_prey(enemy: Enemy, cell: Vector2i) -> Vector2i:
+	if enemy.hunt_cell != Grid.INVALID_CELL and _is_prey(enemy, enemy.hunt_cell) and _clear_run(enemy.pos, enemy.hunt_cell):
+		return enemy.hunt_cell
+	var best := Grid.INVALID_CELL
+	var best_distance := enemy.hunt_radius
+	var span := int(ceil(enemy.hunt_radius))
+	for dy in range(-span, span + 1):
+		for dx in range(-span, span + 1):
+			var other := cell + Vector2i(dx, dy)
+			if not grid.structures.has(other) or not _is_prey(enemy, other):
+				continue
+			var distance := enemy.pos.distance_to(Vector2(other) + Vector2(0.5, 0.5))
+			if distance < best_distance and _clear_run(enemy.pos, other):
+				best_distance = distance
+				best = other
+	return best
+
+
+func _is_prey(enemy: Enemy, cell: Vector2i) -> bool:
+	var structure = grid.structure_at(cell)
+	if structure == null or not structure.def.get("blocks_path", false):
+		return false
+	var def: Dictionary = structure.def
+	if enemy.hunt_what == "tower":
+		return def.has("attack")
+	return def.has("gather") or def.has("housing") or def.get("market", false)
+
+
+## True when nothing but open ground lies on the straight line to the target cell.
+func _clear_run(from: Vector2, target: Vector2i) -> bool:
+	var to := Vector2(target) + Vector2(0.5, 0.5)
+	var steps := int(ceil(from.distance_to(to) * 3.0))
+	for i in range(1, steps):
+		var point := from.lerp(to, float(i) / steps)
+		var at := Vector2i(floori(point.x), floori(point.y))
+		if at != target and not grid.is_open(at):
+			return false
+	return true
 
 
 ## In the open, enemies spread out beside the line instead of walking on it:

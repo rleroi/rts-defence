@@ -399,7 +399,8 @@ func _show_wave(simulation: Simulation, routes: Array, over: bool) -> void:
 		for group in simulation.gate_groups(simulation.wave_index, i):
 			var portrait := Icons.make("enemy_%s" % group.type, 34.0)
 			if portrait != null:
-				portrait.tooltip_text = simulation.enemy_defs.get(group.type, {}).get("name", group.type)
+				var enemy_def: Dictionary = simulation.enemy_defs.get(group.type, {})
+				portrait.tooltip_text = "%s\n%s" % [enemy_def.get("name", group.type), enemy_def.get("description", "")]
 				portrait.mouse_filter = Control.MOUSE_FILTER_PASS
 				row.add_child(portrait)
 			var count := _make_label(15, row)
