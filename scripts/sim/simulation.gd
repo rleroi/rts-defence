@@ -92,6 +92,11 @@ var prep_seconds := -1.0
 var countdown := 0.0
 ## Enemy health rises by this share with every wave after the first.
 var health_growth := 0.0
+## Rules for endless play (data/endless.json). When set, beating the last wave
+## adds a generated one instead of winning. See Waves.generate.
+var endless: Dictionary = {}
+## Waves the level itself brought; later ones were generated.
+var scripted_waves := 0
 ## Spawn gates: each is a list of touching spawn cells.
 var gates: Array[Array] = []
 ## One shared route per gate; every enemy from that gate follows it.
@@ -151,6 +156,7 @@ func _init(level: Dictionary, structures: Dictionary, enemy_types: Dictionary, r
 	_rebuild_gate_routes()
 	prep_seconds = float(level.get("prep_seconds", -1.0))
 	health_growth = float(level.get("health_growth", 0.0))
+	scripted_waves = waves.size()
 	countdown = prep_seconds
 	workforce = Workforce.new(grid)
 	workforce.delivered.connect(_on_delivered)
@@ -719,6 +725,10 @@ func step(delta: float) -> void:
 		wave_index += 1
 		if _flow_dirty:
 			_refresh_flow()
+		if wave_index >= waves.size() and not endless.is_empty():
+			var made := Waves.generate(wave_index - scripted_waves, endless, _rng, enemy_defs)
+			if not made.is_empty():
+				waves.append(made)
 		phase = Phase.WON if wave_index >= waves.size() else Phase.BUILD
 		countdown = prep_seconds
 		state_changed.emit()

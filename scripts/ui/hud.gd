@@ -297,7 +297,10 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 		_rates[resource].text = "%s%d / min" % ["+" if rate >= 0 else "", rate]
 		_rates[resource].add_theme_color_override("font_color", LOSS_COLOR if rate < 0 else (GAIN_COLOR if rate > 0 else DIM_TEXT))
 	var wave_count: int = simulation.waves.size()
-	_wave_value.text = "%d / %d" % [mini(simulation.wave_index + 1, wave_count), wave_count]
+	if simulation.endless.is_empty():
+		_wave_value.text = "%d / %d" % [mini(simulation.wave_index + 1, wave_count), wave_count]
+	else:
+		_wave_value.text = "%d" % (simulation.wave_index + 1)
 	match simulation.phase:
 		Simulation.Phase.BUILD:
 			_timer_title.text = "Next wave in"

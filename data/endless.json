@@ -1,0 +1,23 @@
+{
+	"budget_start": 900,
+	"budget_growth": 1.16,
+	"kinds_min": 3,
+	"kinds_max": 5,
+	"spawn_seconds": 35.0,
+	"boss": "warlord",
+	"boss_every": 5,
+	"always": "grunt",
+	"types": {
+		"grunt": {"cost": 6, "weight": 6},
+		"runner": {"cost": 6, "weight": 3},
+		"scuttler": {"cost": 2, "weight": 2},
+		"shieldbearer": {"cost": 18, "weight": 3},
+		"brute": {"cost": 40, "weight": 2},
+		"sapper": {"cost": 25, "weight": 1},
+		"flyer": {"cost": 14, "weight": 2},
+		"raider": {"cost": 25, "weight": 1},
+		"shaman": {"cost": 35, "weight": 1},
+		"brood_mother": {"cost": 45, "weight": 1},
+		"ram": {"cost": 150, "weight": 1}
+	}
+}

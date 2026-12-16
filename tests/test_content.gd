@@ -2,6 +2,7 @@ extends "res://tests/test_base.gd"
 
 const Simulation = preload("res://scripts/sim/simulation.gd")
 const ReplayLog = preload("res://scripts/replay_log.gd")
+const Waves = preload("res://scripts/sim/waves.gd")
 const ReplayReport = preload("res://tests/replay_report.gd")
 
 const STRUCTURES := {
@@ -427,6 +428,45 @@ func test_trap_combo_pays_a_bonus() -> void:
 	check_eq(two.gold, 100 - 1 - 10 + 5 + 3, "paid on top of the reward")
 	var three: Simulation = run.call({Vector2i(2, 1): "tar", Vector2i(3, 1): "snare", Vector2i(5, 1): "spikes"})
 	check_eq(three.wave_report.combo_gold, 5, "three kinds: the full reward again")
+	done()
+
+
+func test_endless_waves() -> void:
+	var rules := {"budget_start": 100, "budget_growth": 1.5, "kinds_min": 2, "kinds_max": 3, "spawn_seconds": 10.0,
+			"always": "grunt", "boss": "tank", "boss_every": 3,
+			"types": {"grunt": {"cost": 5, "weight": 3}, "flyer": {"cost": 10, "weight": 1}, "healer": {"cost": 20, "weight": 1}, "ghost": {"cost": 1, "weight": 9}}}
+	var points := func(groups: Array) -> float:
+		var total := 0.0
+		for group in groups:
+			total += int(group.count) * float(rules.types.get(group.type, {}).get("cost", 0.0))
+		return total
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var first := Waves.generate(0, rules, rng, MORE_ENEMIES)
+	rng.seed = 7
+	check_eq(Waves.generate(0, rules, rng, MORE_ENEMIES), first, "same seed, same wave")
+	check(first.size() >= 2 and first.size() <= 3, "two or three kinds: %d" % first.size())
+	check_eq(first[0].type, "grunt", "the staple type is always in")
+	check(points.call(first) > 60.0 and points.call(first) <= 100.0, "spends about its budget: %d" % points.call(first))
+	var later := Waves.generate(4, rules, rng, MORE_ENEMIES)
+	check(points.call(later) > points.call(first) * 3.0, "the budget grows: %d" % points.call(later))
+	for number in 12:
+		var wave := Waves.generate(number, rules, rng, MORE_ENEMIES)
+		check(not wave.is_empty(), "wave %d is never empty" % number)
+		for group in wave:
+			check(MORE_ENEMIES.has(group.type) and int(group.count) >= 1, "known type, at least one")
+		check_eq(wave.any(func(group): return group.type == "tank"), (number + 1) % 3 == 0, "boss every third wave (%d)" % number)
+	# In a game: beating the last wave brings the next instead of victory.
+	var sim := more_sim(LANE, ["grunt x1"])
+	sim.endless = rules
+	sim.try_place(Vector2i(4, 1), "spikes")
+	sim.start_wave()
+	run_wave(sim)
+	check_eq(sim.phase, Simulation.Phase.BUILD, "no victory in endless play")
+	check_eq(sim.waves.size(), 2, "a generated wave is waiting")
+	check(sim.describe_wave(1) != "", "and can be previewed: %s" % sim.describe_wave(1))
+	sim.start_wave()
+	check_eq(sim.phase, Simulation.Phase.WAVE, "and started")
 	done()
 
 
