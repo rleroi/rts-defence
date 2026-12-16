@@ -1,13 +1,17 @@
 extends RefCounted
 ## Logical game board: fixed level terrain plus player-built structures.
-## Terrain never changes during play; only structures can be placed, damaged and removed.
+## Rock, water and pits never change. Trees block like rock until the player's
+## woodcutters fell them, which leaves open floor.
 
 signal structure_added(cell: Vector2i)
 signal structure_removed(cell: Vector2i)
 signal structure_damaged(cell: Vector2i)
+## A tree was felled; the cell is open floor now.
+signal terrain_changed(cell: Vector2i)
+## Structures were placed or removed.
 signal changed
 
-enum Terrain { FLOOR, ROCK, WATER, PIT, SPAWN, KEEP, RESOURCE_WOOD, RESOURCE_STONE }
+enum Terrain { FLOOR, ROCK, WATER, PIT, SPAWN, KEEP, RESOURCE_WOOD, RESOURCE_STONE, TREE }
 
 const NEIGHBORS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 const DIAGONALS: Array[Vector2i] = [Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1)]
@@ -19,6 +23,8 @@ var spawns: Array[Vector2i] = []
 var keep := INVALID_CELL
 ## Vector2i -> { "type": String, "def": Dictionary, "hp": float, "max_hp": float }
 var structures: Dictionary = {}
+## Goes up every time terrain changes, so caches can tell they are stale.
+var terrain_version := 0
 
 var _terrain := PackedInt32Array()
 
@@ -62,7 +68,7 @@ func is_walkable(cell: Vector2i) -> bool:
 	if not in_bounds(cell):
 		return false
 	var terrain := get_terrain(cell)
-	return terrain != Terrain.ROCK and terrain != Terrain.WATER and terrain != Terrain.PIT
+	return terrain != Terrain.ROCK and terrain != Terrain.WATER and terrain != Terrain.PIT and terrain != Terrain.TREE
 
 
 func structure_at(cell: Vector2i):
@@ -107,6 +113,8 @@ func place_error(cell: Vector2i, def: Dictionary) -> String:
 			return "Cannot build over a pit"
 		Terrain.SPAWN:
 			return "Cannot build on a spawn gate"
+		Terrain.TREE:
+			return "Trees in the way"
 		Terrain.KEEP:
 			return "Cannot build on the Keep"
 		_:
@@ -181,3 +189,13 @@ func repair(cell: Vector2i) -> void:
 	if structure != null:
 		structure.hp = structure.max_hp
 		structure_damaged.emit(cell)
+
+
+## Turns a tree cell into open floor. Returns false when there is no tree.
+func fell_tree(cell: Vector2i) -> bool:
+	if not in_bounds(cell) or get_terrain(cell) != Terrain.TREE:
+		return false
+	_terrain[index(cell)] = Terrain.FLOOR
+	terrain_version += 1
+	terrain_changed.emit(cell)
+	return true

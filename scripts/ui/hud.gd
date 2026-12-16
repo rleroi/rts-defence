@@ -6,9 +6,10 @@ const Simulation = preload("res://scripts/sim/simulation.gd")
 
 signal start_wave_pressed
 signal structure_selected(type_id: String)
+signal group_chosen(group_name: String)
 
 const FLASH_SECONDS := 2.0
-const HELP_TEXT := "Left mouse: build (drag to paint)   Right mouse: sell   F: repair   G: repair all   1-9: pick structure   Space: start wave / pause   [ ]: speed   WASD: pan   Q/E: rotate   Wheel: zoom   R: restart"
+const HELP_TEXT := "Left mouse: build (drag to paint)   Right mouse: sell   F: repair   G: repair all   Tab: build group   1-9: pick structure   Space: call wave now   P: pause   [ ]: speed   WASD: pan   Q/E: rotate   Wheel: zoom   R: restart"
 
 var _status: Label
 var _help: Label
@@ -16,8 +17,14 @@ var _flash: Label
 var _banner: Label
 var _start_button: Button
 var _flash_left := 0.0
-var _menu: HBoxContainer
+var active_group := ""
+var _menu: VBoxContainer
 var _menu_buttons: Dictionary = {}
+var _groups: Array[String] = []
+var _group_rows: Dictionary = {}
+var _group_types: Dictionary = {}
+var _tab_buttons: Dictionary = {}
+var _type_group: Dictionary = {}
 
 
 func _init() -> void:
@@ -39,7 +46,7 @@ func _init() -> void:
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_banner.visible = false
 	_start_button = Button.new()
-	_start_button.text = "Start wave (Space)"
+	_start_button.text = "Call wave now (Space)"
 	_start_button.focus_mode = Control.FOCUS_NONE
 	_start_button.add_theme_font_size_override("font_size", 22)
 	_start_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
@@ -57,27 +64,36 @@ func _process(delta: float) -> void:
 func set_status(level_name: String, simulation: Simulation, routes: Array, speed: float, paused: bool) -> void:
 	var wave_count: int = simulation.waves.size()
 	var lines: Array[String] = [level_name]
+	var wave_text := "Wave %d of %d" % [mini(simulation.wave_index + 1, wave_count), wave_count]
 	match simulation.phase:
 		Simulation.Phase.BUILD:
-			lines.append("Wave %d of %d: build phase" % [simulation.wave_index + 1, wave_count])
+			if simulation.has_countdown():
+				var left := int(ceil(maxf(simulation.countdown, 0.0)))
+				lines.append("%s arrives in %d:%02d" % [wave_text, left / 60, left % 60])
+			else:
+				lines.append("%s: preparing" % wave_text)
 		Simulation.Phase.WAVE:
-			lines.append("Wave %d of %d: %d enemies on the board" % [simulation.wave_index + 1, wave_count, simulation.enemies.size()])
+			lines.append("%s: %d enemies on the board" % [wave_text, simulation.enemies.size()])
+		Simulation.Phase.WON:
+			lines.append("All %d waves beaten" % wave_count)
 		_:
-			lines.append("All %d waves done" % wave_count if simulation.phase == Simulation.Phase.WON else "Wave %d of %d" % [simulation.wave_index + 1, wave_count])
+			lines.append(wave_text)
 	lines.append("Keep: %d / %d" % [simulation.keep_health, simulation.max_keep_health])
-	var income := simulation.income_per_wave()
 	var owned: Array[String] = []
 	for resource in Simulation.RESOURCES:
-		var text := "%s: %d" % [resource.capitalize(), simulation.stock[resource]]
-		if income.has(resource):
-			text += " (+%d per wave)" % income[resource]
-		owned.append(text)
+		owned.append("%s: %d" % [resource.capitalize(), simulation.stock[resource]])
 	lines.append("   ".join(owned))
+	var workers: int = simulation.workforce.workers.size()
+	if workers > 0:
+		var idle: int = simulation.workforce.idle_count()
+		lines.append("Workers: %d%s" % [workers, " (%d idle: no trees in reach)" % idle if idle > 0 else ""])
 	lines.append("Speed: %s" % ("paused" if paused else "%dx" % int(speed)))
 	for i in routes.size():
 		lines.append("Gate %d: %s" % [i + 1, _describe_route(routes[i])])
 	_status.text = "\n".join(lines)
 	_start_button.visible = simulation.phase == Simulation.Phase.BUILD
+	if simulation.has_countdown():
+		_start_button.text = "Call wave now (Space)  +%d gold" % int(maxf(simulation.countdown, 0.0) * Simulation.EARLY_CALL_BONUS)
 	_banner.visible = simulation.phase == Simulation.Phase.WON or simulation.phase == Simulation.Phase.LOST
 	if simulation.phase == Simulation.Phase.WON:
 		_banner.text = "VICTORY\nPress R to play again"
@@ -85,30 +101,81 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 		_banner.text = "THE KEEP HAS FALLEN\nPress R to try again"
 
 
-## One toggle button per structure type, numbered in file order.
+## Build menu: one tab per group ("group" in the structure definition) and,
+## under it, one toggle button per structure type of the shown group,
+## numbered from 1 in file order.
 func set_build_menu(structure_defs: Dictionary) -> void:
-	_menu = HBoxContainer.new()
+	_menu = VBoxContainer.new()
 	_menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_menu.add_theme_constant_override("separation", 8)
+	_menu.add_theme_constant_override("separation", 6)
 	_menu.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE)
-	_menu.offset_top = -100.0
+	_menu.offset_top = -140.0
 	_menu.offset_bottom = -52.0
 	_menu.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_menu.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	add_child(_menu)
-	var group := ButtonGroup.new()
-	var number := 1
+	var tabs := _menu_row()
+	var tab_group := ButtonGroup.new()
+	var type_group := ButtonGroup.new()
 	for type_id: String in structure_defs:
 		var def: Dictionary = structure_defs[type_id]
-		var button := Button.new()
-		button.text = "%d  %s  %s" % [number, def.get("name", type_id), price_text(def.get("cost", {}))]
-		button.toggle_mode = true
-		button.button_group = group
-		button.focus_mode = Control.FOCUS_NONE
-		button.add_theme_font_size_override("font_size", 16)
+		var group_name: String = def.get("group", "Build")
+		if not _group_rows.has(group_name):
+			_groups.append(group_name)
+			_group_rows[group_name] = _menu_row()
+			_group_types[group_name] = []
+			var tab := _menu_button("%s  (Tab)" % group_name, tab_group)
+			tab.pressed.connect(func(): group_chosen.emit(group_name))
+			tabs.add_child(tab)
+			_tab_buttons[group_name] = tab
+		_group_types[group_name].append(type_id)
+		_type_group[type_id] = group_name
+		var number: int = _group_types[group_name].size()
+		var button := _menu_button("%d  %s  %s" % [number, def.get("name", type_id), price_text(def.get("cost", {}))], type_group)
 		button.pressed.connect(func(): structure_selected.emit(type_id))
-		_menu.add_child(button)
+		_group_rows[group_name].add_child(button)
 		_menu_buttons[type_id] = button
-		number += 1
+	if not _groups.is_empty():
+		show_group(_groups[0])
+
+
+func show_group(group_name: String) -> void:
+	if not _group_rows.has(group_name):
+		return
+	active_group = group_name
+	for other in _groups:
+		_group_rows[other].visible = other == group_name
+	_tab_buttons[group_name].set_pressed_no_signal(true)
+
+
+## Structure types of the shown group, in menu order.
+func types_in_group(group_name: String) -> Array:
+	return _group_types.get(group_name, [])
+
+
+func next_group() -> String:
+	if _groups.is_empty():
+		return ""
+	return _groups[(_groups.find(active_group) + 1) % _groups.size()]
+
+
+func _menu_row() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	_menu.add_child(row)
+	return row
+
+
+func _menu_button(text: String, group: ButtonGroup) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.toggle_mode = true
+	button.button_group = group
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", 16)
+	return button
 
 
 ## Short price label such as "60g 30w".
@@ -122,6 +189,7 @@ static func price_text(cost: Dictionary) -> String:
 
 func set_selected(type_id: String) -> void:
 	if _menu_buttons.has(type_id):
+		show_group(_type_group[type_id])
 		_menu_buttons[type_id].set_pressed_no_signal(true)
 
 

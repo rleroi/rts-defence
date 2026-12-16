@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Writes data/levels/level_01.txt. Edit the rectangles and waves here, then run:
     python3 tools/make_level_01.py
-Rectangles are (left, top, right, bottom), inclusive, in cells."""
+Rectangles are (left, top, right, bottom), inclusive, in cells. Later lists
+overwrite earlier ones."""
 import os
 
-WIDTH, HEIGHT = 110, 70
-KEEP = (55, 35)
+WIDTH, HEIGHT = 150, 96
+KEEP = (75, 48)
 grid = [["#"] * WIDTH for _ in range(HEIGHT)]
 
 
@@ -16,66 +17,75 @@ def rect(left, top, right, bottom, symbol):
 
 
 FLOOR = [
-    (38, 22, 72, 48),    # central plain around the stronghold
-    (52, 1, 56, 12),     # north pass
-    (44, 12, 66, 18),    # north basin
-    (44, 18, 48, 22),    # north basin, west exit
-    (62, 18, 66, 22),    # north basin, east exit
-    (86, 33, 108, 37),   # east road
-    (76, 26, 90, 44),    # east basin
-    (72, 33, 76, 37),    # east basin to plain
-    (52, 56, 56, 68),    # south pass
-    (42, 50, 68, 56),    # south basin
-    (50, 48, 60, 50),    # south basin to plain
-    (1, 33, 14, 37),     # west road
-    (14, 24, 30, 46),    # west valley
-    (30, 26, 38, 30),    # west valley, north road to plain
-    (30, 40, 38, 44),    # west valley, south road to plain
-    (16, 6, 34, 18),     # forest pocket
-    (22, 18, 26, 24),    # forest pocket to west valley
-    (78, 50, 98, 62),    # quarry pocket
-    (84, 44, 88, 50),    # quarry pocket to east basin
+    (53, 32, 97, 64),     # central plain around the stronghold
+    (73, 1, 77, 14),      # north pass
+    (61, 14, 89, 24),     # north basin
+    (61, 24, 65, 32),     # north basin, west exit
+    (85, 24, 89, 32),     # north basin, east exit
+    (73, 80, 77, 94),     # south pass
+    (59, 70, 91, 80),     # south basin
+    (69, 64, 81, 70),     # south basin to plain
+    (1, 46, 22, 50),      # west road
+    (22, 34, 42, 62),     # west valley
+    (42, 38, 53, 42),     # west valley, north road to plain
+    (42, 54, 53, 58),     # west valley, south road to plain
+    (126, 46, 148, 50),   # east road
+    (102, 36, 126, 60),   # east basin
+    (97, 46, 102, 50),    # east basin to plain
+    (8, 6, 50, 28),       # north-west forest land
+    (28, 28, 34, 34),     # forest land to west valley
+    (50, 16, 61, 20),     # forest land to north basin (plugged by trees)
+    (100, 6, 140, 28),    # north-east meadow
+    (89, 16, 100, 20),    # meadow to north basin (plugged by trees)
+    (116, 28, 122, 36),   # meadow to east basin
+    (104, 66, 142, 90),   # south-east stone hills
+    (112, 60, 118, 66),   # hills to east basin
+    (91, 74, 104, 78),    # hills to south basin (plugged by trees)
+    (8, 68, 48, 90),      # south-west meadow
+    (28, 62, 34, 68),     # meadow to west valley
+    (48, 74, 59, 78),     # meadow to south basin (plugged by trees)
 ]
-WATER = [(53, 14, 57, 16), (81, 32, 85, 38), (19, 33, 23, 37), (44, 40, 47, 43), (26, 9, 29, 11)]
-PITS = [(63, 27, 64, 28), (57, 52, 58, 53)]
+TREES = [
+    (10, 8, 48, 26),                                             # the great forest
+    (53, 16, 57, 20), (92, 16, 95, 20), (94, 74, 98, 78), (50, 74, 54, 78),   # plugs in the side passages
+    (104, 8, 118, 16), (124, 18, 138, 26),                       # north-east woods
+    (10, 70, 18, 84), (32, 80, 46, 88),                          # south-west woods
+    (55, 34, 61, 37), (90, 58, 95, 62), (55, 60, 58, 63),        # groves on the plain
+    (24, 36, 28, 40), (106, 84, 112, 88),
+]
+CLEARINGS = [(20, 14, 26, 19), (36, 10, 41, 14)]
+WATER = [(72, 17, 78, 20), (112, 45, 117, 51), (29, 45, 34, 51), (60, 52, 64, 56),
+         (84, 38, 87, 41), (20, 74, 26, 79), (126, 10, 132, 14)]
+PITS = [(88, 54, 89, 55), (66, 36, 67, 37)]
 ROCKS = [
-    (50, 30, 51, 31), (59, 39, 60, 40), (48, 38, 48, 39), (62, 31, 62, 32),   # near the stronghold
-    (41, 25, 42, 25), (68, 45, 69, 45), (55, 24, 56, 24), (54, 46, 55, 46),   # plain edges
-    (33, 28, 34, 28), (33, 42, 34, 42), (95, 35, 96, 35), (7, 35, 8, 35),     # in the roads
-    (54, 6, 54, 7), (54, 61, 54, 62), (26, 30, 27, 31), (26, 39, 27, 40),
-    (48, 53, 49, 53), (62, 53, 63, 53), (78, 29, 79, 29), (87, 41, 88, 41),
+    (70, 43, 71, 44), (79, 52, 80, 53), (68, 51, 68, 52), (82, 44, 82, 45),   # near the stronghold
+    (57, 45, 58, 46), (92, 49, 93, 50), (74, 35, 76, 35), (74, 61, 76, 61),   # on the plain
+    (10, 48, 11, 48), (138, 48, 139, 48), (75, 7, 75, 8), (75, 87, 75, 88),   # in the passes
+    (47, 40, 48, 40), (47, 56, 48, 56),
+    (108, 40, 109, 41), (120, 55, 121, 56), (64, 74, 65, 75), (85, 74, 86, 75),
+    (65, 17, 66, 18), (84, 18, 85, 19),
 ]
-GATES = [(52, 1, 56, 1), (1, 33, 1, 37), (108, 33, 108, 37), (52, 68, 56, 68)]  # north, west, east, south
-WOOD = [(18, 8), (20, 8), (19, 10), (22, 9), (24, 12), (21, 14), (31, 15), (17, 16),   # forest pocket
-        (40, 24), (70, 47), (16, 44), (46, 14)]
-STONE = [(81, 53), (83, 52), (85, 54), (88, 53), (92, 56), (95, 60), (80, 59), (90, 60),  # quarry pocket
-         (70, 24), (40, 46), (88, 28), (65, 55)]
+GATES = [(73, 1, 77, 1), (1, 46, 1, 50), (148, 46, 148, 50), (73, 94, 77, 94)]  # north, west, east, south
+STONE = [(108, 70), (112, 72), (118, 69), (124, 74), (130, 70), (136, 78), (120, 82), (128, 86), (110, 80),
+         (95, 34), (62, 62), (40, 60)]
 
-for area in FLOOR:
-    rect(*area, ".")
-for area in WATER:
-    rect(*area, "~")
-for area in PITS:
-    rect(*area, "^")
-for area in ROCKS:
-    rect(*area, "#")
-for area in GATES:
-    rect(*area, "S")
-for x, y in WOOD:
-    grid[y][x] = "w"
+for areas, symbol in [(FLOOR, "."), (TREES, "T"), (CLEARINGS, "."), (WATER, "~"), (PITS, "^"), (ROCKS, "#"), (GATES, "S")]:
+    for area in areas:
+        rect(*area, symbol)
 for x, y in STONE:
     grid[y][x] = "s"
 grid[KEEP[1]][KEEP[0]] = "K"
 
 HEADER = """; Generated by tools/make_level_01.py. Edit that script, not this file.
-; Legend: # rock  ~ water  ^ pit  . floor  S spawn gate  K keep  w wood  s stone
+; Legend: # rock  ~ water  ^ pit  . floor  T tree  S spawn gate  K keep  s stone site
 ; Touching S cells form one gate. Gates are numbered in reading order (top-left first):
 ; 1 north, 2 west, 3 east, 4 south. The stronghold (K) sits in the middle of the map.
 name: The Four Passes
-gold: 500
-wood: 200
+gold: 400
+wood: 120
 stone: 0
 keep_health: 30
+prep_seconds: 120
 map:
 """
 WAVES = """waves:

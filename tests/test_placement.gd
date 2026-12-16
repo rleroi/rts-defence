@@ -12,6 +12,7 @@ const MAP := [
 
 func test_rejected_cells() -> void:
 	var grid = make_grid(MAP)
+	check_eq(make_grid(["#S.TK#"]).place_error(Vector2i(3, 0), BARRICADE), "Trees in the way", "no building on trees")
 	for cell in [Vector2i(0, 0), Vector2i(1, 1), Vector2i(3, 1), Vector2i(4, 1), Vector2i(5, 1), Vector2i(2, 2), Vector2i(3, 2), Vector2i(-1, 0), Vector2i(7, 1)]:
 		check(grid.place_error(cell, BARRICADE) != "", "placement must be rejected at %s" % str(cell))
 		check(not grid.place(cell, "barricade", BARRICADE), "place must fail at %s" % str(cell))
@@ -57,8 +58,9 @@ func test_first_level_loads() -> void:
 	check_eq(level.error, "", "level 1 loads")
 	if level.error != "":
 		return
-	check_eq(level.gold, 500, "starting gold")
-	check_eq(level.wood, 200, "starting wood")
+	check_eq(level.gold, 400, "starting gold")
+	check_eq(level.wood, 120, "starting wood")
+	check_eq(level.prep_seconds, 120.0, "countdown before each wave")
 	check_eq(level.grid.gates().size(), 4, "four spawn gates")
 	check_eq(level.grid.keep, Vector2i(level.grid.width / 2, level.grid.height / 2), "stronghold sits mid-map")
 	check(level.wave_lines.size() > 0, "has waves")
@@ -66,9 +68,9 @@ func test_first_level_loads() -> void:
 	var route := flow.route(level.grid.spawns[0])
 	check(route.reachable and not route.sealed, "empty level has an open route")
 	# The east gate faces a lake in the middle of its road: the crowd goes both ways around.
-	var east: Dictionary = flow.route(Vector2i(108, 35))
+	var east: Dictionary = flow.route(Vector2i(148, 48))
 	check(east.reachable, "east gate reaches the stronghold")
-	var shared := GateRoute.new(level.grid, flow, Vector2i(108, 35))
+	var shared := GateRoute.new(level.grid, flow, Vector2i(148, 48))
 	var north := false
 	var south := false
 	for start: Vector2i in level.grid.gates()[2]:
@@ -80,9 +82,9 @@ func test_first_level_loads() -> void:
 				break
 			cell = next
 			steps += 1
-			if cell.x == 83 and cell.y < 32:
+			if cell.x == 114 and cell.y < 45:
 				north = true
-			if cell.x == 83 and cell.y > 38:
+			if cell.x == 114 and cell.y > 51:
 				south = true
 		check_eq(cell, level.grid.keep, "walk from gate cell %s ends at the stronghold" % str(start))
 	check(north != south, "every enemy from the east gate passes the lake on the same side")

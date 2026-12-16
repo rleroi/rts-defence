@@ -4,12 +4,13 @@ extends RefCounted
 ## File layout: "key: value" header lines, then "map:" followed by map rows,
 ## then "waves:" followed by wave lines. Lines starting with ";" are comments
 ## in the header and waves sections.
-## Map legend: # rock  ~ water  ^ pit  . floor  S spawn gate  K keep  w wood  s stone
+## Map legend: # rock  ~ water  ^ pit  . floor  T tree  S spawn gate  K keep  s stone site
+## Header keys: name, gold, wood, stone, keep_health, prep_seconds (countdown before each wave).
 
 const Grid = preload("res://scripts/core/grid.gd")
 
 
-## Returns { error, name, gold, wood, stone, keep_health, grid, wave_lines }. error is empty on success.
+## Returns { error, name, gold, wood, stone, keep_health, prep_seconds, grid, wave_lines }. error is empty on success.
 static func load_level(path: String) -> Dictionary:
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
@@ -54,6 +55,7 @@ static func parse_level(text: String) -> Dictionary:
 		"wood": int(header.get("wood", "0")),
 		"stone": int(header.get("stone", "0")),
 		"keep_health": int(header.get("keep_health", "20")),
+		"prep_seconds": float(header.get("prep_seconds", "-1")),
 		"grid": parsed.grid,
 		"wave_lines": wave_lines,
 	}
@@ -101,4 +103,6 @@ static func _terrain_for(symbol: String) -> int:
 			return Grid.Terrain.RESOURCE_WOOD
 		"s":
 			return Grid.Terrain.RESOURCE_STONE
+		"T":
+			return Grid.Terrain.TREE
 	return -1

@@ -30,6 +30,7 @@ var solid := PackedFloat64Array()
 var _breach := PackedFloat64Array()
 var _breach_ready := false
 var _terrain_kind := PackedByteArray()
+var _terrain_version := -1
 ## Per cell: WALL, OPEN or BLOCKER, as of the last recompute().
 var _kind := PackedByteArray()
 ## Per cell: cost of breaking the blocker there.
@@ -41,14 +42,16 @@ var _heap_index := PackedInt32Array()
 func _init(target_grid: Grid, cost_per_hp: float = 0.2) -> void:
 	grid = target_grid
 	breach_cost_per_hp = cost_per_hp
-	_terrain_kind.resize(grid.width * grid.height)
-	for y in grid.height:
-		for x in grid.width:
-			_terrain_kind[y * grid.width + x] = OPEN if grid.is_walkable(Vector2i(x, y)) else WALL
 	recompute()
 
 
 func recompute() -> void:
+	if _terrain_version != grid.terrain_version or _terrain_kind.is_empty():
+		_terrain_version = grid.terrain_version
+		_terrain_kind.resize(grid.width * grid.height)
+		for y in grid.height:
+			for x in grid.width:
+				_terrain_kind[y * grid.width + x] = OPEN if grid.is_walkable(Vector2i(x, y)) else WALL
 	_kind = _terrain_kind.duplicate()
 	_break_cost.resize(_kind.size())
 	for cell: Vector2i in grid.structures:

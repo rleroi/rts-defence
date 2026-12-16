@@ -6,18 +6,24 @@ const STRUCTURES := {
 	"barricade": {"cost": {"wood": 10}, "health": 100, "blocks_path": true},
 	"wall": {"cost": {"stone": 15}, "health": 400, "blocks_path": true},
 	"post": {"cost": {"gold": 60, "wood": 30}, "health": 100, "blocks_path": true},
-	"sawmill": {"cost": {"gold": 50}, "placement": "wood", "produces": {"wood": 30}, "health": 200, "blocks_path": true},
-	"quarry": {"cost": {"gold": 70, "wood": 20}, "placement": "stone", "produces": {"stone": 20}, "health": 300, "blocks_path": true},
+	"woodcutter": {"cost": {"gold": 40}, "gather": {"resource": "wood", "radius": 3, "work_seconds": 1.0, "amount": 10, "speed": 4.0}, "health": 200, "blocks_path": true},
+	"quarry": {"cost": {"gold": 70, "wood": 20}, "placement": "stone", "gather": {"resource": "stone", "work_seconds": 2.0, "amount": 8, "speed": 4.0}, "health": 300, "blocks_path": true},
 }
 const ENEMIES := {"grunt": {"speed": 2.0, "health": 40, "structure_dps": 10, "keep_damage": 1, "reward": 5}}
 const STEP := 1.0 / 60.0
 const MAP := ["#########", "#S.....K#", "#.......#", "#.w.s.w.#", "#########"]
+const WOODS := ["#########", "#S.....K#", "#.......#", "#..TTT..#", "#.s....T#", "#########"]
 
 
 func make_sim(rows: Array, wave_lines: Array, stock: Dictionary) -> Simulation:
 	var level := {"grid": make_grid(rows), "keep_health": 20, "wave_lines": wave_lines}
 	level.merge(stock)
 	return Simulation.new(level, STRUCTURES, ENEMIES)
+
+
+func step_seconds(sim: Simulation, seconds: float) -> void:
+	for i in int(round(seconds / STEP)):
+		sim.step(STEP)
 
 
 func run_wave(sim: Simulation) -> void:
@@ -47,21 +53,61 @@ func test_prices_in_several_resources() -> void:
 	done()
 
 
-func test_resource_buildings() -> void:
-	var sim := make_sim(MAP, ["grunt x1", "grunt x1"], {"gold": 200, "wood": 20, "stone": 0})
-	check_eq(sim.place_error(Vector2i(3, 2), "sawmill"), "Must be built on a wood site", "sawmill needs a wood site")
-	check_eq(sim.place_error(Vector2i(4, 3), "sawmill"), "Must be built on a stone site".replace("stone", "wood"), "not on a stone site")
-	check(sim.place_error(Vector2i(2, 3), "barricade") != "", "ordinary structures cannot use resource sites")
-	check_eq(sim.try_place(Vector2i(2, 3), "sawmill"), "", "sawmill built")
-	check_eq(sim.try_place(Vector2i(6, 3), "sawmill"), "", "second sawmill built")
-	check_eq(sim.try_place(Vector2i(4, 3), "quarry"), "", "quarry built")
-	check_eq(sim.income_per_wave(), {"wood": 60, "stone": 20}, "income adds up")
-	check_eq(sim.stock, {"gold": 30, "wood": 0, "stone": 0}, "paid")
-	sim.start_wave()
+func test_woodcutter_fells_trees_in_reach() -> void:
+	var sim := make_sim(WOODS, [], {"gold": 100, "wood": 0, "stone": 0})
+	check_eq(sim.covered_cells(Vector2i(2, 2), "woodcutter").size(), 3, "three trees in reach of the hut")
+	check_eq(sim.try_place(Vector2i(2, 2), "woodcutter"), "", "hut built on plain floor")
+	check_eq(sim.workforce.workers.size(), 1, "one worker hired")
+	check_eq(sim.workforce.workers[0].pos, Vector2(7.5, 1.5), "worker starts at the stronghold")
+	step_seconds(sim, 40.0)
+	check_eq(sim.stock.wood, 30, "ten wood per tree delivered")
+	for x in [3, 4, 5]:
+		check_eq(sim.grid.get_terrain(Vector2i(x, 3)), Grid.Terrain.FLOOR, "tree at x=%d is gone" % x)
+	check_eq(sim.grid.get_terrain(Vector2i(7, 4)), Grid.Terrain.TREE, "tree out of reach still stands")
+	check_eq(sim.workforce.idle_count(), 1, "worker idles once no tree is in reach")
+	check(sim.try_sell(Vector2i(2, 2)), "hut sold")
+	check_eq(sim.workforce.workers.size(), 0, "worker dismissed with the hut")
+	done()
+
+
+func test_felling_opens_a_route() -> void:
+	var sim := make_sim(["#######", "#S.T.K#", "#.....#", "#.....#", "#######"], ["grunt x1"], {"gold": 100})
+	check(sim.routes()[0].length > 4.5, "tree forces a detour")
+	sim.try_place(Vector2i(1, 3), "woodcutter")
+	step_seconds(sim, 20.0)
+	check_eq(sim.stock.wood, 10, "tree felled")
+	check_eq(sim.routes()[0].length, 4.0, "enemy route now runs straight through the gap")
+	done()
+
+
+func test_quarry() -> void:
+	var sim := make_sim(WOODS, [], {"gold": 100, "wood": 20, "stone": 0})
+	check_eq(sim.place_error(Vector2i(2, 2), "quarry"), "Must be built on a stone site", "quarry needs a stone site")
+	check(sim.place_error(Vector2i(2, 4), "barricade") != "", "ordinary structures cannot use stone sites")
+	check_eq(sim.try_place(Vector2i(2, 4), "quarry"), "", "quarry built")
+	check_eq(sim.stock, {"gold": 30, "wood": 0, "stone": 0}, "paid in gold and wood")
+	step_seconds(sim, 1.0)
+	check_eq(sim.stock.stone, 0, "nothing before the worker arrives")
+	step_seconds(sim, 11.0)
+	check(sim.stock.stone >= 24 and sim.stock.stone % 8 == 0, "stone arrives in loads of 8, have %d" % sim.stock.stone)
+	done()
+
+
+func test_countdown_starts_waves() -> void:
+	var level := {"grid": make_grid(["########", "#S....K#", "########"]), "keep_health": 20, "prep_seconds": 5.0, "wave_lines": ["grunt x1", "grunt x1"]}
+	var sim := Simulation.new(level, STRUCTURES, ENEMIES)
+	check(sim.has_countdown(), "countdown runs while preparing")
+	step_seconds(sim, 4.5)
+	check_eq(sim.phase, Simulation.Phase.BUILD, "still preparing")
+	step_seconds(sim, 1.0)
+	check_eq(sim.phase, Simulation.Phase.WAVE, "wave starts by itself when the countdown ends")
 	run_wave(sim)
-	check_eq(sim.phase, Simulation.Phase.BUILD, "wave cleared")
-	check_eq(sim.stock.wood, 60, "wood delivered when the wave is cleared")
-	check_eq(sim.stock.stone, 20, "stone delivered when the wave is cleared")
+	check_eq(sim.phase, Simulation.Phase.BUILD, "preparing again")
+	check(absf(sim.countdown - 5.0) < 0.01, "countdown reset for the next wave")
+	step_seconds(sim, 0.5)
+	check(sim.call_wave_early(), "wave called early")
+	check_eq(sim.gold, 4, "bonus gold for the 4 whole seconds given up")
+	check_eq(sim.phase, Simulation.Phase.WAVE, "wave running")
 	done()
 
 

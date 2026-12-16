@@ -8,6 +8,7 @@ const Data = preload("res://scripts/core/data.gd")
 const Simulation = preload("res://scripts/sim/simulation.gd")
 const GridView = preload("res://scripts/view/grid_view.gd")
 const EnemiesView = preload("res://scripts/view/enemies_view.gd")
+const WorkersView = preload("res://scripts/view/workers_view.gd")
 const CameraRig = preload("res://scripts/view/camera_rig.gd")
 const PathPreview = preload("res://scripts/view/path_preview.gd")
 const RangePreview = preload("res://scripts/view/range_preview.gd")
@@ -43,6 +44,7 @@ var _last_painted := Grid.INVALID_CELL
 var _routes: Array = []
 var _time_bank := 0.0
 var _hud_dirty := true
+var _hud_clock := 0.0
 
 
 func _ready() -> void:
@@ -65,6 +67,9 @@ func _ready() -> void:
 	var enemies_view := EnemiesView.new()
 	add_child(enemies_view)
 	enemies_view.setup(sim)
+	var workers_view := WorkersView.new()
+	add_child(workers_view)
+	workers_view.setup(sim.workforce)
 	_preview = PathPreview.new()
 	add_child(_preview)
 	_range_preview = RangePreview.new()
@@ -82,6 +87,7 @@ func _ready() -> void:
 	_hud.start_wave_pressed.connect(_start_wave)
 	_hud.set_build_menu(structure_defs)
 	_hud.structure_selected.connect(_select)
+	_hud.group_chosen.connect(_select_group)
 	_select(selected_type)
 
 	sim.routes_changed.connect(_on_routes_changed)
@@ -112,6 +118,10 @@ func _process(delta: float) -> void:
 			_try_place(cell)
 		else:
 			sim.try_sell(cell)
+	_hud_clock += delta
+	if _hud_clock >= 0.25:
+		_hud_clock = 0.0
+		_hud_dirty = true
 	if _hud_dirty:
 		_hud_dirty = false
 		_hud.set_status(level_name, sim, _routes, speed, paused)
@@ -121,10 +131,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_SPACE:
-				if sim.phase == Simulation.Phase.BUILD:
-					_start_wave()
-				else:
-					paused = not paused
+				_start_wave()
+			KEY_P:
+				paused = not paused
+			KEY_TAB:
+				_select_group(_hud.next_group())
 			KEY_BRACKETLEFT:
 				speed = SPEEDS[maxi(SPEEDS.find(speed) - 1, 0)]
 			KEY_BRACKETRIGHT:
@@ -141,7 +152,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_hud.flash("Repaired %d structure%s" % [count, "" if count == 1 else "s"] if count > 0 else "Nothing repaired")
 			_:
 				var number: int = event.physical_keycode - KEY_1
-				var types := structure_defs.keys()
+				var types := _hud.types_in_group(_hud.active_group)
 				if number >= 0 and number < types.size():
 					_select(types[number])
 		_hud_dirty = true
@@ -162,6 +173,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		_paint = Paint.NONE
 
 
+## Shows a build group and picks its first structure.
+func _select_group(group_name: String) -> void:
+	var types := _hud.types_in_group(group_name)
+	if not types.is_empty():
+		_select(types[0])
+
+
 func _select(type_id: String) -> void:
 	selected_type = type_id
 	_hovered = Grid.INVALID_CELL
@@ -169,8 +187,8 @@ func _select(type_id: String) -> void:
 
 
 func _start_wave() -> void:
-	paused = false
-	sim.start_wave()
+	if sim.call_wave_early():
+		paused = false
 
 
 func _try_place(cell: Vector2i) -> void:

@@ -12,12 +12,16 @@ const SPAWN_COLOR := Color("8a2f2a")
 const KEEP_COLOR := Color("d9b23c")
 const WOOD_COLOR := Color("2f5a33")
 const STONE_COLOR := Color("9aa0a8")
+const TREE_COLOR := Color("1f4d2b")
+const TREE_HEIGHT := 1.5
 const ROCK_HEIGHT := 1.3
 const HEALTH_FULL := Color("4fd65a")
 const HEALTH_LOW := Color("e0392b")
 
 var grid: Grid
 var _structure_nodes: Dictionary = {}
+var _trees: MultiMesh
+var _tree_index: Dictionary = {}  # cell -> instance in _trees
 
 
 func setup(target_grid: Grid) -> void:
@@ -26,6 +30,7 @@ func setup(target_grid: Grid) -> void:
 	grid.structure_added.connect(_on_structure_added)
 	grid.structure_removed.connect(_on_structure_removed)
 	grid.structure_damaged.connect(_on_structure_damaged)
+	grid.terrain_changed.connect(_on_terrain_changed)
 	for cell in grid.structures:
 		_on_structure_added(cell)
 
@@ -42,6 +47,9 @@ func _build_terrain() -> void:
 
 	var floor_size := Vector3(0.96, 0.1, 0.96)
 	_add_layer(by_terrain.get(Grid.Terrain.FLOOR, []), floor_size, -0.05, FLOOR_COLOR)
+	# Trees stand on ordinary floor, which shows once they are felled.
+	_add_layer(by_terrain.get(Grid.Terrain.TREE, []), floor_size, -0.05, FLOOR_COLOR)
+	_add_trees(by_terrain.get(Grid.Terrain.TREE, []))
 	_add_layer(by_terrain.get(Grid.Terrain.SPAWN, []), floor_size, -0.05, SPAWN_COLOR)
 	_add_layer(by_terrain.get(Grid.Terrain.KEEP, []), floor_size, -0.05, KEEP_COLOR)
 	_add_layer(by_terrain.get(Grid.Terrain.RESOURCE_WOOD, []), floor_size, -0.05, WOOD_COLOR)
@@ -73,6 +81,39 @@ func _add_layer(cells: Array, size: Vector3, center_y: float, color: Color) -> v
 	var instance := MultiMeshInstance3D.new()
 	instance.multimesh = multimesh
 	add_child(instance)
+
+
+func _add_trees(cells: Array) -> void:
+	if cells.is_empty():
+		return
+	var material := StandardMaterial3D.new()
+	material.albedo_color = TREE_COLOR
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.0
+	mesh.bottom_radius = 0.46
+	mesh.height = TREE_HEIGHT
+	mesh.radial_segments = 7
+	mesh.material = material
+	_trees = MultiMesh.new()
+	_trees.transform_format = MultiMesh.TRANSFORM_3D
+	_trees.mesh = mesh
+	_trees.instance_count = cells.size()
+	for i in cells.size():
+		# Vary size a little by position so a forest does not look stamped.
+		var scale := 0.8 + 0.4 * fposmod(sin(cells[i].x * 12.9898 + cells[i].y * 78.233) * 43758.5453, 1.0)
+		var origin := Grid.cell_to_world(cells[i]) + Vector3(0.0, TREE_HEIGHT * scale * 0.5, 0.0)
+		_trees.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3(1.0, scale, 1.0)), origin))
+		_tree_index[cells[i]] = i
+	var instance := MultiMeshInstance3D.new()
+	instance.multimesh = _trees
+	add_child(instance)
+
+
+func _on_terrain_changed(cell: Vector2i) -> void:
+	if _tree_index.has(cell):
+		# A felled tree: shrink its instance to nothing.
+		_trees.set_instance_transform(_tree_index[cell], Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))
+		_tree_index.erase(cell)
 
 
 func _on_structure_added(cell: Vector2i) -> void:

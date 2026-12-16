@@ -1,12 +1,13 @@
 extends RefCounted
-## All game rules, with no rendering: building, gold, waves, enemy movement,
-## breaching and Keep damage. Advance it with step(); it runs headless in tests.
+## All game rules, with no rendering: building, resources, workers, the
+## countdown between waves, enemy movement, breaching and Keep damage. Advance it with step(); it runs headless in tests.
 
 const Grid = preload("res://scripts/core/grid.gd")
 const FlowField = preload("res://scripts/core/flow_field.gd")
 const GateRoute = preload("res://scripts/core/gate_route.gd")
 const Enemy = preload("res://scripts/sim/enemy.gd")
 const Waves = preload("res://scripts/sim/waves.gd")
+const Workforce = preload("res://scripts/sim/workforce.gd")
 
 signal enemy_spawned(enemy: Enemy)
 signal enemy_removed(enemy: Enemy)
@@ -24,6 +25,8 @@ enum Phase { BUILD, WAVE, WON, LOST }
 const MID_WAVE_REFUND := 0.5
 ## Repairing costs this share of the build price, scaled by the damage.
 const REPAIR_PRICE := 0.5
+## Gold paid per second of countdown skipped by calling a wave early.
+const EARLY_CALL_BONUS := 1.0
 const RESOURCES: Array[String] = ["gold", "wood", "stone"]
 ## Damaged structures change breach costs; refresh the fields at most this often.
 const FLOW_REFRESH_SECONDS := 0.5
@@ -57,6 +60,11 @@ var phase: int = Phase.BUILD
 var wave_index := 0
 var waves: Array = []
 var enemies: Array[Enemy] = []
+var workforce: Workforce
+## Seconds of preparation before each wave; negative means waves only start when called.
+var prep_seconds := -1.0
+## Seconds until the next wave starts by itself (only while preparing with a timer).
+var countdown := 0.0
 ## Spawn gates: each is a list of touching spawn cells.
 var gates: Array[Array] = []
 ## One shared route per gate; every enemy from that gate follows it.
@@ -96,7 +104,13 @@ func _init(level: Dictionary, structures: Dictionary, enemy_types: Dictionary, r
 	var cost_per_hp := float(reference.get("speed", 2.0)) / maxf(float(reference.get("structure_dps", 10.0)), 0.001)
 	flow = FlowField.new(grid, cost_per_hp)
 	_rebuild_gate_routes()
-	grid.changed.connect(_refresh_flow)
+	prep_seconds = float(level.get("prep_seconds", -1.0))
+	countdown = prep_seconds
+	workforce = Workforce.new(grid)
+	workforce.delivered.connect(_on_delivered)
+	workforce.sync()
+	grid.changed.connect(_on_structures_changed)
+	grid.terrain_changed.connect(func(_cell): _mark_flow_dirty())
 
 
 func routes() -> Array[Dictionary]:
@@ -229,16 +243,6 @@ func repair_all() -> int:
 	return repaired
 
 
-## What all resource buildings together deliver when a wave is cleared.
-func income_per_wave() -> Dictionary:
-	var income := {}
-	for structure: Dictionary in grid.structures.values():
-		var produces: Dictionary = structure.def.get("produces", {})
-		for resource in produces:
-			income[resource] = int(income.get(resource, 0)) + int(produces[resource])
-	return income
-
-
 func _pay(cost: Dictionary) -> void:
 	for resource in cost:
 		stock[resource] -= int(cost[resource])
@@ -251,7 +255,8 @@ func covered_cells(cell: Vector2i, type_id: String) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	var attack: Dictionary = structure_defs.get(type_id, {}).get("attack", {})
 	if attack.is_empty():
-		return cells
+		var gather: Dictionary = structure_defs.get(type_id, {}).get("gather", {})
+		return workforce.trees_in_reach(cell, gather) if gather.has("radius") else cells
 	var reach := float(attack.get("range", 1.0))
 	if attack.get("pattern", "radius") == "line":
 		for offset in Grid.NEIGHBORS:
@@ -282,17 +287,38 @@ func start_wave() -> bool:
 	return true
 
 
+## Starts the next wave now and pays a bonus for the countdown time given up.
+func call_wave_early() -> bool:
+	var bonus := int(maxf(countdown, 0.0) * EARLY_CALL_BONUS) if has_countdown() else 0
+	if not start_wave():
+		return false
+	stock.gold += bonus
+	state_changed.emit()
+	return true
+
+
+func has_countdown() -> bool:
+	return prep_seconds >= 0.0 and phase == Phase.BUILD
+
+
 func step(delta: float) -> void:
-	if phase != Phase.WAVE:
+	if phase == Phase.WON or phase == Phase.LOST:
+		return
+	workforce.step(delta)
+	if _flow_dirty:
+		_flow_timer -= delta
+		if _flow_timer <= 0.0:
+			_refresh_flow()
+	if phase == Phase.BUILD:
+		if prep_seconds >= 0.0:
+			countdown -= delta
+			if countdown <= 0.0:
+				start_wave()
 		return
 	_wave_time += delta
 	while not _pending.is_empty() and _pending[0].time <= _wave_time:
 		var event: Dictionary = _pending.pop_front()
 		_spawn(event.type, event.gate)
-	if _flow_dirty:
-		_flow_timer -= delta
-		if _flow_timer <= 0.0:
-			_refresh_flow()
 	_step_structures(delta)
 	for i in range(enemies.size() - 1, -1, -1):
 		var enemy := enemies[i]
@@ -310,12 +336,10 @@ func step(delta: float) -> void:
 		state_changed.emit()
 	elif _pending.is_empty() and enemies.is_empty():
 		wave_index += 1
-		var income := income_per_wave()
-		for resource in income:
-			stock[resource] += income[resource]
 		if _flow_dirty:
 			_refresh_flow()
 		phase = Phase.WON if wave_index >= waves.size() else Phase.BUILD
+		countdown = prep_seconds
 		state_changed.emit()
 
 
@@ -492,6 +516,16 @@ func _pick_target(cell: Vector2i, type_id: String, by_cell: Dictionary) -> Enemy
 				best_distance = distance
 				best = enemy
 	return best
+
+
+func _on_structures_changed() -> void:
+	workforce.sync()
+	_refresh_flow()
+
+
+func _on_delivered(resource: String, amount: int) -> void:
+	stock[resource] = int(stock.get(resource, 0)) + amount
+	state_changed.emit()
 
 
 func _rebuild_gate_routes() -> void:
