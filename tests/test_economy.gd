@@ -95,7 +95,7 @@ func test_quarry() -> void:
 
 func test_countdown_starts_waves() -> void:
 	var level := {"grid": make_grid(["########", "#S....K#", "########"]), "keep_health": 20, "prep_seconds": 5.0, "wave_lines": ["grunt x1", "grunt x1"]}
-	var sim := Simulation.new(level, STRUCTURES, ENEMIES)
+	var sim := Simulation.new(level, STRUCTURES, ENEMIES, 1, {"early_call": {"gold_per_second": 0.5}})
 	check(sim.has_countdown(), "countdown runs while preparing")
 	step_seconds(sim, 4.5)
 	check_eq(sim.phase, Simulation.Phase.BUILD, "still preparing")
@@ -106,8 +106,24 @@ func test_countdown_starts_waves() -> void:
 	check(absf(sim.countdown - 5.0) < 0.01, "countdown reset for the next wave")
 	step_seconds(sim, 0.5)
 	check(sim.call_wave_early(), "wave called early")
-	check_eq(sim.gold, 4, "bonus gold for the 4 whole seconds given up")
+	check_eq(sim.gold, 2, "bonus gold: half a coin for each of the 4.5 seconds given up")
 	check_eq(sim.phase, Simulation.Phase.WAVE, "wave running")
+	done()
+
+
+func test_first_wave_waits_for_the_player() -> void:
+	var level := {"grid": make_grid(["########", "#S....K#", "########"]), "keep_health": 20, "prep_seconds": 5.0, "wave_lines": ["grunt x1", "grunt x1"]}
+	var sim := Simulation.new(level, STRUCTURES, ENEMIES, 1, {"early_call": {"gold_per_second": 1.0, "first_wave_waits": true}})
+	check(not sim.has_countdown(), "no countdown before the first wave")
+	step_seconds(sim, 30.0)
+	check_eq(sim.phase, Simulation.Phase.BUILD, "it waits as long as the player likes")
+	check_eq(sim.early_call_bonus(), 0, "and starting it pays nothing")
+	check(sim.call_wave_early(), "started by the player")
+	check_eq(sim.gold, 0, "no bonus")
+	run_wave(sim)
+	check(sim.has_countdown(), "the second wave is on the clock")
+	step_seconds(sim, 6.0)
+	check_eq(sim.phase, Simulation.Phase.WAVE, "and starts by itself")
 	done()
 
 

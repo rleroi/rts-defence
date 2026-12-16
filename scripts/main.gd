@@ -204,6 +204,8 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode in [KEY_F, KEY_U, KEY_G] and _frozen():
+			return
 		match event.physical_keycode:
 			KEY_SPACE:
 				_start_wave()
@@ -275,6 +277,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_select_cell(Grid.INVALID_CELL)
 		if wanted == Paint.PLACE and selected_type == "":
 			return
+		if _frozen():
+			return
 		_paint = wanted
 		_last_painted = Grid.INVALID_CELL
 	elif _paint == wanted:
@@ -285,6 +289,15 @@ func _unhandled_input(event: InputEvent) -> void:
 func _select_group(group_name: String) -> void:
 	_select("")
 	_hud.show_group(group_name)
+
+
+## True, with a notice, when the game is paused and the rules forbid building
+## then ("build_while_paused" in data/economy.json). Looking and selecting still work.
+func _frozen() -> bool:
+	if not paused or sim.rules.get("build_while_paused", true):
+		return false
+	_hud.flash("Paused: unpause (P) to build", Hud.FLASH_SECONDS, true)
+	return true
 
 
 func _on_sound_changed(volume: float, muted: bool) -> void:
@@ -352,6 +365,8 @@ func _on_wave_ended(report: Dictionary) -> void:
 
 
 func _trade(resource: String, buying: bool) -> void:
+	if _frozen():
+		return
 	var error := sim.try_trade(resource, buying)
 	if error != "":
 		_hud.flash(error, Hud.FLASH_SECONDS, true)
@@ -457,7 +472,7 @@ func _show_details(hovered: Vector2i) -> void:
 
 
 func _on_structure_action(action: String) -> void:
-	if _selected == Grid.INVALID_CELL:
+	if _selected == Grid.INVALID_CELL or _frozen():
 		return
 	match action:
 		"upgrade":

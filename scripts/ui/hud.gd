@@ -396,7 +396,9 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 	_status.visible = not lines.is_empty()
 	_start_button.visible = simulation.phase == Simulation.Phase.BUILD
 	if simulation.has_countdown():
-		_start_button.text = "Call wave now (Space)  +%d gold" % int(maxf(simulation.countdown, 0.0) * Simulation.EARLY_CALL_BONUS)
+		_start_button.text = "Call wave now (Space)  +%d gold" % simulation.early_call_bonus()
+	else:
+		_start_button.text = "Start the first wave (Space)" if simulation.wave_index == 0 else "Start wave (Space)"
 	if _trade != null:
 		_trade.visible = simulation.has_market()
 	_banner.visible = over

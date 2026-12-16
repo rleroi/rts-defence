@@ -52,12 +52,17 @@ func _init() -> void:
 	while sim.phase == Simulation.Phase.BUILD:
 		var wave := sim.wave_index
 		# Prepare: act every 5 seconds until the countdown ends.
+		var waited := 0.0
 		while sim.phase == Simulation.Phase.BUILD:
 			_act()
 			for i in 300:
 				sim.step(STEP)
 				if sim.phase != Simulation.Phase.BUILD:
 					break
+			waited += 5.0
+			# A wave that waits for the player gets the usual preparation time.
+			if not sim.has_countdown() and waited >= maxf(sim.prep_seconds, 5.0):
+				sim.start_wave()
 		var keep_before := sim.keep_health
 		var spawned := 0
 		for group in sim.waves[wave]:

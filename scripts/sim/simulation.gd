@@ -32,8 +32,6 @@ enum Phase { BUILD, WAVE, WON, LOST }
 const MID_WAVE_REFUND := 0.5
 ## Repairing costs this share of the build price, scaled by the damage.
 const REPAIR_PRICE := 0.5
-## Gold paid per second of countdown skipped by calling a wave early.
-const EARLY_CALL_BONUS := 1.0
 const RESOURCES: Array[String] = ["gold", "wood", "stone", "iron", "food"]
 ## A ranged structure with nothing in reach looks again after this long.
 const IDLE_SCAN_SECONDS := 0.1
@@ -573,7 +571,7 @@ func start_wave() -> bool:
 
 ## Starts the next wave now and pays a bonus for the countdown time given up.
 func call_wave_early() -> bool:
-	var bonus := int(maxf(countdown, 0.0) * EARLY_CALL_BONUS) if has_countdown() else 0
+	var bonus := early_call_bonus()
 	var early := maxf(countdown, 0.0) if has_countdown() else 0.0
 	if not start_wave():
 		return false
@@ -672,8 +670,20 @@ func stars_for(health: int) -> int:
 	return 3 if share >= 0.8 else (2 if share >= 0.4 else 1)
 
 
+## False while waves only start when called: levels without prep_seconds, and
+## the first wave when the rules say it waits ("early_call": { "first_wave_waits" }).
 func has_countdown() -> bool:
+	if wave_index == 0 and rules.get("early_call", {}).get("first_wave_waits", false):
+		return false
 	return prep_seconds >= 0.0 and phase == Phase.BUILD
+
+
+## Gold for calling the wave now: countdown seconds given up times
+## "early_call": { "gold_per_second" } from the rules.
+func early_call_bonus() -> int:
+	if not has_countdown():
+		return 0
+	return int(maxf(countdown, 0.0) * float(rules.get("early_call", {}).get("gold_per_second", 0.0)))
 
 
 func step(delta: float) -> void:
@@ -687,7 +697,7 @@ func step(delta: float) -> void:
 		if _flow_timer <= 0.0:
 			_refresh_flow()
 	if phase == Phase.BUILD:
-		if prep_seconds >= 0.0:
+		if has_countdown():
 			countdown -= delta
 			if countdown <= 0.0:
 				start_wave()

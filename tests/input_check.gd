@@ -120,14 +120,15 @@ func _process(_delta: float) -> bool:
 			_key(KEY_P)
 		46:
 			_check(_main.paused, "P pauses")
+			_check(_main._frozen(), "nothing can be built while paused")
 			_key(KEY_P)
 			_key(KEY_BRACKETRIGHT)
 		48:
 			_check(not _main.paused and _main.speed == 2.0, "P resumes and ] raises speed to %dx" % int(_main.speed))
 			_key(KEY_SPACE)
 		50:
-			_check(sim.phase == 1, "Space calls the wave early")
-			_check(sim.gold > 400, "early call paid a bonus, gold %d" % sim.gold)
+			_check(sim.phase == 1, "Space starts the first wave")
+			_check(sim.gold == 400, "which pays no bonus, gold %d" % sim.gold)
 			# Click the menu: must select, and must not build through the button.
 			var button: Button = _main._hud._menu_buttons["ballista"]
 			var at: Vector2 = button.get_global_rect().get_center()
