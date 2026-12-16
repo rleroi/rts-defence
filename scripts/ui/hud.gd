@@ -52,6 +52,12 @@ var _trade: GridContainer
 var _wave_panel: PanelContainer
 var _wave_rows: VBoxContainer
 var _wave_shown := ""
+var _speed_icon: TextureRect
+var _speed_label: Label
+var _workers_label: Label
+var _hunger_icon: TextureRect
+var _stars: HBoxContainer
+var _info_panel: PanelContainer
 var _flash_left := 0.0
 var _menu_buttons: Dictionary = {}
 var _groups: Array[String] = []
@@ -64,9 +70,31 @@ var _type_group: Dictionary = {}
 func _init() -> void:
 	_build_resource_bar()
 	_build_centre()
+	# Speed and people in one row of small icons, warnings as text under it.
+	var facts := HBoxContainer.new()
+	facts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	facts.add_theme_constant_override("separation", 6)
+	facts.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE)
+	facts.position = Vector2(MARGIN + 4.0, 76.0)
+	add_child(facts)
+	_speed_icon = Icons.make("ui_play", 26.0)
+	if _speed_icon != null:
+		facts.add_child(_speed_icon)
+	_speed_label = _make_label(16, facts)
+	_speed_label.custom_minimum_size.x = 64.0
+	var worker_icon := Icons.make("ui_worker", 26.0)
+	if worker_icon != null:
+		worker_icon.tooltip_text = "Workers / housing"
+		worker_icon.mouse_filter = Control.MOUSE_FILTER_PASS
+		facts.add_child(worker_icon)
+	_workers_label = _make_label(16, facts)
+	_hunger_icon = Icons.make("ui_hunger", 26.0)
+	if _hunger_icon != null:
+		_hunger_icon.visible = false
+		facts.add_child(_hunger_icon)
 	_status = _make_label(15)
 	_status.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE)
-	_status.position = Vector2(MARGIN + 4.0, 74.0)
+	_status.position = Vector2(MARGIN + 4.0, 108.0)
 	# Who comes through which gate, with portraits; sits under the status lines.
 	_wave_panel = _make_panel()
 	_wave_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -83,6 +111,14 @@ func _init() -> void:
 	_banner.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_banner.visible = false
+	_stars = HBoxContainer.new()
+	_stars.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stars.alignment = BoxContainer.ALIGNMENT_CENTER
+	_stars.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_stars.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_stars.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_stars.visible = false
+	add_child(_stars)
 	# Bottom right: controls in a panel, hover info above it.
 	var corner := VBoxContainer.new()
 	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -92,7 +128,15 @@ func _init() -> void:
 	corner.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	corner.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	add_child(corner)
-	_info = _make_label(16, corner)
+	var tooltip_art := Icons.frame("tooltip")
+	if tooltip_art != null:
+		_info_panel = PanelContainer.new()
+		_info_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_info_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
+		_info_panel.add_theme_stylebox_override("panel", _texture_style(tooltip_art, 8, 10, 0, Color.WHITE))
+		_info_panel.visible = false
+		corner.add_child(_info_panel)
+	_info = _make_label(16, _info_panel if _info_panel != null else corner)
 	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var help_panel := _make_panel()
 	corner.add_child(help_panel)
@@ -213,6 +257,7 @@ func _build_centre() -> void:
 	_start_button.text = "Call wave now (Space)"
 	_start_button.focus_mode = Control.FOCUS_NONE
 	_start_button.add_theme_font_size_override("font_size", 16)
+	_style_button(_start_button)
 	_start_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_start_button.pressed.connect(func(): start_wave_pressed.emit())
 	column.add_child(_start_button)
@@ -253,11 +298,16 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 		_keep_art_fill.modulate = Color(1.0, 0.35, 0.3) if share < 0.34 else Color.WHITE
 	_keep_value.text = "%d / %d" % [simulation.keep_health, simulation.max_keep_health]
 
-	var lines: Array[String] = ["%s    Speed: %s" % [level_name, "paused" if paused else "%dx" % int(speed)]]
+	var lines: Array[String] = [level_name]
+	_speed_label.text = "paused" if paused else "%dx" % int(speed)
+	if _speed_icon != null:
+		_speed_icon.texture = Icons.find("ui_pause" if paused else ("ui_play" if speed <= 1.0 else "ui_fast"))
 	var workers: int = simulation.workforce.workers.size()
 	var housing := simulation.housing()
+	_workers_label.text = ("%d" % workers if housing < 0 else "%d / %d" % [workers, housing]) if _speed_icon != null else ("Workers: %d" % workers if housing < 0 else "Workers: %d / %d housed" % [workers, housing])
+	if _hunger_icon != null:
+		_hunger_icon.visible = simulation.hungry
 	if workers > 0 or housing >= 0:
-		lines.append("Workers: %d" % workers if housing < 0 else "Workers: %d / %d housed" % [workers, housing])
 		var idle: int = simulation.workforce.idle_count()
 		if idle > 0:
 			lines.append("  %d idle: no trees in reach" % idle)
@@ -280,7 +330,14 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 	_banner.visible = over
 	if simulation.phase == Simulation.Phase.WON:
 		var stars := simulation.stars()
-		_banner.text = "VICTORY\n%s%s\nPress R to play again" % ["★".repeat(stars), "☆".repeat(3 - stars)]
+		if Icons.find("ui_star") != null:
+			_banner.text = "VICTORY\n\nPress R to play again"
+			if _stars.get_child_count() == 0:
+				for i in 3:
+					_stars.add_child(Icons.make("ui_star" if i < stars else "ui_star_empty", 72.0))
+			_stars.visible = true
+		else:
+			_banner.text = "VICTORY\n%s%s\nPress R to play again" % ["★".repeat(stars), "☆".repeat(3 - stars)]
 	elif simulation.phase == Simulation.Phase.LOST:
 		_banner.text = "THE KEEP HAS FALLEN\nPress R to try again"
 
@@ -299,7 +356,13 @@ func _show_wave(simulation: Simulation, routes: Array, over: bool) -> void:
 	for child in _wave_rows.get_children():
 		_wave_rows.remove_child(child)
 		child.queue_free()
-	var title := _make_label(13, _wave_rows)
+	var heading := HBoxContainer.new()
+	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wave_rows.add_child(heading)
+	var alarm := Icons.make("ui_alarm", 22.0)
+	if alarm != null:
+		heading.add_child(alarm)
+	var title := _make_label(13, heading)
 	title.text = "Next wave" if simulation.phase == Simulation.Phase.BUILD else "This wave"
 	title.add_theme_color_override("font_color", DIM_TEXT)
 	title.add_theme_constant_override("outline_size", 0)
@@ -484,6 +547,17 @@ func _menu_button(text: String, group: ButtonGroup, font_size: int) -> Button:
 	return button
 
 
+## Dresses an ordinary button in the wide button art, if there is any.
+func _style_button(button: Button) -> void:
+	var plain := Icons.frame("wide")
+	if plain == null:
+		return
+	button.add_theme_stylebox_override("normal", _texture_style(plain, 12, 9, 0, Color.WHITE))
+	for state in ["hover", "pressed"]:
+		var art := Icons.frame("wide_%s" % state)
+		button.add_theme_stylebox_override(state, _texture_style(art if art != null else plain, 12, 9, 0, Color.WHITE))
+
+
 ## Nine-slice style from frame art. `grow` lets a glow spill outside the control.
 func _texture_style(texture: Texture2D, slice: int, content: int, grow: int, tint: Color) -> StyleBoxTexture:
 	var style := StyleBoxTexture.new()
@@ -514,6 +588,8 @@ func set_selected(type_id: String) -> void:
 ## Text about whatever is under the cursor, shown bottom right.
 func set_info(text: String) -> void:
 	_info.text = text
+	if _info_panel != null:
+		_info_panel.visible = text != ""
 
 
 ## Minimap in the top right corner.
@@ -523,6 +599,19 @@ func add_minimap(simulation: Simulation, camera_rig: Node3D) -> void:
 	minimap.setup(simulation, camera_rig)
 	minimap.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, int(MARGIN))
 	minimap.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	var art := Icons.frame("minimap_wide")
+	if art != null:
+		var border := NinePatchRect.new()
+		border.texture = art
+		border.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			border.set_patch_margin(side, 24)
+		border.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		border.offset_left = -9.0
+		border.offset_top = -9.0
+		border.offset_right = 9.0
+		border.offset_bottom = 9.0
+		minimap.add_child(border)
 
 
 ## Market buttons, on the right under the minimap: buy and sell one lot per click.
@@ -545,6 +634,7 @@ func set_trade(simulation: Simulation) -> void:
 			button.text = "%s %d %s  %s%dg" % ["Buy" if buying else "Sell", lot, resource, "-" if buying else "+", price]
 			button.focus_mode = Control.FOCUS_NONE
 			button.add_theme_font_size_override("font_size", 13)
+			_style_button(button)
 			button.pressed.connect(func(): trade_pressed.emit(resource, buying))
 			_trade.add_child(button)
 
