@@ -64,35 +64,3 @@ func test_next_cell_walks_downhill() -> void:
 	check_eq(flow.next_cell(Vector2i(1, 1), false), Vector2i(2, 1), "step toward the Keep")
 	check_eq(flow.next_cell(grid.keep, false), grid.keep, "Keep is the end")
 	done()
-
-
-func test_crowd_area() -> void:
-	var corridor = make_grid(["#######", "#S...K#", "#######"])
-	var flow := FlowField.new(corridor)
-	check_eq(flow.crowd_area(corridor.spawns).size(), 5, "corridor area is the corridor")
-	var island = make_grid([
-		"###########",
-		"#.........#",
-		"#.........#",
-		"#S..###..K#",
-		"#...###...#",
-		"#...###...#",
-		"#.........#",
-		"#.........#",
-		"###########",
-	])
-	flow = FlowField.new(island)
-	var main: Array[Vector2i] = flow.route(island.spawns[0]).cells
-	check(main.has(Vector2i(5, 2)) and not main.has(Vector2i(5, 6)), "the line goes above the rock only")
-	var area := flow.crowd_area(island.spawns)
-	check(area.has(Vector2i(5, 2)), "area covers the way above the rock")
-	check(area.has(Vector2i(5, 6)) or area.has(Vector2i(5, 7)), "area also covers the way below the rock")
-	check(not area.has(Vector2i(5, 4)), "area never covers rock")
-	for cell in main:
-		check(area.has(cell), "area contains the line cell %s" % str(cell))
-	for cell in [Vector2i(1, 2), Vector2i(2, 2), Vector2i(2, 3), Vector2i(1, 4), Vector2i(2, 4)]:
-		island.place(cell, "barricade", BARRICADE)
-	flow.recompute()
-	check(flow.route(island.spawns[0]).sealed, "spawn is walled in")
-	check_eq(flow.crowd_area(island.spawns).size(), 0, "sealed crowds have no area")
-	done()

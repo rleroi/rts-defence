@@ -1,5 +1,7 @@
 extends "res://tests/test_base.gd"
 
+const GateRoute = preload("res://scripts/core/gate_route.gd")
+
 const MAP := [
 	"#######",
 	"#S.~^K#",
@@ -65,13 +67,22 @@ func test_first_level_loads() -> void:
 	# The east gate faces a lake in the middle of its road: the crowd goes both ways around.
 	var east: Dictionary = flow.route(Vector2i(108, 35))
 	check(east.reachable, "east gate reaches the stronghold")
+	var shared := GateRoute.new(level.grid, flow, Vector2i(108, 35))
 	var north := false
 	var south := false
-	for cell in flow.crowd_area(level.grid.gates()[2]):
-		if true:
+	for start: Vector2i in level.grid.gates()[2]:
+		var cell := start
+		var steps := 0
+		while cell != level.grid.keep and steps < 500:
+			var next := shared.next(cell)
+			if next == Grid.INVALID_CELL:
+				break
+			cell = next
+			steps += 1
 			if cell.x == 83 and cell.y < 32:
 				north = true
 			if cell.x == 83 and cell.y > 38:
 				south = true
-	check(north and south, "crowd area passes both north and south of the lake")
+		check_eq(cell, level.grid.keep, "walk from gate cell %s ends at the stronghold" % str(start))
+	check(north != south, "every enemy from the east gate passes the lake on the same side")
 	done()

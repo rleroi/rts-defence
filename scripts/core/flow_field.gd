@@ -14,8 +14,6 @@ const Grid = preload("res://scripts/core/grid.gd")
 
 const UNREACHABLE := 1.0e18
 const DIAGONAL_COST := 1.4142135623730951
-## How far, in cells, a crowd spills to either side of its route.
-const CROWD_SPREAD := 2
 
 const WALL := 0
 const OPEN := 1
@@ -149,48 +147,6 @@ func route(from: Vector2i) -> Dictionary:
 			breaches.append(current)
 	result.length = length
 	return result
-
-
-## Every cell a crowd starting on these cells is expected to walk over.
-## The crowd spills CROWD_SPREAD cells to the sides of its route, and each
-## spilled enemy follows its own way to the Keep, so the area forks where part
-## of the crowd goes the other way around an obstacle.
-## Empty when the start has no open route (sealed crowds funnel to the breach).
-func crowd_area(starts: Array) -> Array[Vector2i]:
-	var area: Array[Vector2i] = []
-	var covered := {}
-	for start: Vector2i in starts:
-		if has_solid_route(start):
-			_add_walk(start, covered, area)
-	var depth := {}
-	var frontier: Array[Vector2i] = area.duplicate()
-	for cell in frontier:
-		depth[cell] = 0
-	var head := 0
-	while head < frontier.size():
-		var cell := frontier[head]
-		head += 1
-		if depth[cell] >= CROWD_SPREAD:
-			continue
-		for offset in Grid.NEIGHBORS:
-			var side: Vector2i = cell + offset
-			if depth.has(side) or not grid.in_bounds(side) or _kind[grid.index(side)] != OPEN:
-				continue
-			depth[side] = depth[cell] + 1
-			frontier.append(side)
-			_add_walk(side, covered, area)
-	return area
-
-
-func _add_walk(start: Vector2i, covered: Dictionary, area: Array[Vector2i]) -> void:
-	var current := start
-	while not covered.has(current):
-		covered[current] = true
-		area.append(current)
-		var next := next_cell(current, false)
-		if next == current:
-			break
-		current = next
 
 
 func _breach_field() -> PackedFloat64Array:

@@ -4,6 +4,7 @@ extends RefCounted
 
 const Grid = preload("res://scripts/core/grid.gd")
 const FlowField = preload("res://scripts/core/flow_field.gd")
+const GateRoute = preload("res://scripts/core/gate_route.gd")
 const Enemy = preload("res://scripts/sim/enemy.gd")
 const Waves = preload("res://scripts/sim/waves.gd")
 
@@ -47,6 +48,8 @@ var waves: Array = []
 var enemies: Array[Enemy] = []
 ## Spawn gates: each is a list of touching spawn cells.
 var gates: Array[Array] = []
+## One shared route per gate; every enemy from that gate follows it.
+var gate_routes: Array[GateRoute] = []
 var errors: Array[String] = []
 
 var _pending: Array[Dictionary] = []
@@ -80,16 +83,14 @@ func _init(level: Dictionary, structures: Dictionary, enemy_types: Dictionary, r
 	var reference: Dictionary = enemy_defs.get("grunt", {})
 	var cost_per_hp := float(reference.get("speed", 2.0)) / maxf(float(reference.get("structure_dps", 10.0)), 0.001)
 	flow = FlowField.new(grid, cost_per_hp)
+	_rebuild_gate_routes()
 	grid.changed.connect(_refresh_flow)
 
 
 func routes() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	for gate in gates:
-		var route := flow.route(gate[gate.size() / 2])
-		# Every cell the spread-out crowd from this gate is expected to cross.
-		route["area"] = flow.crowd_area(gate)
-		result.append(route)
+	for gate_route in gate_routes:
+		result.append(gate_route.route)
 	return result
 
 
@@ -225,14 +226,15 @@ func _spawn(type_id: String, gate_index: int) -> void:
 	var cell: Vector2i = gate[_rng.randi_range(0, gate.size() - 1)]
 	var scatter := Vector2(_rng.randf_range(-SPAWN_SCATTER, SPAWN_SCATTER), _rng.randf_range(-SPAWN_SCATTER, SPAWN_SCATTER))
 	var enemy := Enemy.new(_spawn_count, type_id, enemy_defs[type_id], Vector2(cell) + Vector2(0.5, 0.5) + scatter)
+	enemy.gate = gate_index
 	_spawn_count += 1
 	enemies.append(enemy)
 	enemy_spawned.emit(enemy)
 
 
 ## Steers one enemy. Returns true when it left the board (reached the Keep or died).
-## Enemies follow the direction of the flow field in the cell they stand in, so
-## a crowd keeps its width instead of walking single file.
+## Enemies head the way their cell points, so a crowd keeps some width instead
+## of walking single file.
 func _step_enemy(enemy: Enemy, delta: float) -> bool:
 	if enemy.hp <= 0.0:
 		return true
@@ -243,9 +245,11 @@ func _step_enemy(enemy: Enemy, delta: float) -> bool:
 		keep_health = maxi(keep_health - int(enemy.def.get("keep_damage", 1)), 0)
 		state_changed.emit()
 		return true
-	# Walk the open route while one exists; only a sealed-in enemy breaks things.
-	var sealed := not flow.has_solid_route(cell)
-	var next := flow.next_cell(cell, sealed)
+	# Follow the gate's shared route. Off that route (after the player rebuilt, or
+	# when walled in) take the shortest open way; only a sealed-in enemy breaks things.
+	var next: Vector2i = gate_routes[enemy.gate].next(cell)
+	if next == Grid.INVALID_CELL:
+		next = flow.next_cell(cell, not flow.has_solid_route(cell))
 	var heading := Vector2.ZERO
 	if next != cell:
 		if grid.blocker_at(next) != null:
@@ -368,6 +372,12 @@ func _pick_target(cell: Vector2i, type_id: String, by_cell: Dictionary) -> Enemy
 	return best
 
 
+func _rebuild_gate_routes() -> void:
+	gate_routes.clear()
+	for gate in gates:
+		gate_routes.append(GateRoute.new(grid, flow, gate[gate.size() / 2]))
+
+
 func _mark_flow_dirty() -> void:
 	if not _flow_dirty:
 		_flow_dirty = true
@@ -377,4 +387,5 @@ func _mark_flow_dirty() -> void:
 func _refresh_flow() -> void:
 	_flow_dirty = false
 	flow.recompute()
+	_rebuild_gate_routes()
 	routes_changed.emit()

@@ -146,3 +146,51 @@ func test_route_uses_diagonals_without_cutting_corners() -> void:
 	check(absf(corner.routes()[0].length - (1.0 + sqrt(2.0))) > 0.001, "no diagonal squeeze past a rock corner")
 	check_eq(corner.routes()[0].cells.size() - 1, 3, "walks around the corner")
 	done()
+
+
+func test_crowd_from_one_gate_never_forks() -> void:
+	# The rock sits almost centred on the straight line, so a spread-out crowd
+	# following the plain flow field would pass it on both sides.
+	var rows := [
+		"#############",
+		"#...........#",
+		"#...........#",
+		"#S...###...K#",
+		"#S...###....#",
+		"#S...###....#",
+		"#...........#",
+		"#...........#",
+		"#############",
+	]
+	var sim := make_sim(rows, ["grunt x16 every 0.1"])
+	var main: Array = sim.routes()[0].cells
+	var line_above := main.has(Vector2i(6, 2)) or main.has(Vector2i(6, 1))
+	sim.start_wave()
+	var above := 0
+	var below := 0
+	var elapsed := 0.0
+	while sim.phase == Simulation.Phase.WAVE and elapsed < 120.0:
+		sim.step(STEP)
+		elapsed += STEP
+		for enemy in sim.enemies:
+			var cell := enemy.occupied_cell()
+			if cell.x == 6 and cell.y < 3:
+				above += 1
+			if cell.x == 6 and cell.y > 5:
+				below += 1
+	check_eq(sim.keep_health, 4, "all sixteen arrived")
+	check(above > 0 or below > 0, "crowd passed the rock")
+	check((below == 0) if line_above else (above == 0), "whole crowd took the side the line shows (above %d, below %d)" % [above, below])
+	done()
+
+
+func test_enemy_off_route_still_finds_keep() -> void:
+	var sim := make_sim(["##########", "#S......K#", "#........#", "##########"], ["grunt x1"])
+	sim.start_wave()
+	sim.step(STEP)
+	# Rebuild mid-wave so the enemy must leave the old line.
+	check_eq(sim.try_place(Vector2i(4, 1), "barricade"), "", "barricade placed ahead of the enemy")
+	check(run_wave(sim) > 0.0, "wave ends")
+	check_eq(sim.keep_health, 19, "enemy walked around")
+	check_eq(sim.grid.structure_at(Vector2i(4, 1)).hp, 100.0, "barricade untouched")
+	done()

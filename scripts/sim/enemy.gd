@@ -4,6 +4,8 @@ extends RefCounted
 
 var id := 0
 var type_id := ""
+## Index of the spawn gate this enemy came from; it follows that gate's route.
+var gate := 0
 var def: Dictionary = {}
 var hp := 1.0
 var max_hp := 1.0
