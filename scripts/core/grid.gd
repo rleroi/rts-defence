@@ -10,6 +10,7 @@ signal changed
 enum Terrain { FLOOR, ROCK, WATER, PIT, SPAWN, KEEP, RESOURCE_WOOD, RESOURCE_STONE }
 
 const NEIGHBORS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
+const DIAGONALS: Array[Vector2i] = [Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1)]
 const INVALID_CELL := Vector2i(-1, -1)
 
 var width: int
@@ -139,3 +140,31 @@ func damage(cell: Vector2i, amount: float) -> bool:
 		return true
 	structure_damaged.emit(cell)
 	return false
+
+
+## True when enemies can stand here right now: walkable terrain and no blocking structure.
+func is_open(cell: Vector2i) -> bool:
+	return is_walkable(cell) and blocker_at(cell) == null
+
+
+## Spawn cells grouped into gates: touching spawn cells form one gate.
+func gates() -> Array[Array]:
+	var result: Array[Array] = []
+	var seen := {}
+	for start in spawns:
+		if seen.has(start):
+			continue
+		var gate: Array[Vector2i] = []
+		var queue: Array[Vector2i] = [start]
+		seen[start] = true
+		while not queue.is_empty():
+			var cell: Vector2i = queue.pop_back()
+			gate.append(cell)
+			for offset in NEIGHBORS:
+				var neighbor: Vector2i = cell + offset
+				if in_bounds(neighbor) and get_terrain(neighbor) == Terrain.SPAWN and not seen.has(neighbor):
+					seen[neighbor] = true
+					queue.append(neighbor)
+		gate.sort()
+		result.append(gate)
+	return result

@@ -95,7 +95,7 @@ func test_arrow_slits_shoot_passing_enemies() -> void:
 func test_archer_post_blocks_and_shoots() -> void:
 	var sim := make_sim(HALL, ["grunt x2 every 1.0"])
 	check_eq(sim.try_place(Vector2i(3, 2), "archers"), "", "post placed")
-	check_eq(sim.routes()[0].cells.size() - 1, 7, "post blocks the path, route detours")
+	check(not sim.routes()[0].sealed and sim.routes()[0].length > 5.5, "post blocks the path, route detours")
 	check(sim.covered_cells(Vector2i(3, 2), "archers").has(Vector2i(4, 1)), "radius covers diagonals")
 	sim.start_wave()
 	run_wave(sim)
@@ -109,7 +109,10 @@ func test_real_data_files() -> void:
 	var level := LevelLoader.load_level("res://data/levels/level_01.txt")
 	var sim := Simulation.new(level, data.load_json("res://data/structures.json"), data.load_json("res://data/enemies.json"))
 	check_eq(sim.errors, [] as Array[String], "level waves use known enemies")
-	check_eq(sim.waves.size(), 3, "three waves")
+	check_eq(sim.waves.size(), 4, "four waves")
+	check_eq(sim.gates.size(), 2, "two gates")
+	for route in sim.routes():
+		check(route.reachable and not route.sealed, "every gate starts with an open route")
 	for type_id in sim.structure_defs:
 		check(sim.gold_cost(type_id) > 0, "%s has a gold cost" % type_id)
 	done()

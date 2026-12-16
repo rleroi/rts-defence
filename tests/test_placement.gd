@@ -55,8 +55,8 @@ func test_first_level_loads() -> void:
 	check_eq(level.error, "", "level 1 loads")
 	if level.error != "":
 		return
-	check_eq(level.gold, 300, "starting gold")
-	check_eq(level.grid.spawns.size(), 1, "one spawn gate")
+	check_eq(level.gold, 600, "starting gold")
+	check_eq(level.grid.gates().size(), 2, "two spawn gates")
 	check(level.wave_lines.size() > 0, "has waves")
 	var route := FlowField.new(level.grid).route(level.grid.spawns[0])
 	check(route.reachable and not route.sealed, "empty level has an open route")

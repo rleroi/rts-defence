@@ -7,7 +7,7 @@ const PITCH := deg_to_rad(58.0)
 const PAN_SPEED := 0.9  # board cells per second, per unit of camera distance
 const ROTATE_SPEED := 1.8
 const MIN_DISTANCE := 6.0
-const MAX_DISTANCE := 60.0
+const MAX_DISTANCE := 110.0
 
 var camera: Camera3D
 var distance := 24.0

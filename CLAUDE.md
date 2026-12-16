@@ -2,14 +2,23 @@
 
 Top-down maze and trap defense game. Godot 4, GDScript. Milestones: setup, grid + building + path preview, enemies + waves + breaching, traps + gold, economy (wood/stone), content.
 
+## Design direction (from the owner)
+
+- Feel: trap-defense planning plus castle walls plus horde survival. Only building is tile based; enemies move freely as a crowd, never one per tile.
+- Maps are large. Main roads are 4 to 5 cells wide or open fields, with several spawn gates (mountain passes).
+- Hordes should grow large over time, so keep the enemy step loop cheap.
+- Full block is allowed: sealed-in enemies break player structures. Level terrain is never breakable and must look clearly different from player structures.
+
 ## Commands
 
 - Run game: `godot --path .`
+- Screenshot of a staged scene: `godot --path . --script tests/screenshot.gd -- /absolute/out.png [sealed] [traps] [wave <number>]`
 - Run tests: `godot --headless --path . --script tests/run_tests.gd` (exit code 1 on failure)
 
 ## Layout
 
 - `scripts/core/` pure game logic, no nodes: `grid.gd` (terrain + structures), `flow_field.gd` (pathing), `level_loader.gd`, `data.gd`
+- `scripts/sim/` rules without rendering: `simulation.gd` (building, gold, waves, enemy steering, traps), `enemy.gd`, `waves.gd`
 - `scripts/view/` 3D rendering and camera; `scripts/ui/` HUD; `scripts/main.gd` builds the scene in code
 - `data/` balance numbers (JSON) and ASCII levels (`data/levels/*.txt`)
 - `tests/` headless suites; add new suite paths to `SUITES` in `tests/run_tests.gd`
@@ -17,7 +26,8 @@ Top-down maze and trap defense game. Godot 4, GDScript. Milestones: setup, grid 
 ## Conventions
 
 - Scripts reference each other with `const X = preload(...)`, not `class_name`, so headless runs need no editor import.
-- Logic in `scripts/core` must stay runnable headless: no node or rendering dependencies.
+- Every test ends with `done()`; the runner fails tests that stop early on a script error.
+- Logic in `scripts/core` and `scripts/sim` must stay runnable headless: no node or rendering dependencies.
 - No balance numbers in code; put them in `data/*.json`.
 - Level terrain (rock, water, pit) is never breakable. Only player structures block and break.
 - Pathing rule: enemies follow the solid flow field while a route exists; only when sealed do they follow the breach field and attack structures.

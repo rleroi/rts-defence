@@ -24,11 +24,11 @@ func run_wave(sim: Simulation, limit_seconds: float = 300.0) -> float:
 
 
 func test_parse_wave_line() -> void:
-	var parsed := Waves.parse_line("grunt x8 every 0.5, runner x3 after 4")
+	var parsed := Waves.parse_line("grunt x8 every 0.5, runner x3 after 4 gate 2")
 	check_eq(parsed.error, "", "line parses")
 	check_eq(parsed.groups.size(), 2, "two groups")
-	check_eq(parsed.groups[0], {"type": "grunt", "count": 8, "interval": 0.5, "delay": 0.0}, "first group")
-	check_eq(parsed.groups[1], {"type": "runner", "count": 3, "interval": 1.0, "delay": 4.0}, "second group")
+	check_eq(parsed.groups[0], {"type": "grunt", "count": 8, "interval": 0.5, "delay": 0.0, "gate": -1}, "first group")
+	check_eq(parsed.groups[1], {"type": "runner", "count": 3, "interval": 1.0, "delay": 4.0, "gate": 1}, "second group")
 	check(Waves.parse_line("grunt eight").error != "", "bad line is rejected")
 	var events := Waves.schedule(parsed.groups)
 	check_eq(events.size(), 11, "one event per enemy")
@@ -43,8 +43,8 @@ func test_grunts_reach_keep() -> void:
 	check(sim.start_wave(), "wave starts")
 	var seconds := run_wave(sim)
 	check(seconds > 0.0, "wave ends")
-	# Last grunt spawns at 2 s and walks 5 cells at 2 cells per second.
-	check(absf(seconds - 4.5) < 0.1, "wave takes about 4.5 s, took %.2f" % seconds)
+	# Last grunt spawns at 2 s and walks about 4 cells at 2 cells per second.
+	check(seconds > 3.6 and seconds < 4.6, "wave takes about 4 s, took %.2f" % seconds)
 	check_eq(sim.keep_health, 17, "three grunts each cost one Keep health")
 	check_eq(sim.phase, Simulation.Phase.WON, "last wave survived means victory")
 	done()
@@ -74,7 +74,7 @@ func test_sealed_maze_gets_breached_at_predicted_spot() -> void:
 	check_eq(sim.grid.structure_at(Vector2i(2, 2)).hp, 100.0, "other barricade untouched")
 	check_eq(sim.keep_health, 18, "grunts got through")
 	# Two grunts at 10 damage per second need about 5 s for 100 hit points.
-	check(seconds > 5.0 and seconds < 8.0, "breaching takes time, took %.2f" % seconds)
+	check(seconds > 5.0 and seconds < 12.0, "breaching takes time, took %.2f" % seconds)
 	done()
 
 
@@ -87,8 +87,10 @@ func test_building_rules() -> void:
 	sim.try_place(Vector2i(5, 1), "barricade")
 	sim.start_wave()
 	sim.step(STEP)
+	while sim.enemies[0].occupied_cell() != Vector2i(3, 1):
+		sim.step(STEP)
 	check_eq(sim.place_error(Vector2i(1, 1), "barricade"), "Cannot build on a spawn gate", "terrain rule first")
-	check_eq(sim.place_error(Vector2i(2, 1), "barricade"), "Enemies in the way", "cannot build on a walking enemy")
+	check_eq(sim.place_error(Vector2i(3, 1), "barricade"), "Enemies in the way", "cannot build on a walking enemy")
 	check(sim.try_sell(Vector2i(5, 1)), "sell during wave")
 	check_eq(sim.gold, 20, "half refund during a wave")
 	sim.gold = 0
@@ -106,4 +108,41 @@ func test_keep_falls() -> void:
 	check_eq(sim.phase, Simulation.Phase.LOST, "Keep at zero loses the game")
 	check_eq(sim.keep_health, 0, "Keep health stops at zero")
 	check(not sim.start_wave(), "no more waves after defeat")
+	done()
+
+
+func test_gates_and_free_movement() -> void:
+	var rows := ["#########", "#SS....K#", "#SS.....#", "#.......#", "#S......#", "#########"]
+	var sim := make_sim(rows, ["grunt x6 every 0.05 gate 2, grunt x12 every 0.05 gate 1"])
+	check_eq(sim.gates.size(), 2, "touching spawn cells form one gate")
+	check_eq(sim.gates[0].size(), 4, "first gate has four cells")
+	check_eq(sim.gates[1], [Vector2i(1, 4)] as Array[Vector2i], "second gate is the lone cell")
+	check_eq(sim.routes().size(), 2, "one predicted route per gate")
+	check(make_sim(rows, ["grunt x1 gate 3"]).errors.size() > 0, "unknown gate is reported")
+	sim.start_wave()
+	for i in 60:
+		sim.step(STEP)
+	check_eq(sim.enemies.size(), 18, "all spawned")
+	var cells := {}
+	var closest := 10.0
+	for a in sim.enemies:
+		cells[a.occupied_cell()] = true
+		check(sim.grid.is_open(a.occupied_cell()), "enemy stays on open ground")
+		for b in sim.enemies:
+			if a != b:
+				closest = minf(closest, a.pos.distance_to(b.pos))
+	check(cells.size() >= 6, "crowd spreads over many cells, used %d" % cells.size())
+	check(closest > 0.15, "enemies do not stack on one spot, closest pair %.2f apart" % closest)
+	check(run_wave(sim) > 0.0, "crowd reaches the Keep")
+	check_eq(sim.keep_health, 2, "every enemy arrived")
+	done()
+
+
+func test_route_uses_diagonals_without_cutting_corners() -> void:
+	var open_field := make_sim(["######", "#S...#", "#....#", "#....#", "#...K#", "######"], ["grunt x1"])
+	var route: Dictionary = open_field.routes()[0]
+	check(absf(route.length - 3.0 * sqrt(2.0)) < 0.001, "open field is crossed diagonally, length %.2f" % route.length)
+	var corner := make_sim(["#####", "#S#.#", "#..K#", "#####"], ["grunt x1"])
+	check(absf(corner.routes()[0].length - (1.0 + sqrt(2.0))) > 0.001, "no diagonal squeeze past a rock corner")
+	check_eq(corner.routes()[0].cells.size() - 1, 3, "walks around the corner")
 	done()

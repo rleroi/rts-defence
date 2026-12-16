@@ -118,7 +118,7 @@ func flash(message: String) -> void:
 func _describe_route(route: Dictionary) -> String:
 	if not route.reachable:
 		return "no way to the Keep"
-	var steps: int = route.cells.size() - 1
+	var steps := int(round(route.length))
 	if route.sealed:
 		var count: int = route.breaches.size()
 		return "SEALED, enemies break %d structure%s (%d cells)" % [count, "" if count == 1 else "s", steps]

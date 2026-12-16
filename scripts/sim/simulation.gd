@@ -23,7 +23,15 @@ enum Phase { BUILD, WAVE, WON, LOST }
 const MID_WAVE_REFUND := 0.5
 ## Damaged structures change breach costs; refresh the fields at most this often.
 const FLOW_REFRESH_SECONDS := 0.5
-const SPAWN_SCATTER := 0.22
+const SPAWN_SCATTER := 0.3
+## How quickly enemies swing onto a new heading, per second.
+const TURN_RATE := 12.0
+## Enemies within this distance of the Keep centre have arrived.
+const KEEP_REACH := 0.9
+## Gap an enemy can strike across when breaking a structure.
+const ATTACK_REACH := 0.3
+## Fraction of their combined radius two enemies may overlap before pushing apart.
+const CROWD_SPACING := 0.9
 
 var grid: Grid
 var flow: FlowField
@@ -37,6 +45,8 @@ var phase: int = Phase.BUILD
 var wave_index := 0
 var waves: Array = []
 var enemies: Array[Enemy] = []
+## Spawn gates: each is a list of touching spawn cells.
+var gates: Array[Array] = []
 var errors: Array[String] = []
 
 var _pending: Array[Dictionary] = []
@@ -55,6 +65,7 @@ func _init(level: Dictionary, structures: Dictionary, enemy_types: Dictionary, r
 	max_keep_health = int(level.get("keep_health", 20))
 	keep_health = max_keep_health
 	_rng.seed = rng_seed
+	gates = grid.gates()
 	for line in level.get("wave_lines", []):
 		var parsed := Waves.parse_line(line)
 		if parsed.error != "":
@@ -63,6 +74,8 @@ func _init(level: Dictionary, structures: Dictionary, enemy_types: Dictionary, r
 		for group in parsed.groups:
 			if not enemy_defs.has(group.type):
 				errors.append("Unknown enemy '%s' in waves" % group.type)
+			if group.gate >= gates.size():
+				errors.append("Wave uses gate %d but the map has %d" % [group.gate + 1, gates.size()])
 		waves.append(parsed.groups)
 	var reference: Dictionary = enemy_defs.get("grunt", {})
 	var cost_per_hp := float(reference.get("speed", 2.0)) / maxf(float(reference.get("structure_dps", 10.0)), 0.001)
@@ -72,8 +85,8 @@ func _init(level: Dictionary, structures: Dictionary, enemy_types: Dictionary, r
 
 func routes() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	for spawn in grid.spawns:
-		result.append(flow.route(spawn))
+	for gate in gates:
+		result.append(flow.route(gate[gate.size() / 2]))
 	return result
 
 
@@ -94,7 +107,7 @@ func place_error(cell: Vector2i, type_id: String) -> String:
 		return error
 	if structure_defs[type_id].get("blocks_path", false):
 		for enemy in enemies:
-			if enemy.cell == cell or enemy.target == cell:
+			if _distance_to_cell(enemy.pos, cell) < enemy.radius:
 				return "Enemies in the way"
 	if gold < gold_cost(type_id):
 		return "Not enough gold"
@@ -173,7 +186,8 @@ func step(delta: float) -> void:
 		return
 	_wave_time += delta
 	while not _pending.is_empty() and _pending[0].time <= _wave_time:
-		_spawn(_pending.pop_front().type)
+		var event: Dictionary = _pending.pop_front()
+		_spawn(event.type, event.gate)
 	if _flow_dirty:
 		_flow_timer -= delta
 		if _flow_timer <= 0.0:
@@ -187,6 +201,9 @@ func step(delta: float) -> void:
 		if _step_enemy(enemy, delta):
 			enemies.remove_at(i)
 			enemy_removed.emit(enemy)
+	_separate_crowd()
+	for enemy in enemies:
+		_keep_out_of_walls(enemy)
 	if keep_health <= 0:
 		phase = Phase.LOST
 		state_changed.emit()
@@ -196,51 +213,108 @@ func step(delta: float) -> void:
 		state_changed.emit()
 
 
-func _spawn(type_id: String) -> void:
-	if not enemy_defs.has(type_id) or grid.spawns.is_empty():
+func _spawn(type_id: String, gate_index: int) -> void:
+	if not enemy_defs.has(type_id) or gates.is_empty():
 		return
-	var spawn_cell: Vector2i = grid.spawns[_spawn_count % grid.spawns.size()]
+	if gate_index < 0 or gate_index >= gates.size():
+		gate_index = _spawn_count % gates.size()
+	var gate: Array = gates[gate_index]
+	var cell: Vector2i = gate[_rng.randi_range(0, gate.size() - 1)]
+	var scatter := Vector2(_rng.randf_range(-SPAWN_SCATTER, SPAWN_SCATTER), _rng.randf_range(-SPAWN_SCATTER, SPAWN_SCATTER))
+	var enemy := Enemy.new(_spawn_count, type_id, enemy_defs[type_id], Vector2(cell) + Vector2(0.5, 0.5) + scatter)
 	_spawn_count += 1
-	var enemy := Enemy.new(type_id, enemy_defs[type_id], spawn_cell)
-	enemy.offset = Vector2(_rng.randf_range(-SPAWN_SCATTER, SPAWN_SCATTER), _rng.randf_range(-SPAWN_SCATTER, SPAWN_SCATTER))
 	enemies.append(enemy)
 	enemy_spawned.emit(enemy)
 
 
-## Moves one enemy. Returns true when it left the board (reached the Keep or died).
+## Steers one enemy. Returns true when it left the board (reached the Keep or died).
+## Enemies follow the direction of the flow field in the cell they stand in, so
+## a crowd keeps its width instead of walking single file.
 func _step_enemy(enemy: Enemy, delta: float) -> bool:
 	if enemy.hp <= 0.0:
 		return true
 	enemy.attacking = false
-	var budget := enemy.speed * delta
-	var underfoot = grid.structure_at(enemy.occupied_cell())
-	if underfoot != null and underfoot.def.has("slow"):
-		budget *= float(underfoot.def.slow)
-	while budget > 0.0:
-		if enemy.target == enemy.cell:
-			if enemy.cell == grid.keep:
-				keep_health = maxi(keep_health - int(enemy.def.get("keep_damage", 1)), 0)
-				state_changed.emit()
-				return true
-			# Walk the open route while one exists; only a sealed-in enemy breaks things.
-			var sealed := not flow.has_solid_route(enemy.cell)
-			var next := flow.next_cell(enemy.cell, sealed)
-			if next == enemy.cell:
-				return false
-			if grid.blocker_at(next) != null:
+	enemy.previous_pos = enemy.pos
+	var cell := enemy.occupied_cell()
+	if cell == grid.keep or enemy.pos.distance_to(Vector2(grid.keep) + Vector2(0.5, 0.5)) <= KEEP_REACH:
+		keep_health = maxi(keep_health - int(enemy.def.get("keep_damage", 1)), 0)
+		state_changed.emit()
+		return true
+	# Walk the open route while one exists; only a sealed-in enemy breaks things.
+	var sealed := not flow.has_solid_route(cell)
+	var next := flow.next_cell(cell, sealed)
+	var heading := Vector2.ZERO
+	if next != cell:
+		if grid.blocker_at(next) != null:
+			if _distance_to_cell(enemy.pos, next) <= enemy.radius + ATTACK_REACH:
 				enemy.attacking = true
+				enemy.vel = Vector2.ZERO
 				if not grid.damage(next, enemy.structure_dps * delta):
 					_mark_flow_dirty()
 				return false
-			enemy.target = next
-			enemy.progress = 0.0
-		var move := minf(budget, 1.0 - enemy.progress)
-		enemy.progress += move
-		budget -= move
-		if enemy.progress >= 1.0 - 1e-9:
-			enemy.cell = enemy.target
-			enemy.progress = 0.0
+			heading = (Vector2(next) + Vector2(0.5, 0.5) - enemy.pos).normalized()
+		else:
+			heading = Vector2(next - cell).normalized()
+	var pace := enemy.speed
+	var underfoot = grid.structure_at(cell)
+	if underfoot != null and underfoot.def.has("slow"):
+		pace *= float(underfoot.def.slow)
+	enemy.vel = enemy.vel.lerp(heading * pace, minf(1.0, TURN_RATE * delta))
+	enemy.pos += enemy.vel * delta
 	return false
+
+
+## Overlapping enemies push each other apart.
+func _separate_crowd() -> void:
+	if enemies.size() < 2:
+		return
+	var buckets := {}
+	for enemy in enemies:
+		enemy.push = Vector2.ZERO
+		var cell := enemy.occupied_cell()
+		if not buckets.has(cell):
+			buckets[cell] = []
+		buckets[cell].append(enemy)
+	for enemy in enemies:
+		var cell := enemy.occupied_cell()
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				for other: Enemy in buckets.get(cell + Vector2i(dx, dy), []):
+					if other == enemy:
+						continue
+					var apart := enemy.pos - other.pos
+					var wanted := (enemy.radius + other.radius) * CROWD_SPACING
+					var distance := apart.length()
+					if distance >= wanted:
+						continue
+					if distance < 0.0001:
+						apart = Vector2.RIGHT.rotated(enemy.id * 2.4)
+						distance = 1.0
+					enemy.push += apart / distance * (wanted - distance) * 0.5
+	for enemy in enemies:
+		enemy.pos += enemy.push.limit_length(enemy.radius)
+
+
+## Pushes an enemy out of rock, water, pits and blocking structures.
+func _keep_out_of_walls(enemy: Enemy) -> void:
+	var cell := enemy.occupied_cell()
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var other := cell + Vector2i(dx, dy)
+			if (dx == 0 and dy == 0) or grid.is_open(other):
+				continue
+			var nearest := Vector2(clampf(enemy.pos.x, other.x, other.x + 1.0), clampf(enemy.pos.y, other.y, other.y + 1.0))
+			var apart := enemy.pos - nearest
+			var distance := apart.length()
+			if distance < enemy.radius and distance > 0.0001:
+				enemy.pos += apart / distance * (enemy.radius - distance)
+	if not grid.is_open(enemy.occupied_cell()):
+		enemy.pos = enemy.previous_pos
+
+
+func _distance_to_cell(point: Vector2, cell: Vector2i) -> float:
+	var nearest := Vector2(clampf(point.x, cell.x, cell.x + 1.0), clampf(point.y, cell.y, cell.y + 1.0))
+	return point.distance_to(nearest)
 
 
 ## Floor traps and ranged structures act on enemies.
