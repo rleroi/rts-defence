@@ -5,7 +5,8 @@ Runs inside Blender (it needs bpy), for example from the Scripting tab or:
 
 Every model is one mesh, one cell wide (1 m), origin on the ground at the cell
 centre, Z up. Output: assets/placeholder/placeholder_model_<name>.glb, where
-<name> is a structure type id or "keep". scripts/view/models.gd loads them.
+<name> is a structure type id, "keep", "tree", "site_stone", "site_iron",
+"worker" or "enemy_<enemy type id>". scripts/view/models.gd loads them.
 The objects stay in the collection "bulwark_placeholder" for a look around;
 running again replaces them and touches nothing else in the scene.
 """
@@ -36,53 +37,59 @@ for old in list(collection.objects):
         bpy.data.meshes.remove(old_mesh)
 
 
-def material(hex_color, emit=0.0, rough=0.85, metal=0.0):
-    name = "placeholder_%s_%d_%d_%d" % (hex_color, int(emit), int(rough * 100), int(metal * 100))
+def paint_material():
+    """The one material every model uses: its colour comes from the vertex colours."""
+    name = "placeholder_paint"
     found = bpy.data.materials.get(name)
     if found is not None:
         return found
     made = bpy.data.materials.new(name)
     made.use_nodes = True
-    shader = made.node_tree.nodes.get("Principled BSDF")
-    color = [(int(hex_color[i:i + 2], 16) / 255.0) ** 2.2 for i in (0, 2, 4)] + [1.0]
-    shader.inputs["Base Color"].default_value = color
-    shader.inputs["Roughness"].default_value = rough
-    shader.inputs["Metallic"].default_value = metal
-    if emit:
-        shader.inputs["Emission Color"].default_value = color
-        shader.inputs["Emission Strength"].default_value = emit
+    tree = made.node_tree
+    shader = tree.nodes.get("Principled BSDF")
+    shader.inputs["Roughness"].default_value = 0.85
+    colors = tree.nodes.new("ShaderNodeVertexColor")
+    colors.layer_name = "Color"
+    tree.links.new(colors.outputs["Color"], shader.inputs["Base Color"])
     return made
 
 
+def linear(hex_color):
+    return [(int(hex_color[i:i + 2], 16) / 255.0) ** 2.2 for i in (0, 2, 4)] + [1.0]
+
+
 class Model:
+    """One mesh with one surface. Parts are coloured per face through vertex
+    colours, so a crowd of them costs one draw call per model."""
+
     def __init__(self, name):
         self.name = name
         self.mesh = bmesh.new()
-        self.materials = []
+        self.layer = self.mesh.loops.layers.float_color.new("Color")
 
-    def _paint(self, verts, made):
-        if made not in self.materials:
-            self.materials.append(made)
-        index = self.materials.index(made)
+    def _paint(self, verts, color):
         wanted = set(verts)
+        value = linear(color)
         for face in self.mesh.faces:
             if all(vert in wanted for vert in face.verts):
-                face.material_index = index
+                for loop in face.loops:
+                    loop[self.layer] = value
 
-    def box(self, size, at, color, rot=(0, 0, 0), **look):
+    def box(self, size, at, color, rot=(0, 0, 0)):
         matrix = Matrix.Translation(at) @ Euler(rot).to_matrix().to_4x4() @ Matrix.Diagonal((size[0], size[1], size[2], 1.0))
         made = bmesh.ops.create_cube(self.mesh, size=1.0, matrix=matrix)
-        self._paint(made["verts"], material(color, **look))
+        self._paint(made["verts"], color)
 
-    def cone(self, radius_bottom, radius_top, depth, at, color, seg=8, rot=(0, 0, 0), spin=0.0, **look):
+    def cone(self, radius_bottom, radius_top, depth, at, color, seg=8, rot=(0, 0, 0), spin=0.0):
         matrix = Matrix.Translation(at) @ Euler(rot).to_matrix().to_4x4() @ Matrix.Rotation(spin, 4, 'Z')
         made = bmesh.ops.create_cone(self.mesh, cap_ends=True, cap_tris=False, segments=seg,
                 radius1=radius_bottom, radius2=radius_top, depth=depth, matrix=matrix)
-        self._paint(made["verts"], material(color, **look))
+        self._paint(made["verts"], color)
 
-    def ball(self, radius, at, color, **look):
-        made = bmesh.ops.create_icosphere(self.mesh, subdivisions=1, radius=radius, matrix=Matrix.Translation(at))
-        self._paint(made["verts"], material(color, **look))
+    def ball(self, radius, at, color, squash=(1.0, 1.0, 1.0)):
+        matrix = Matrix.Translation(at) @ Matrix.Diagonal((squash[0], squash[1], squash[2], 1.0))
+        made = bmesh.ops.create_icosphere(self.mesh, subdivisions=1, radius=radius, matrix=matrix)
+        self._paint(made["verts"], color)
 
     def roof(self, half, depth, bottom, color, at=(0.0, 0.0)):
         """Four-sided pyramid over a square of side 2 * half."""
@@ -93,8 +100,7 @@ class Model:
         bmesh.ops.recalc_face_normals(self.mesh, faces=self.mesh.faces[:])
         self.mesh.to_mesh(data)
         self.mesh.free()
-        for made in self.materials:
-            data.materials.append(made)
+        data.materials.append(paint_material())
         made_object = bpy.data.objects.new("placeholder_model_" + self.name, data)
         collection.objects.link(made_object)
         for other in bpy.context.view_layer.objects:
@@ -102,9 +108,10 @@ class Model:
         made_object.select_set(True)
         bpy.context.view_layer.objects.active = made_object
         path = os.path.join(OUT, "placeholder_model_%s.glb" % self.name)
-        bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_apply=True, export_yup=True)
+        bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_apply=True,
+                export_yup=True, export_vertex_color='MATERIAL')
         # Exported at the origin; lay them out in rows afterwards.
-        made_object.location = ((index % 6) * 1.6, -(index // 6) * 1.6, 0)
+        made_object.location = ((index % 8) * 1.6, -(index // 8) * 1.6, 0)
         made_object.select_set(False)
         return path
 
@@ -112,7 +119,6 @@ class Model:
 WOOD, WOOD_DARK, WOOD_LIGHT = "8a5a2e", "5a3d24", "b5803c"
 STONE, STONE_DARK, TAN, TAN_DARK = "8f8a7c", "6f6a60", "cfc6ac", "a89f86"
 IRON, STEEL = "2e3036", "c8ccd4"
-SHINY = {"metal": 0.8, "rough": 0.4}
 exported = []
 
 
@@ -145,14 +151,14 @@ m.box((0.92, 0.92, 0.05), (0, 0, 0.025), STONE_DARK)
 m.box((0.8, 0.8, 0.02), (0, 0, 0.06), IRON)
 for ix in range(3):
     for iy in range(3):
-        m.cone(0.055, 0.0, 0.3, (-0.27 + ix * 0.27, -0.27 + iy * 0.27, 0.21), STEEL, seg=6, **SHINY)
+        m.cone(0.055, 0.0, 0.3, (-0.27 + ix * 0.27, -0.27 + iy * 0.27, 0.21), STEEL, seg=6)
 add(m)
 
 m = Model("tar_pit")
 m.box((0.94, 0.94, 0.03), (0, 0, 0.015), "4a3a28")
-m.cone(0.42, 0.42, 0.04, (0, 0, 0.04), "14100c", seg=12, rough=0.25)
+m.cone(0.42, 0.42, 0.04, (0, 0, 0.04), "14100c", seg=12)
 for (x, y, radius) in ((0.15, 0.1, 0.07), (-0.18, -0.12, 0.05), (-0.05, 0.22, 0.04)):
-    m.ball(radius, (x, y, 0.06), "221a12", rough=0.2)
+    m.ball(radius, (x, y, 0.06), "221a12")
 add(m)
 
 m = Model("fire_vent")
@@ -160,8 +166,8 @@ m.box((0.92, 0.92, 0.08), (0, 0, 0.04), STONE_DARK)
 m.box((0.56, 0.56, 0.1), (0, 0, 0.06), IRON)
 for i in range(4):
     m.box((0.56, 0.04, 0.03), (0, -0.21 + i * 0.14, 0.125), "4a4d55")
-m.cone(0.17, 0.0, 0.34, (0, 0, 0.3), "ff7a1f", seg=6, emit=3.0)
-m.cone(0.09, 0.0, 0.22, (0.1, 0.08, 0.24), "ffc23a", seg=5, emit=3.0)
+m.cone(0.17, 0.0, 0.34, (0, 0, 0.3), "ff7a1f", seg=6)
+m.cone(0.09, 0.0, 0.22, (0.1, 0.08, 0.24), "ffc23a", seg=5)
 add(m)
 
 m = Model("snare")
@@ -170,7 +176,7 @@ m.cone(0.3, 0.3, 0.03, (0, 0, 0.04), IRON, seg=12)
 m.cone(0.1, 0.1, 0.04, (0, 0, 0.065), "7a6a4a", seg=8)
 for i in range(10):
     angle = i * math.tau / 10
-    m.cone(0.04, 0.0, 0.16, (math.cos(angle) * 0.3, math.sin(angle) * 0.3, 0.13), STEEL, seg=4, **SHINY)
+    m.cone(0.04, 0.0, 0.16, (math.cos(angle) * 0.3, math.sin(angle) * 0.3, 0.13), STEEL, seg=4)
 add(m)
 
 # Sits on top of a rock block.
@@ -188,11 +194,11 @@ m.box((0.12, 0.12, 0.95), (-0.3, 0, 0.5), WOOD)
 m.box((0.8, 0.1, 0.1), (0.02, 0, 0.95), WOOD)
 m.box((0.08, 0.08, 0.45), (-0.14, 0, 0.78), WOOD_DARK, rot=(0, math.radians(45), 0))
 m.cone(0.015, 0.015, 0.4, (0.3, 0, 0.7), IRON, seg=4)
-m.ball(0.17, (0.3, 0, 0.42), "7a7e88", metal=0.7, rough=0.45)
+m.ball(0.17, (0.3, 0, 0.42), "7a7e88")
 for direction in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, -1)):
     way = Vector(direction)
     turn = Vector((0, 0, 1)).rotation_difference(way).to_euler()
-    m.cone(0.045, 0.0, 0.14, tuple(Vector((0.3, 0, 0.42)) + way * 0.21), STEEL, seg=5, rot=turn, **SHINY)
+    m.cone(0.045, 0.0, 0.14, tuple(Vector((0.3, 0, 0.42)) + way * 0.21), STEEL, seg=5, rot=turn)
 add(m)
 
 # Open fighting platform with a banner, so it never reads as a house.
@@ -214,16 +220,16 @@ m.cone(0.26, 0.2, 0.3, (0, 0, 0.35), WOOD, seg=8)
 tilt = math.radians(12)
 m.box((0.14, 0.86, 0.12), (0, 0, 0.6), "a3713a", rot=(tilt, 0, 0))
 m.box((0.95, 0.07, 0.07), (0, -0.3, 0.68), WOOD_LIGHT, rot=(tilt, 0, 0))
-m.box((0.04, 0.7, 0.04), (0, -0.05, 0.69), STEEL, rot=(tilt, 0, 0), **SHINY)
-m.cone(0.05, 0.0, 0.16, (0, -0.46, 0.78), STEEL, seg=4, rot=(tilt + math.pi / 2, 0, 0), **SHINY)
+m.box((0.04, 0.7, 0.04), (0, -0.05, 0.69), STEEL, rot=(tilt, 0, 0))
+m.cone(0.05, 0.0, 0.16, (0, -0.46, 0.78), STEEL, seg=4, rot=(tilt + math.pi / 2, 0, 0))
 add(m)
 
 m = Model("mortar")
 m.box((0.88, 0.88, 0.22), (0, 0, 0.11), "5d5f66")
 m.box((0.6, 0.6, 0.12), (0, 0, 0.28), WOOD_DARK)
 tilt = math.radians(-28)
-m.cone(0.24, 0.2, 0.5, (0, -0.05, 0.56), IRON, seg=10, rot=(tilt, 0, 0), metal=0.6, rough=0.5)
-m.cone(0.23, 0.23, 0.07, (0, -0.16, 0.76), "4a4d55", seg=10, rot=(tilt, 0, 0), metal=0.6, rough=0.5)
+m.cone(0.24, 0.2, 0.5, (0, -0.05, 0.56), IRON, seg=10, rot=(tilt, 0, 0))
+m.cone(0.23, 0.23, 0.07, (0, -0.16, 0.76), "4a4d55", seg=10, rot=(tilt, 0, 0))
 m.cone(0.15, 0.15, 0.02, (0, -0.18, 0.8), "0a0a0c", seg=10, rot=(tilt, 0, 0))
 for (x, y) in ((0.3, 0.3), (0.36, 0.14), (0.22, 0.2)):
     m.ball(0.07, (x, y, 0.29), "1c1d20")
@@ -312,6 +318,137 @@ for sx in (-1, 1):
     m.box((0.04, 0.02, 0.2), (sx * 0.22, -0.435, 1.2), "1a1410")
 m.cone(0.025, 0.025, 0.7, (0, 0, 2.13), WOOD_DARK, seg=5)
 m.box((0.36, 0.02, 0.22), (0.19, 0, 2.34), "d9b23c")
+add(m)
+
+
+# ---- Terrain pieces ----
+
+m = Model("tree")
+m.cone(0.07, 0.05, 0.4, (0, 0, 0.2), "5a3d24", seg=6)
+m.cone(0.46, 0.12, 0.6, (0, 0, 0.6), "1f4d2b", seg=7)
+m.cone(0.36, 0.08, 0.5, (0, 0, 0.98), "27603a", seg=7)
+m.cone(0.24, 0.0, 0.45, (0, 0, 1.3), "2f7044", seg=7)
+add(m)
+
+m = Model("site_stone")
+m.box((0.42, 0.36, 0.3), (-0.1, 0.08, 0.15), "9aa0a8", rot=(0, 0, 0.3))
+m.box((0.26, 0.26, 0.2), (0.22, -0.12, 0.1), "b4bac2", rot=(0, 0, -0.4))
+m.box((0.2, 0.18, 0.16), (-0.02, 0.06, 0.38), "c4cad2", rot=(0.1, 0, 0.8))
+m.box((0.16, 0.14, 0.1), (-0.3, -0.26, 0.05), "8a9098", rot=(0, 0, 0.2))
+add(m)
+
+m = Model("site_iron")
+m.cone(0.36, 0.14, 0.34, (0, 0, 0.17), "5a4c44", seg=6)
+for (x, y, z, side) in ((0.14, -0.1, 0.3, 0.14), (-0.16, 0.06, 0.26, 0.12), (0.02, 0.16, 0.36, 0.1), (-0.28, -0.24, 0.05, 0.1), (0.3, 0.2, 0.05, 0.09)):
+    m.box((side, side, side), (x, y, z), "c8703f", rot=(0.4, 0.3, 0.7))
+add(m)
+
+# ---- People. They face +Y here, which is -Z (forward) in the game. ----
+
+
+def person(name, height, width, skin, cloth, legs="3a3026"):
+    """Legs, tunic, arms and head. Returns the model and the heights of hand and head."""
+    made = Model(name)
+    leg = height * 0.3
+    torso = height * 0.4
+    head = height * 0.17
+    for side in (-1, 1):
+        made.box((width * 0.34, width * 0.4, leg), (side * width * 0.24, 0, leg / 2), legs)
+        made.box((width * 0.26, width * 0.3, torso * 0.9), (side * width * 0.66, 0, leg + torso * 0.52), skin)
+    made.cone(width * 0.62, width * 0.5, torso, (0, 0, leg + torso / 2), cloth, seg=6)
+    made.ball(head, (0, 0.02, leg + torso + head * 0.85), skin)
+    return made, leg + torso * 0.3, leg + torso + head * 1.7
+
+
+m, hand, top = person("enemy_grunt", 0.7, 0.3, "7fae4a", "5a4a32")
+m.cone(0.035, 0.06, 0.4, (0.24, 0.12, hand + 0.12), "6b4a25", seg=5, rot=(-0.6, 0, 0))
+add(m)
+
+m, hand, top = person("enemy_runner", 0.56, 0.2, "d6d04a", "6a5a2a")
+m.box((0.03, 0.2, 0.03), (0.16, 0.14, hand), "c8ccd4")
+m.cone(0.07, 0.0, 0.14, (0, -0.02, top - 0.02), "8a3b2a", seg=5)
+add(m)
+
+m, hand, top = person("enemy_brute", 1.0, 0.5, "8d4a9e", "4a3a4a")
+for side in (-1, 1):
+    m.ball(0.14, (side * 0.36, 0.04, hand - 0.08), "7a3f8a")
+    m.cone(0.16, 0.1, 0.12, (side * 0.3, 0, 0.74), "3a3a40", seg=6)
+add(m)
+
+m, hand, top = person("enemy_sapper", 0.75, 0.32, "d9772b", "5a4630")
+m.cone(0.13, 0.1, 0.1, (0, 0.02, top - 0.07), "8a8e98", seg=8)
+m.box((0.035, 0.035, 0.5), (0.26, 0.1, hand + 0.16), "6b4a25", rot=(-0.4, 0, 0))
+m.box((0.3, 0.05, 0.05), (0.26, 0.2, hand + 0.38), "c8ccd4", rot=(-0.4, 0, 0))
+add(m)
+
+m, hand, top = person("enemy_raider", 0.65, 0.27, "c9412f", "2e2a2a")
+m.box((0.03, 0.03, 0.36), (0.22, 0.1, hand + 0.14), "6b4a25")
+m.cone(0.07, 0.0, 0.18, (0.22, 0.1, hand + 0.4), "ffb02a", seg=5)
+m.box((0.3, 0.06, 0.08), (0, 0.0, top - 0.12), "1a1a1a")
+add(m)
+
+m, hand, top = person("enemy_shieldbearer", 0.8, 0.36, "8a94a6", "4a5060")
+m.box((0.5, 0.06, 0.56), (0, 0.24, 0.4), "aab4c8")
+m.box((0.12, 0.08, 0.12), (0, 0.27, 0.42), "d9b23c")
+m.cone(0.13, 0.11, 0.1, (0, 0.02, top - 0.08), "6a7080", seg=8)
+add(m)
+
+m = Model("enemy_shaman")
+m.cone(0.22, 0.09, 0.6, (0, 0, 0.3), "2a8a68", seg=7)
+m.ball(0.11, (0, 0.02, 0.68), "4ad6a0")
+m.cone(0.13, 0.0, 0.22, (0, 0, 0.84), "1f5a48", seg=6)
+m.box((0.03, 0.03, 0.9), (0.24, 0.06, 0.45), "6b4a25")
+m.ball(0.07, (0.24, 0.06, 0.95), "b8ffe0")
+add(m)
+
+m, hand, top = person("enemy_warlord", 1.5, 0.7, "b01e2e", "2a2228", legs="1e1a1e")
+for side in (-1, 1):
+    m.cone(0.07, 0.0, 0.3, (side * 0.2, 0.02, top + 0.02), "e8e0c8", seg=5, rot=(0, side * 0.5, 0))
+    m.cone(0.24, 0.14, 0.16, (side * 0.44, 0, 1.12), "3a3a40", seg=6)
+m.box((0.9, 0.05, 0.9), (0, -0.26, 0.62), "5a1018", rot=(0.12, 0, 0))
+m.box((0.09, 0.03, 1.0), (0.56, 0.2, hand + 0.42), "c8ccd4")
+m.box((0.3, 0.06, 0.06), (0.56, 0.2, hand - 0.02), "d9b23c")
+add(m)
+
+m = Model("enemy_flyer")
+m.ball(0.16, (0, 0, 0.22), "7fd0e6", squash=(0.8, 1.4, 0.7))
+m.ball(0.09, (0, 0.24, 0.26), "a8e4f2")
+for side in (-1, 1):
+    m.box((0.5, 0.3, 0.03), (side * 0.36, 0, 0.3), "4a9ab8", rot=(0, -side * 0.35, side * 0.25))
+    m.box((0.24, 0.16, 0.03), (side * 0.72, -0.06, 0.4), "3a84a2", rot=(0, -side * 0.15, side * 0.5))
+m.cone(0.05, 0.0, 0.26, (0, -0.3, 0.22), "4a9ab8", seg=4, rot=(math.pi / 2, 0, 0))
+add(m)
+
+m = Model("enemy_scuttler")
+m.ball(0.11, (0, 0, 0.1), "b9c46a", squash=(1.0, 1.3, 0.6))
+m.ball(0.06, (0, 0.15, 0.1), "8a943e")
+for side in (-1, 1):
+    for i in range(3):
+        m.box((0.16, 0.025, 0.025), (side * 0.14, -0.08 + i * 0.08, 0.06), "5a6228", rot=(0, side * 0.5, side * (i - 1) * 0.4))
+add(m)
+
+m = Model("enemy_brood_mother")
+m.ball(0.34, (0, -0.14, 0.3), "6a7a2a", squash=(1.0, 1.2, 0.8))
+m.ball(0.16, (0, 0.3, 0.26), "55631f")
+for (x, y, z) in ((0.14, -0.2, 0.52), (-0.16, -0.06, 0.52), (0.02, -0.36, 0.48), (0.2, 0.0, 0.46)):
+    m.ball(0.08, (x, y, z), "c8d46a")
+for side in (-1, 1):
+    for i in range(3):
+        m.box((0.34, 0.05, 0.05), (side * 0.36, -0.2 + i * 0.2, 0.14), "3f4a16", rot=(0, side * 0.6, side * (i - 1) * 0.3))
+add(m)
+
+m = Model("enemy_ram")
+m.box((0.6, 0.86, 0.1), (0, 0, 0.2), "5a3a22")
+for side in (-1, 1):
+    for y in (-0.28, 0.28):
+        m.cone(0.15, 0.15, 0.08, (side * 0.34, y, 0.15), "3a2616", seg=8, rot=(0, math.pi / 2, 0))
+    m.box((0.06, 0.8, 0.5), (side * 0.3, 0, 0.56), "6b4a2a", rot=(0, side * 0.5, 0))
+m.cone(0.11, 0.11, 0.95, (0, 0.08, 0.42), "8a5a2e", seg=7, rot=(math.pi / 2, 0, 0))
+m.cone(0.13, 0.05, 0.16, (0, 0.6, 0.42), "8a8e98", seg=7, rot=(-math.pi / 2, 0, 0))
+add(m)
+
+m, hand, top = person("worker", 0.6, 0.24, "e0b890", "3f7fd9")
+m.cone(0.13, 0.03, 0.08, (0, 0.02, top - 0.03), "c9b24a", seg=8)
 add(m)
 
 print("wrote %d models to %s" % (len(exported), OUT))

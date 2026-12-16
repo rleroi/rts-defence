@@ -1,0 +1,37 @@
+shader_type spatial;
+// Placeholder ground: two colours mixed in soft patches, a little speckle, and
+// a faint dark line on every cell border so the build grid stays readable.
+
+uniform vec3 color_a : source_color = vec3(0.3, 0.36, 0.22);
+uniform vec3 color_b : source_color = vec3(0.38, 0.4, 0.26);
+uniform float patch_size = 7.0;
+uniform float speckle = 0.07;
+uniform float grid_lines = 0.16;
+
+varying vec3 world_pos;
+
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+void vertex() {
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec2 p = world_pos.xz;
+	float n = noise(p / patch_size) * 0.6 + noise(p / (patch_size * 0.3)) * 0.3 + noise(p * 2.5) * 0.1;
+	vec3 color = mix(color_a, color_b, smoothstep(0.3, 0.7, n));
+	color *= 1.0 + (hash(floor(p * 7.0)) - 0.5) * speckle * 2.0;
+	vec2 in_cell = abs(fract(p) - 0.5);
+	color *= 1.0 - smoothstep(0.44, 0.5, max(in_cell.x, in_cell.y)) * grid_lines;
+	ALBEDO = color;
+	ROUGHNESS = 0.95;
+}

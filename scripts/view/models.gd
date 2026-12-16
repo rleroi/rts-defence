@@ -6,6 +6,7 @@ extends RefCounted
 const PATH := "res://assets/placeholder/placeholder_model_%s.glb"
 
 static var _cache: Dictionary = {}
+static var _paint: StandardMaterial3D
 
 
 ## The mesh for a structure type id (or "keep"), origin on the ground at the cell centre.
@@ -22,8 +23,36 @@ static func find(model_name: String) -> Mesh:
 			if scene != null:
 				mesh = _first_mesh(scene)
 				scene.free()
+	if mesh != null:
+		# Every model is one surface coloured through its vertex colours, so they
+		# all share one material and a MultiMesh can tint each instance.
+		for surface in mesh.get_surface_count():
+			mesh.surface_set_material(surface, paint())
 	_cache[model_name] = mesh
 	return mesh
+
+
+static func paint() -> StandardMaterial3D:
+	if _paint == null:
+		_paint = StandardMaterial3D.new()
+		_paint.vertex_color_use_as_albedo = true
+		_paint.roughness = 0.85
+	return _paint
+
+
+## Terrain shader material from assets/placeholder (ground, rock, water), or
+## null when the shader file is missing.
+static func terrain(shader_name: String, parameters: Dictionary = {}) -> ShaderMaterial:
+	var path := "res://assets/placeholder/placeholder_%s.gdshader" % shader_name
+	if not FileAccess.file_exists(path):
+		return null
+	var shader := Shader.new()
+	shader.code = FileAccess.get_file_as_string(path)
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	for parameter in parameters:
+		material.set_shader_parameter(parameter, parameters[parameter])
+	return material
 
 
 static func _first_mesh(node: Node) -> Mesh:

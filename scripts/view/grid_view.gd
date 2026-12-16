@@ -55,32 +55,71 @@ func _build_terrain() -> void:
 				by_terrain[terrain] = []
 			by_terrain[terrain].append(cell)
 
-	var floor_size := Vector3(0.96, 0.1, 0.96)
-	_add_layer(by_terrain.get(Grid.Terrain.FLOOR, []), floor_size, -0.05, FLOOR_COLOR)
-	# Trees stand on ordinary floor, which shows once they are felled.
-	_add_layer(by_terrain.get(Grid.Terrain.TREE, []), floor_size, -0.05, FLOOR_COLOR)
+	var floor_size := Vector3(1.0, 0.1, 1.0)
+	var grass := _ground(FLOOR_COLOR, FLOOR_COLOR.lightened(0.1).lerp(Color("6a6238"), 0.35))
+	_add_layer(by_terrain.get(Grid.Terrain.FLOOR, []), floor_size, -0.05, grass)
+	# Trees stand on darker forest floor, which shows once they are felled.
+	_add_layer(by_terrain.get(Grid.Terrain.TREE, []), floor_size, -0.05, _ground(Color("3f4a30"), Color("4d4a2e")))
 	_add_trees(by_terrain.get(Grid.Terrain.TREE, []))
-	_add_layer(by_terrain.get(Grid.Terrain.SPAWN, []), floor_size, -0.05, SPAWN_COLOR)
-	_add_layer(by_terrain.get(Grid.Terrain.KEEP, []), floor_size, -0.05, KEEP_COLOR)
-	_add_layer(by_terrain.get(Grid.Terrain.RESOURCE_WOOD, []), floor_size, -0.05, WOOD_COLOR)
-	_add_layer(by_terrain.get(Grid.Terrain.RESOURCE_STONE, []), floor_size, -0.05, STONE_COLOR)
-	_add_layer(by_terrain.get(Grid.Terrain.RESOURCE_IRON, []), floor_size, -0.05, IRON_COLOR)
-	_add_layer(by_terrain.get(Grid.Terrain.RESOURCE_IRON, []), Vector3(0.4, 0.35, 0.4), 0.17, IRON_COLOR.darkened(0.35))
-	_add_layer(by_terrain.get(Grid.Terrain.ROCK, []), Vector3(1.0, ROCK_HEIGHT, 1.0), ROCK_HEIGHT * 0.5, ROCK_COLOR)
-	_add_layer(by_terrain.get(Grid.Terrain.WATER, []), Vector3(1.0, 0.1, 1.0), -0.2, WATER_COLOR)
-	_add_layer(by_terrain.get(Grid.Terrain.PIT, []), Vector3(1.0, 0.1, 1.0), -0.6, PIT_COLOR)
+	_add_layer(by_terrain.get(Grid.Terrain.SPAWN, []), floor_size, -0.05, _ground(SPAWN_COLOR, SPAWN_COLOR.darkened(0.3), 2.0))
+	_add_layer(by_terrain.get(Grid.Terrain.KEEP, []), floor_size, -0.05, _ground(KEEP_COLOR.darkened(0.2), KEEP_COLOR.darkened(0.4), 2.0))
+	_add_layer(by_terrain.get(Grid.Terrain.RESOURCE_WOOD, []), floor_size, -0.05, _ground(WOOD_COLOR, WOOD_COLOR.darkened(0.2), 2.0))
+	_add_layer(by_terrain.get(Grid.Terrain.RESOURCE_STONE, []), floor_size, -0.05, _ground(STONE_COLOR.darkened(0.25), STONE_COLOR.darkened(0.45), 1.5))
+	_add_layer(by_terrain.get(Grid.Terrain.RESOURCE_IRON, []), floor_size, -0.05, _ground(IRON_COLOR.darkened(0.35), Color("5a4c44"), 1.5))
+	var rock := Models.terrain("rock")
+	_add_layer(by_terrain.get(Grid.Terrain.ROCK, []), Vector3(1.0, ROCK_HEIGHT, 1.0), ROCK_HEIGHT * 0.5, rock if rock != null else _flat(ROCK_COLOR))
+	var water := Models.terrain("water")
+	_add_layer(by_terrain.get(Grid.Terrain.WATER, []), Vector3(1.0, 0.1, 1.0), -0.2, water if water != null else _flat(WATER_COLOR))
+	_add_layer(by_terrain.get(Grid.Terrain.PIT, []), Vector3(1.0, 0.1, 1.0), -0.6, _flat(PIT_COLOR))
 	# Landmarks standing on their tiles.
 	if Models.find("keep") == null:
-		_add_layer(by_terrain.get(Grid.Terrain.KEEP, []), Vector3(0.7, 1.0, 0.7), 0.5, KEEP_COLOR)
-	_add_layer(by_terrain.get(Grid.Terrain.RESOURCE_WOOD, []), Vector3(0.3, 0.5, 0.3), 0.25, WOOD_COLOR.darkened(0.3))
-	_add_layer(by_terrain.get(Grid.Terrain.RESOURCE_STONE, []), Vector3(0.45, 0.3, 0.45), 0.15, STONE_COLOR.darkened(0.3))
+		_add_layer(by_terrain.get(Grid.Terrain.KEEP, []), Vector3(0.7, 1.0, 0.7), 0.5, _flat(KEEP_COLOR))
+	_add_layer(by_terrain.get(Grid.Terrain.RESOURCE_WOOD, []), Vector3(0.3, 0.5, 0.3), 0.25, _flat(WOOD_COLOR.darkened(0.3)))
+	_add_landmarks(by_terrain.get(Grid.Terrain.RESOURCE_STONE, []), "site_stone", Vector3(0.45, 0.3, 0.45), STONE_COLOR.darkened(0.3))
+	_add_landmarks(by_terrain.get(Grid.Terrain.RESOURCE_IRON, []), "site_iron", Vector3(0.4, 0.35, 0.4), IRON_COLOR.darkened(0.35))
 
 
-func _add_layer(cells: Array, size: Vector3, center_y: float, color: Color) -> void:
-	if cells.is_empty():
-		return
+func _flat(color: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
+	return material
+
+
+## Patchy ground in two colours; plain colour when the shader is missing.
+func _ground(color_a: Color, color_b: Color, patch_size: float = 7.0) -> Material:
+	var material := Models.terrain("ground", {"color_a": color_a, "color_b": color_b, "patch_size": patch_size})
+	return material if material != null else _flat(color_a)
+
+
+## A model on each cell, turned by position so they do not look stamped;
+## a plain block when the model is missing.
+func _add_landmarks(cells: Array, model_name: String, size: Vector3, color: Color) -> void:
+	var model := Models.find(model_name)
+	if model == null:
+		_add_layer(cells, size, size.y * 0.5, _flat(color))
+		return
+	if cells.is_empty():
+		return
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = model
+	multimesh.instance_count = cells.size()
+	for i in cells.size():
+		var turn := _scatter(cells[i]) * TAU
+		multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, turn), Grid.cell_to_world(cells[i])))
+	var instance := MultiMeshInstance3D.new()
+	instance.multimesh = multimesh
+	add_child(instance)
+
+
+## A fixed pseudo-random number from 0 to 1 for a cell.
+func _scatter(cell: Vector2i) -> float:
+	return fposmod(sin(cell.x * 12.9898 + cell.y * 78.233) * 43758.5453, 1.0)
+
+
+func _add_layer(cells: Array, size: Vector3, center_y: float, material: Material) -> void:
+	if cells.is_empty():
+		return
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	mesh.material = material
@@ -99,23 +138,27 @@ func _add_layer(cells: Array, size: Vector3, center_y: float, color: Color) -> v
 func _add_trees(cells: Array) -> void:
 	if cells.is_empty():
 		return
-	var material := StandardMaterial3D.new()
-	material.albedo_color = TREE_COLOR
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.0
-	mesh.bottom_radius = 0.46
-	mesh.height = TREE_HEIGHT
-	mesh.radial_segments = 7
-	mesh.material = material
+	var model := Models.find("tree")
+	var mesh: Mesh = model
+	if model == null:
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0.0
+		cone.bottom_radius = 0.46
+		cone.height = TREE_HEIGHT
+		cone.radial_segments = 7
+		cone.material = _flat(TREE_COLOR)
+		mesh = cone
 	_trees = MultiMesh.new()
 	_trees.transform_format = MultiMesh.TRANSFORM_3D
 	_trees.mesh = mesh
 	_trees.instance_count = cells.size()
 	for i in cells.size():
-		# Vary size a little by position so a forest does not look stamped.
-		var scale := 0.8 + 0.4 * fposmod(sin(cells[i].x * 12.9898 + cells[i].y * 78.233) * 43758.5453, 1.0)
-		var origin := Grid.cell_to_world(cells[i]) + Vector3(0.0, TREE_HEIGHT * scale * 0.5, 0.0)
-		_trees.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3(1.0, scale, 1.0)), origin))
+		# Vary size and turn a little by position so a forest does not look stamped.
+		var scale := 0.8 + 0.4 * _scatter(cells[i])
+		var basis := Basis(Vector3.UP, _scatter(cells[i] + Vector2i(7, 3)) * TAU).scaled(Vector3(1.0, scale, 1.0))
+		# The model stands on its origin; the fallback cone is centred on it.
+		var lift := 0.0 if model != null else TREE_HEIGHT * scale * 0.5
+		_trees.set_instance_transform(i, Transform3D(basis, Grid.cell_to_world(cells[i]) + Vector3(0.0, lift, 0.0)))
 		_tree_index[cells[i]] = i
 	var instance := MultiMeshInstance3D.new()
 	instance.multimesh = _trees
