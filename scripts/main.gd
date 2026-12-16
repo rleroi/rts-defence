@@ -15,7 +15,8 @@ const RangePreview = preload("res://scripts/view/range_preview.gd")
 const EffectsView = preload("res://scripts/view/effects_view.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 
-const LEVEL_PATH := "res://data/levels/level_01.txt"
+const Session = preload("res://scripts/session.gd")
+const Progress = preload("res://scripts/core/progress.gd")
 const SIM_STEP := 1.0 / 60.0
 const SPEEDS: Array[float] = [1.0, 2.0, 4.0]
 const MAX_STEPS_PER_FRAME := 16
@@ -71,18 +72,21 @@ var _shown_wave := 0
 var _gate_labels: Array[Label3D] = []
 var _gate_beacons: Array[MeshInstance3D] = []
 var _vacancy_view: Node3D
+var _result_saved := false
 
 
 func _ready() -> void:
 	structure_defs = Data.load_json("res://data/structures.json")
 	var enemy_defs := Data.load_json("res://data/enemies.json")
-	var level := LevelLoader.load_level(LEVEL_PATH)
+	var level := LevelLoader.load_level(Session.level_file(Session.level_id))
 	if level.error != "":
 		push_error(level.error)
 		return
 	sim = Simulation.new(level, structure_defs, enemy_defs, 1, Data.load_json("res://data/economy.json"))
 	for error in sim.errors:
 		push_error(error)
+	if Session.endless:
+		sim.endless = Data.load_json(Session.ENDLESS_PATH)
 	grid = sim.grid
 	level_name = level.name
 
@@ -123,6 +127,8 @@ func _ready() -> void:
 	_hud.set_trade(sim)
 	_hud.trade_pressed.connect(_trade)
 	_hud.structure_action.connect(_on_structure_action)
+	_hud.menu_action.connect(_on_menu_action)
+	_hud.has_next_level = Session.next_level(Session.level_id) != "" and not Session.endless
 	_add_selection_marker()
 	# Games played in a window are logged for later study; headless runs are not.
 	if DisplayServer.get_name() != "headless" and ReplayLog.enabled:
@@ -134,6 +140,7 @@ func _ready() -> void:
 	sim.routes_changed.connect(_on_routes_changed)
 	sim.wave_ended.connect(_on_wave_ended)
 	sim.state_changed.connect(func(): _hud_dirty = true)
+	sim.state_changed.connect(_save_result)
 	sim.enemy_spawned.connect(func(_enemy): _hud_dirty = true)
 	sim.enemy_removed.connect(func(_enemy): _hud_dirty = true)
 	_on_routes_changed()
@@ -144,7 +151,7 @@ func _process(delta: float) -> void:
 		return
 	var steps := 0
 	var started := Time.get_ticks_usec()
-	if not paused:
+	if not paused and not _hud.pause_menu_shown():
 		_time_bank += delta * speed
 		while _time_bank >= SIM_STEP and steps < MAX_STEPS_PER_FRAME:
 			sim.step(SIM_STEP)
@@ -192,10 +199,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				paused = not paused
 			KEY_ESCAPE:
 				# First lets go of the selected structure, then of the build tool.
-				if _selected != Grid.INVALID_CELL:
+				# then opens the menu.
+				if _hud.pause_menu_shown():
+					_hud.show_pause_menu(false)
+				elif _selected != Grid.INVALID_CELL:
 					_select_cell(Grid.INVALID_CELL)
-				else:
+				elif selected_type != "":
 					_select("")
+				else:
+					_hud.show_pause_menu(true)
 			KEY_HOME:
 				_camera_rig.look_at_cell(grid.keep)
 			KEY_TAB:
@@ -262,6 +274,34 @@ func _select_group(group_name: String) -> void:
 	var types := _hud.types_in_group(group_name)
 	if not types.is_empty():
 		_select(types[0])
+
+
+func _on_menu_action(action: String) -> void:
+	match action:
+		"resume":
+			_hud.show_pause_menu(false)
+		"retry":
+			get_tree().reload_current_scene()
+		"next":
+			Session.level_id = Session.next_level(Session.level_id)
+			get_tree().reload_current_scene()
+		"menu":
+			get_tree().change_scene_to_file(Session.MENU_SCENE)
+
+
+## Writes the result to the saved progress, once, when the level ends.
+func _save_result() -> void:
+	if _result_saved or (sim.phase != Simulation.Phase.WON and sim.phase != Simulation.Phase.LOST):
+		return
+	_result_saved = true
+	var progress := Progress.open(Session.progress_path)
+	if sim.phase == Simulation.Phase.WON:
+		progress.record_win(Session.level_id, sim.stars())
+	elif Session.endless:
+		# Whoever outlasts the level's own waves has beaten it too.
+		if sim.wave_index >= sim.scripted_waves:
+			progress.record_win(Session.level_id, sim.stars_for(sim.keep_at_scripted_end))
+		progress.record_endless(Session.level_id, sim.wave_index)
 
 
 ## Picks what left click builds; "" puts the build tool away, so clicks only select.

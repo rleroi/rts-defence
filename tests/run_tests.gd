@@ -8,6 +8,7 @@ const SUITES := [
 	"res://tests/test_traps.gd",
 	"res://tests/test_economy.gd",
 	"res://tests/test_content.gd",
+	"res://tests/test_levels.gd",
 ]
 
 
@@ -16,7 +17,8 @@ func _init() -> void:
 	var failed := 0
 	for path in SUITES:
 		var script = load(path)
-		if script == null:
+		# A script with a parse error loads but cannot be instantiated.
+		if script == null or not script.can_instantiate():
 			print("FAIL  %s could not be loaded" % path)
 			failed += 1
 			total += 1

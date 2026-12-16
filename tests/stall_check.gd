@@ -11,7 +11,11 @@ const STEP := 1.0 / 60.0
 
 
 func _init() -> void:
-	var level := LevelLoader.load_level("res://data/levels/level_01.txt")
+	var number := 1
+	for arg in OS.get_cmdline_user_args():
+		if arg.is_valid_int():
+			number = int(arg)
+	var level := LevelLoader.load_level("res://data/levels/level_%02d.txt" % number)
 	level.keep_health = 100000
 	level.prep_seconds = -1.0
 	var sim := Simulation.new(level, Data.load_json("res://data/structures.json"), Data.load_json("res://data/enemies.json"))

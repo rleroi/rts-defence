@@ -5,17 +5,22 @@ extends SceneTree
 ## godot --headless --path . --script tests/input_check.gd
 
 const Grid = preload("res://scripts/core/grid.gd")
+const Simulation = preload("res://scripts/sim/simulation.gd")
+const Session = preload("res://scripts/session.gd")
 
 var _frames := 0
 var _main: Node
 var _failures := 0
 var _count_before := 0
+var _clock_before := 0.0
 var _wood_before := 0
 var _vacant := Vector2i(-1, -1)
 var _pick := Vector2i(72, 49)
 
 
 func _initialize() -> void:
+	Session.progress_path = "user://input_check_progress.json"
+	DirAccess.remove_absolute(Session.progress_path)
 	_main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(_main)
 
@@ -229,6 +234,26 @@ func _process(_delta: float) -> bool:
 		172:
 			_check(_main.selected_type == "", "clicking the picked card puts it away too")
 			_check(not _main._hud._menu_buttons["barricade"].button_pressed, "and the card is no longer lit")
+			# With nothing selected and no tool, Esc opens the menu and time stops.
+			_key(KEY_ESCAPE)
+		174:
+			_check(_main._hud.pause_menu_shown(), "Esc with nothing in hand opens the menu")
+			_clock_before = sim.clock
+		180:
+			_check(sim.clock == _clock_before, "the game stands still behind the menu")
+			var resume: Button = _main._hud.pause_box.get_child(1)
+			_check(resume.text.begins_with("Resume"), "menu has a Resume button: %s" % resume.text)
+			_click_at(resume.get_global_rect().get_center())
+		184:
+			_check(not _main._hud.pause_menu_shown(), "Resume closes it")
+			_check(sim.clock > _clock_before, "and time runs again")
+			_check(not _main._hud._result_buttons.visible, "no end-of-level buttons during play")
+			sim.keep_health = 0
+			sim.phase = Simulation.Phase.LOST
+			sim.state_changed.emit()
+		188:
+			_check(_main._hud._result_buttons.visible and not _main._hud._next_button.visible, "defeat shows Retry and Menu, not Next level")
+			_check(FileAccess.file_exists(Session.progress_path) == false, "a defeat saves no progress")
 			print("%d failed" % _failures)
 			return true
 	return false

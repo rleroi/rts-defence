@@ -97,6 +97,8 @@ var health_growth := 0.0
 var endless: Dictionary = {}
 ## Waves the level itself brought; later ones were generated.
 var scripted_waves := 0
+## Keep health when the last of the level's own waves was beaten (endless play).
+var keep_at_scripted_end := 0
 ## Spawn gates: each is a list of touching spawn cells.
 var gates: Array[Array] = []
 ## One shared route per gate; every enemy from that gate follows it.
@@ -661,7 +663,12 @@ func flight_gates(wave: int) -> Array[int]:
 
 ## Rating after a victory: 3 stars with at least 80% of the Keep left, 2 with 40%, else 1.
 func stars() -> int:
-	var share := float(keep_health) / maxf(float(max_keep_health), 1.0)
+	return stars_for(keep_health)
+
+
+## Stars for ending the level with this much Keep health left.
+func stars_for(health: int) -> int:
+	var share := float(health) / maxf(float(max_keep_health), 1.0)
 	return 3 if share >= 0.8 else (2 if share >= 0.4 else 1)
 
 
@@ -725,6 +732,8 @@ func step(delta: float) -> void:
 		wave_index += 1
 		if _flow_dirty:
 			_refresh_flow()
+		if wave_index == scripted_waves:
+			keep_at_scripted_end = keep_health
 		if wave_index >= waves.size() and not endless.is_empty():
 			var made := Waves.generate(wave_index - scripted_waves, endless, _rng, enemy_defs)
 			if not made.is_empty():

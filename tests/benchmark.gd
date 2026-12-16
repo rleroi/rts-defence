@@ -8,7 +8,11 @@ const Simulation = preload("res://scripts/sim/simulation.gd")
 
 
 func _init() -> void:
-	var level := LevelLoader.load_level("res://data/levels/level_01.txt")
+	var number := 1
+	for arg in OS.get_cmdline_user_args():
+		if arg.is_valid_int():
+			number = int(arg)
+	var level := LevelLoader.load_level("res://data/levels/level_%02d.txt" % number)
 	var sim := Simulation.new(level, Data.load_json("res://data/structures.json"), Data.load_json("res://data/enemies.json"))
 	var start := Time.get_ticks_usec()
 	for i in 10:

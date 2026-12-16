@@ -2,20 +2,36 @@ extends SceneTree
 ## Dev tool: opens the game, builds a barricade line, optionally runs a wave,
 ## saves a screenshot, quits.
 ## godot --path . --script tests/screenshot.gd -- /absolute/output.png [sealed] [traps] [economy] [models] [vacant] [enemies] [overview] [wave <number>]
+## or: -- /absolute/output.png menu            the start screen
+## or: -- /absolute/output.png level <number>  that level as it starts
 
 var _frames := 0
 var _main: Node
+var _menu := false
 
 
 func _initialize() -> void:
 	load("res://scripts/replay_log.gd").enabled = false
-	_main = load("res://scenes/main.tscn").instantiate()
+	var session = load("res://scripts/session.gd")
+	session.progress_path = "user://screenshot_progress.json"
+	var args := OS.get_cmdline_user_args()
+	_menu = args.has("menu")
+	if args.has("level"):
+		session.level_id = "level_%02d" % int(args[args.find("level") + 1])
+	_main = load("res://scenes/menu.tscn" if _menu else "res://scenes/main.tscn").instantiate()
 	root.add_child(_main)
 
 
 func _process(_delta: float) -> bool:
 	_frames += 1
 	var args := OS.get_cmdline_user_args()
+	if _menu or args.has("level"):
+		# The menu, or another level untouched: nothing staged.
+		if _frames == 30:
+			root.get_texture().get_image().save_png(args[0])
+			print("saved ", args[0])
+			return true
+		return false
 	if _frames == 5:
 		_main.sim.stock = {"gold": 5000, "wood": 5000, "stone": 5000, "iron": 5000, "food": 5000}
 		# Funnel the east and west entrances of the plain down to one cell each.

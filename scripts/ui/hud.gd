@@ -9,6 +9,7 @@ extends CanvasLayer
 const Simulation = preload("res://scripts/sim/simulation.gd")
 const Minimap = preload("res://scripts/ui/minimap.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
+const UiSkin = preload("res://scripts/ui/skin.gd")
 
 signal start_wave_pressed
 signal structure_selected(type_id: String)
@@ -16,12 +17,15 @@ signal group_chosen(group_name: String)
 ## One of the buttons for the selected structure: "upgrade", "repair" or "sell".
 signal structure_action(action: String)
 signal trade_pressed(resource: String, buying: bool)
+## A button of the pause menu or the end screen: "resume", "retry", "next" or "menu".
+signal menu_action(action: String)
 
 const FLASH_SECONDS := 2.0
 const GATE_ACTIVE := Color("ff8a6a")
 const SEALED_COLOR := Color("ff5a4a")
 const MARGIN := 12.0
-const HELP_TEXT := "Left mouse: build (drag paints)    Right mouse: sell\nEsc or click the card again: put tool away    Click a structure: actions\nU: upgrade (Shift: all alike)    F: repair    G: repair all\nTab: group    1-9: structure    Space: call wave\nP: pause    [ ]: speed    R: restart\nWASD / middle-drag: pan    Q/E: rotate    Wheel: zoom    Home: stronghold"
+const RESULT_BUTTONS_DROP := 130.0
+const HELP_TEXT := "Left mouse: build (drag paints)    Right mouse: sell\nEsc or click the card again: put tool away    Click a structure: actions\nU: upgrade (Shift: all alike)    F: repair    G: repair all\nTab: group    1-9: structure    Space: call wave\nP: pause    [ ]: speed    R: restart    Esc: menu\nWASD / middle-drag: pan    Q/E: rotate    Wheel: zoom    Home: stronghold"
 const PANEL_COLOR := Color(0.07, 0.08, 0.1, 0.9)
 const BORDER_COLOR := Color("6b5a3a")
 const ACCENT_COLOR := Color("3d8bff")
@@ -41,6 +45,13 @@ var minimap: Minimap
 var _status: Label
 var _flash: Label
 var _banner: Label
+## Rows of the Esc menu; the game scene may add its own (sound settings).
+var pause_box: VBoxContainer
+var _result_buttons: HBoxContainer
+var _next_button: Button
+var _pause_panel: PanelContainer
+## Whether a level follows this one; set by the game scene.
+var has_next_level := false
 var _info: Label
 var _start_button: Button
 var _timer_title: Label
@@ -133,6 +144,34 @@ func _init() -> void:
 	_stars.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_stars.visible = false
 	add_child(_stars)
+	# Under the banner once the level is over.
+	_result_buttons = HBoxContainer.new()
+	_result_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	_result_buttons.add_theme_constant_override("separation", 14)
+	_result_buttons.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_result_buttons.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_result_buttons.position.y += RESULT_BUTTONS_DROP
+	_result_buttons.visible = false
+	add_child(_result_buttons)
+	_next_button = _action_button(_result_buttons, "Next level", "next")
+	_action_button(_result_buttons, "Retry (R)", "retry")
+	_action_button(_result_buttons, "Menu", "menu")
+	# Esc menu.
+	_pause_panel = _make_panel()
+	_pause_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_pause_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_pause_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_pause_panel.visible = false
+	add_child(_pause_panel)
+	pause_box = VBoxContainer.new()
+	pause_box.add_theme_constant_override("separation", 10)
+	_pause_panel.add_child(pause_box)
+	var pause_title := _make_label(26, pause_box)
+	pause_title.text = "Paused"
+	pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_action_button(pause_box, "Resume (Esc)", "resume")
+	_action_button(pause_box, "Restart level", "retry")
+	_action_button(pause_box, "Back to menu", "menu")
 	# Bottom right: controls in a panel, hover info above it.
 	var corner := VBoxContainer.new()
 	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -356,18 +395,20 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 	if _trade != null:
 		_trade.visible = simulation.has_market()
 	_banner.visible = over
+	_result_buttons.visible = over
+	_next_button.visible = has_next_level and simulation.phase == Simulation.Phase.WON
 	if simulation.phase == Simulation.Phase.WON:
 		var stars := simulation.stars()
 		if Icons.find("ui_star") != null:
-			_banner.text = "VICTORY\n\nPress R to play again"
+			_banner.text = "VICTORY\n\n"
 			if _stars.get_child_count() == 0:
 				for i in 3:
 					_stars.add_child(Icons.make("ui_star" if i < stars else "ui_star_empty", 72.0))
 			_stars.visible = true
 		else:
-			_banner.text = "VICTORY\n%s%s\nPress R to play again" % ["★".repeat(stars), "☆".repeat(3 - stars)]
+			_banner.text = "VICTORY\n%s%s\n" % ["★".repeat(stars), "☆".repeat(3 - stars)]
 	elif simulation.phase == Simulation.Phase.LOST:
-		_banner.text = "THE KEEP HAS FALLEN\nPress R to try again"
+		_banner.text = "THE KEEP HAS FALLEN\n%s\n" % ("" if simulation.endless.is_empty() else "%d waves survived" % simulation.wave_index)
 
 
 ## Fills the gate panel: one row per gate with the length of its route (the
@@ -589,26 +630,29 @@ func _menu_button(text: String, group: ButtonGroup, font_size: int) -> Button:
 	return button
 
 
-## Dresses an ordinary button in the wide button art, if there is any.
 func _style_button(button: Button) -> void:
-	var plain := Icons.frame("wide")
-	if plain == null:
-		return
-	button.add_theme_stylebox_override("normal", _texture_style(plain, 12, 9, 0, Color.WHITE))
-	for state in ["hover", "pressed"]:
-		var art := Icons.frame("wide_%s" % state)
-		button.add_theme_stylebox_override(state, _texture_style(art if art != null else plain, 12, 9, 0, Color.WHITE))
+	UiSkin.style_button(button)
 
 
-## Nine-slice style from frame art. `grow` lets a glow spill outside the control.
 func _texture_style(texture: Texture2D, slice: int, content: int, grow: int, tint: Color) -> StyleBoxTexture:
-	var style := StyleBoxTexture.new()
-	style.texture = texture
-	style.set_texture_margin_all(slice)
-	style.set_content_margin_all(content)
-	style.set_expand_margin_all(grow)
-	style.modulate_color = tint
-	return style
+	return UiSkin.texture_style(texture, slice, content, grow, tint)
+
+
+## A button that reports itself through menu_action.
+func _action_button(parent: Control, text: String, action: String) -> Button:
+	var button := UiSkin.make_button(text)
+	button.custom_minimum_size.x = 170.0
+	button.pressed.connect(func(): menu_action.emit(action))
+	parent.add_child(button)
+	return button
+
+
+func show_pause_menu(shown: bool) -> void:
+	_pause_panel.visible = shown
+
+
+func pause_menu_shown() -> bool:
+	return _pause_panel.visible
 
 
 ## Short price label such as "60g 30w".
@@ -733,20 +777,7 @@ static func _thousands(value: int) -> String:
 
 
 func _make_panel() -> PanelContainer:
-	var art := Icons.frame("panel")
-	if art != null:
-		var framed := PanelContainer.new()
-		framed.add_theme_stylebox_override("panel", _texture_style(art, 22, 12, 0, Color(1.0, 1.0, 1.0, 0.96)))
-		return framed
-	var style := StyleBoxFlat.new()
-	style.bg_color = PANEL_COLOR
-	style.border_color = BORDER_COLOR
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(6)
-	style.set_content_margin_all(8)
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", style)
-	return panel
+	return UiSkin.make_panel()
 
 
 ## A framed column in the top centre row.
