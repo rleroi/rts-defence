@@ -57,19 +57,31 @@ func _build_terrain() -> void:
 				by_terrain[terrain] = []
 			by_terrain[terrain].append(cell)
 
-	var floor_size := Vector3(1.0, 0.1, 1.0)
 	var grass := _ground(FLOOR_COLOR, FLOOR_COLOR.lightened(0.1).lerp(Color("6a6238"), 0.35))
-	_add_layer(by_terrain.get(Grid.Terrain.FLOOR, []), floor_size, -0.05, grass)
+	_add_ground(by_terrain.get(Grid.Terrain.FLOOR, []), grass)
 	# Trees stand on darker forest floor, which shows once they are felled.
-	_add_layer(by_terrain.get(Grid.Terrain.TREE, []), floor_size, -0.05, _ground(Color("3f4a30"), Color("4d4a2e")))
+	_add_ground(by_terrain.get(Grid.Terrain.TREE, []), _ground(Color("3f4a30"), Color("4d4a2e")))
 	_add_trees(by_terrain.get(Grid.Terrain.TREE, []))
-	_add_layer(by_terrain.get(Grid.Terrain.SPAWN, []), floor_size, -0.05, _ground(SPAWN_COLOR, SPAWN_COLOR.darkened(0.3), 2.0))
-	_add_layer(by_terrain.get(Grid.Terrain.KEEP, []), floor_size, -0.05, _ground(KEEP_COLOR.darkened(0.2), KEEP_COLOR.darkened(0.4), 2.0))
-	_add_layer(by_terrain.get(Grid.Terrain.RESOURCE_WOOD, []), floor_size, -0.05, _ground(WOOD_COLOR, WOOD_COLOR.darkened(0.2), 2.0))
-	_add_layer(by_terrain.get(Grid.Terrain.RESOURCE_STONE, []), floor_size, -0.05, _ground(STONE_COLOR.darkened(0.25), STONE_COLOR.darkened(0.45), 1.5))
-	_add_layer(by_terrain.get(Grid.Terrain.RESOURCE_IRON, []), floor_size, -0.05, _ground(IRON_COLOR.darkened(0.35), Color("5a4c44"), 1.5))
+	_add_ground(by_terrain.get(Grid.Terrain.SPAWN, []), _ground(SPAWN_COLOR, SPAWN_COLOR.darkened(0.3), 2.0))
+	_add_ground(by_terrain.get(Grid.Terrain.KEEP, []), _ground(KEEP_COLOR.darkened(0.2), KEEP_COLOR.darkened(0.4), 2.0))
+	_add_ground(by_terrain.get(Grid.Terrain.RESOURCE_WOOD, []), _ground(WOOD_COLOR, WOOD_COLOR.darkened(0.2), 2.0))
+	_add_ground(by_terrain.get(Grid.Terrain.RESOURCE_STONE, []), _ground(STONE_COLOR.darkened(0.25), STONE_COLOR.darkened(0.45), 1.5))
+	_add_ground(by_terrain.get(Grid.Terrain.RESOURCE_IRON, []), _ground(IRON_COLOR.darkened(0.35), Color("5a4c44"), 1.5))
 	var rock := Models.terrain("rock")
-	_add_layer(by_terrain.get(Grid.Terrain.ROCK, []), Vector3(1.0, ROCK_HEIGHT, 1.0), ROCK_HEIGHT * 0.5, rock if rock != null else _flat(ROCK_COLOR))
+	# Rock: blocks along the edges, where the sides show; only a top face inside the mass.
+	var rock_material: Material = rock if rock != null else _flat(ROCK_COLOR)
+	var edge: Array = []
+	var inside: Array = []
+	for cell: Vector2i in by_terrain.get(Grid.Terrain.ROCK, []):
+		var buried := true
+		for offset in Grid.NEIGHBORS:
+			var beside: Vector2i = cell + offset
+			if grid.in_bounds(beside) and grid.get_terrain(beside) != Grid.Terrain.ROCK:
+				buried = false
+				break
+		(inside if buried else edge).append(cell)
+	_add_layer(edge, Vector3(1.0, ROCK_HEIGHT, 1.0), ROCK_HEIGHT * 0.5, rock_material)
+	_add_ground(inside, rock_material, ROCK_HEIGHT)
 	var water := Models.terrain("water")
 	_add_layer(by_terrain.get(Grid.Terrain.WATER, []), Vector3(1.0, 0.1, 1.0), -0.2, water if water != null else _flat(WATER_COLOR))
 	# Pits: a sunken, near-black floor with dark walls down to it.
@@ -119,6 +131,26 @@ func _add_landmarks(cells: Array, model_name: String, size: Vector3, color: Colo
 ## A fixed pseudo-random number from 0 to 1 for a cell.
 func _scatter(cell: Vector2i) -> float:
 	return fposmod(sin(cell.x * 12.9898 + cell.y * 78.233) * 43758.5453, 1.0)
+
+
+## One flat tile per cell, facing up. Two triangles instead of a box, and no
+## shadow pass: ground does not shade anything.
+func _add_ground(cells: Array, material: Material, height: float = 0.0) -> void:
+	if cells.is_empty():
+		return
+	var mesh := PlaneMesh.new()
+	mesh.size = Vector2.ONE
+	mesh.material = material
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = mesh
+	multimesh.instance_count = cells.size()
+	for i in cells.size():
+		multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, Grid.cell_to_world(cells[i]) + Vector3(0.0, height, 0.0)))
+	var instance := MultiMeshInstance3D.new()
+	instance.multimesh = multimesh
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(instance)
 
 
 func _add_layer(cells: Array, size: Vector3, center_y: float, material: Material) -> void:
