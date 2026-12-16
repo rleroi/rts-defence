@@ -5,7 +5,9 @@ Top-down maze and trap defense game. Godot 4, GDScript. Milestones: setup, grid 
 ## Design direction (from the owner)
 
 - Feel: trap-defense planning plus castle walls plus horde survival. Only building is tile based; enemies move freely as a crowd, never one per tile.
-- Maps are large. Main roads are 4 to 5 cells wide or open fields, with several spawn gates (mountain passes).
+- Maps are large (level 1 is 110x70) with room for RTS-style economy. Main roads are 4 to 5 cells wide or open fields.
+- The stronghold (Keep) always sits in the middle of the map; enemies come from several spawn gates (mountain passes) on the edges.
+- Route preview shows an area (every cell the crowd crosses, forks included) plus one main line per gate.
 - Hordes should grow large over time, so keep the enemy step loop cheap.
 - Full block is allowed: sealed-in enemies break player structures. Level terrain is never breakable and must look clearly different from player structures.
 
@@ -13,6 +15,8 @@ Top-down maze and trap defense game. Godot 4, GDScript. Milestones: setup, grid 
 
 - Run game: `godot --path .`
 - Screenshot of a staged scene: `godot --path . --script tests/screenshot.gd -- /absolute/out.png [sealed] [traps] [wave <number>]`
+- Regenerate level 1 after editing its layout: `python3 tools/make_level_01.py` (do not hand-edit `data/levels/level_01.txt`)
+- Timings for pathing and the last wave: `godot --headless --path . --script tests/benchmark.gd`
 - Run tests: `godot --headless --path . --script tests/run_tests.gd` (exit code 1 on failure)
 
 ## Layout

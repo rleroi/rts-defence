@@ -55,9 +55,23 @@ func test_first_level_loads() -> void:
 	check_eq(level.error, "", "level 1 loads")
 	if level.error != "":
 		return
-	check_eq(level.gold, 600, "starting gold")
-	check_eq(level.grid.gates().size(), 2, "two spawn gates")
+	check_eq(level.gold, 800, "starting gold")
+	check_eq(level.grid.gates().size(), 4, "four spawn gates")
+	check_eq(level.grid.keep, Vector2i(level.grid.width / 2, level.grid.height / 2), "stronghold sits mid-map")
 	check(level.wave_lines.size() > 0, "has waves")
-	var route := FlowField.new(level.grid).route(level.grid.spawns[0])
+	var flow := FlowField.new(level.grid)
+	var route := flow.route(level.grid.spawns[0])
 	check(route.reachable and not route.sealed, "empty level has an open route")
+	# The east gate faces a lake in the middle of its road: the crowd goes both ways around.
+	var east: Dictionary = flow.route(Vector2i(108, 35))
+	check(east.reachable, "east gate reaches the stronghold")
+	var north := false
+	var south := false
+	for cell in flow.crowd_area(level.grid.gates()[2]):
+		if true:
+			if cell.x == 83 and cell.y < 32:
+				north = true
+			if cell.x == 83 and cell.y > 38:
+				south = true
+	check(north and south, "crowd area passes both north and south of the lake")
 	done()

@@ -74,7 +74,7 @@ func _ready() -> void:
 	effects.setup(sim)
 	_camera_rig = CameraRig.new()
 	add_child(_camera_rig)
-	_camera_rig.frame_board(grid.width, grid.height)
+	_camera_rig.frame_board(grid.width, grid.height, grid.keep)
 	_camera_rig.camera.make_current()
 	_add_cursor()
 	_hud = Hud.new()

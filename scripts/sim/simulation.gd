@@ -86,7 +86,10 @@ func _init(level: Dictionary, structures: Dictionary, enemy_types: Dictionary, r
 func routes() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for gate in gates:
-		result.append(flow.route(gate[gate.size() / 2]))
+		var route := flow.route(gate[gate.size() / 2])
+		# Every cell the spread-out crowd from this gate is expected to cross.
+		route["area"] = flow.crowd_area(gate)
+		result.append(route)
 	return result
 
 
@@ -358,7 +361,7 @@ func _pick_target(cell: Vector2i, type_id: String, by_cell: Dictionary) -> Enemy
 		for enemy: Enemy in by_cell.get(covered, []):
 			if enemy.hp <= 0.0:
 				continue
-			var distance := flow.breach[grid.index(covered)]
+			var distance := flow.distance_to_keep(covered)
 			if distance < best_distance:
 				best_distance = distance
 				best = enemy

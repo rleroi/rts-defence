@@ -7,7 +7,8 @@ const PITCH := deg_to_rad(58.0)
 const PAN_SPEED := 0.9  # board cells per second, per unit of camera distance
 const ROTATE_SPEED := 1.8
 const MIN_DISTANCE := 6.0
-const MAX_DISTANCE := 110.0
+const MAX_DISTANCE := 130.0
+const START_DISTANCE := 48.0
 
 var camera: Camera3D
 var distance := 24.0
@@ -21,10 +22,11 @@ func _init() -> void:
 	_apply()
 
 
-func frame_board(width: int, height: int) -> void:
+## Limits panning to the board and starts looking at the given cell.
+func frame_board(width: int, height: int, focus: Vector2i) -> void:
 	bounds = Rect2(0.0, 0.0, width, height)
-	position = Vector3(width * 0.5, 0.0, height * 0.5)
-	distance = clampf(maxf(width * 0.75, height * 1.2), MIN_DISTANCE, MAX_DISTANCE)
+	position = Vector3(focus.x + 0.5, 0.0, focus.y + 0.5)
+	distance = clampf(maxf(width * 0.75, height * 1.2), MIN_DISTANCE, START_DISTANCE)
 	_apply()
 
 

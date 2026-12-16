@@ -1,7 +1,7 @@
 extends SceneTree
 ## Dev tool: opens the game, builds a barricade line, optionally runs a wave,
 ## saves a screenshot, quits.
-## godot --path . --script tests/screenshot.gd -- /absolute/output.png [sealed] [traps] [wave <number>]
+## godot --path . --script tests/screenshot.gd -- /absolute/output.png [sealed] [traps] [overview] [wave <number>]
 
 var _frames := 0
 var _main: Node
@@ -17,21 +17,24 @@ func _process(_delta: float) -> bool:
 	var args := OS.get_cmdline_user_args()
 	if _frames == 5:
 		_main.sim.gold = 5000
-		# Funnel the middle road and the south road down to one cell each.
-		var last_road_row := 17 if args.has("sealed") else 16
-		for y in range(13, last_road_row + 1):
-			_main.sim.try_place(Vector2i(24, y), "barricade")
-		for y in range(28, 32):
-			_main.sim.try_place(Vector2i(24, y), "barricade")
+		# Funnel the east and west entrances of the plain down to one cell each.
+		var last_road_row := 37 if args.has("sealed") else 36
+		for y in range(33, last_road_row + 1):
+			_main.sim.try_place(Vector2i(74, y), "barricade")
+		for y in range(26, 30):
+			_main.sim.try_place(Vector2i(36, y), "barricade")
 		if args.has("traps"):
-			for cell in [Vector2i(24, 17), Vector2i(25, 17), Vector2i(24, 32), Vector2i(25, 32)]:
+			for cell in [Vector2i(74, 37), Vector2i(73, 37), Vector2i(36, 30), Vector2i(37, 30)]:
 				_main.sim.try_place(cell, "spike_trap")
-			for cell in [Vector2i(23, 17), Vector2i(23, 32), Vector2i(22, 32)]:
+			for cell in [Vector2i(75, 37), Vector2i(35, 30), Vector2i(34, 30)]:
 				_main.sim.try_place(cell, "tar_pit")
-			_main.sim.try_place(Vector2i(25, 18), "arrow_slits")
-			_main.sim.try_place(Vector2i(25, 33), "arrow_slits")
-			_main.sim.try_place(Vector2i(27, 15), "archer_post")
+			_main.sim.try_place(Vector2i(73, 38), "arrow_slits")
+			_main.sim.try_place(Vector2i(37, 31), "arrow_slits")
+			_main.sim.try_place(Vector2i(70, 35), "archer_post")
 			_main._select("archer_post")
+		if args.has("overview"):
+			_main._camera_rig.distance = 95.0
+			_main._camera_rig._apply()
 		if args.has("wave"):
 			_main.speed = 4.0
 			_main.sim.wave_index = int(args[args.find("wave") + 1]) - 1 if args.size() > args.find("wave") + 1 else 0
