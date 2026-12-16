@@ -12,6 +12,8 @@ const SPAWN_COLOR := Color("8a2f2a")
 const KEEP_COLOR := Color("d9b23c")
 const WOOD_COLOR := Color("2f5a33")
 const STONE_COLOR := Color("9aa0a8")
+const HEALTH_FULL := Color("4fd65a")
+const HEALTH_LOW := Color("e0392b")
 
 var grid: Grid
 var _structure_nodes: Dictionary = {}
@@ -22,6 +24,7 @@ func setup(target_grid: Grid) -> void:
 	_build_terrain()
 	grid.structure_added.connect(_on_structure_added)
 	grid.structure_removed.connect(_on_structure_removed)
+	grid.structure_damaged.connect(_on_structure_damaged)
 	for cell in grid.structures:
 		_on_structure_added(cell)
 
@@ -87,6 +90,20 @@ func _on_structure_added(cell: Vector2i) -> void:
 	node.position = Grid.cell_to_world(cell) + Vector3(0.0, height * 0.5, 0.0)
 	add_child(node)
 	_structure_nodes[cell] = node
+	# Health bar, hidden until the structure takes damage.
+	var bar_material := StandardMaterial3D.new()
+	bar_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var bar_mesh := BoxMesh.new()
+	bar_mesh.size = Vector3(0.8, 0.07, 0.14)
+	bar_mesh.material = bar_material
+	var bar := MeshInstance3D.new()
+	bar.name = "HealthBar"
+	bar.mesh = bar_mesh
+	bar.position = Vector3(0.0, height * 0.5 + 0.25, 0.0)
+	bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bar.visible = false
+	node.add_child(bar)
+	_on_structure_damaged(cell)
 
 
 func _on_structure_removed(cell: Vector2i) -> void:
@@ -94,3 +111,15 @@ func _on_structure_removed(cell: Vector2i) -> void:
 	if node != null:
 		node.queue_free()
 		_structure_nodes.erase(cell)
+
+
+func _on_structure_damaged(cell: Vector2i) -> void:
+	var node = _structure_nodes.get(cell)
+	var structure = grid.structure_at(cell)
+	if node == null or structure == null:
+		return
+	var fraction := clampf(structure.hp / structure.max_hp, 0.0, 1.0)
+	var bar: MeshInstance3D = node.get_node("HealthBar")
+	bar.visible = fraction < 1.0
+	bar.scale.x = maxf(fraction, 0.02)
+	bar.mesh.material.albedo_color = HEALTH_LOW.lerp(HEALTH_FULL, fraction)

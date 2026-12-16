@@ -1,19 +1,26 @@
 extends CanvasLayer
-## Text overlay: level status top-left, controls bottom-left, short notices top-centre.
+## Overlay: level status top-left, controls bottom-left, notices top-centre,
+## start-wave button top-right.
+
+const Simulation = preload("res://scripts/sim/simulation.gd")
+
+signal start_wave_pressed
 
 const FLASH_SECONDS := 2.0
-const HELP_TEXT := "Left mouse: place barricade (drag to paint)   Right mouse: sell   WASD: pan   Q/E: rotate   Wheel: zoom"
+const HELP_TEXT := "Left mouse: build (drag to paint)   Right mouse: sell   Space: start wave / pause   1 2 3: speed   WASD: pan   Q/E: rotate   Wheel: zoom   R: restart"
 
 var _status: Label
 var _help: Label
 var _flash: Label
+var _banner: Label
+var _start_button: Button
 var _flash_left := 0.0
 
 
 func _init() -> void:
 	_status = _make_label(22)
 	_status.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
-	_help = _make_label(16)
+	_help = _make_label(15)
 	_help.text = HELP_TEXT
 	_help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 16)
 	_help.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -22,6 +29,20 @@ func _init() -> void:
 	_flash.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_flash.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_flash.add_theme_color_override("font_color", Color("ffb347"))
+	_banner = _make_label(56)
+	_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_banner.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner.visible = false
+	_start_button = Button.new()
+	_start_button.text = "Start wave (Space)"
+	_start_button.focus_mode = Control.FOCUS_NONE
+	_start_button.add_theme_font_size_override("font_size", 22)
+	_start_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
+	_start_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_start_button.pressed.connect(func(): start_wave_pressed.emit())
+	add_child(_start_button)
 
 
 func _process(delta: float) -> void:
@@ -30,11 +51,28 @@ func _process(delta: float) -> void:
 		_flash.modulate.a = clampf(_flash_left, 0.0, 1.0)
 
 
-func set_status(level_name: String, gold: int, routes: Array) -> void:
-	var lines: Array[String] = [level_name, "Gold: %d" % gold]
+func set_status(level_name: String, simulation: Simulation, routes: Array, speed: float, paused: bool) -> void:
+	var wave_count: int = simulation.waves.size()
+	var lines: Array[String] = [level_name]
+	match simulation.phase:
+		Simulation.Phase.BUILD:
+			lines.append("Wave %d of %d: build phase" % [simulation.wave_index + 1, wave_count])
+		Simulation.Phase.WAVE:
+			lines.append("Wave %d of %d: %d enemies on the board" % [simulation.wave_index + 1, wave_count, simulation.enemies.size()])
+		_:
+			lines.append("All %d waves done" % wave_count if simulation.phase == Simulation.Phase.WON else "Wave %d of %d" % [simulation.wave_index + 1, wave_count])
+	lines.append("Keep: %d / %d" % [simulation.keep_health, simulation.max_keep_health])
+	lines.append("Gold: %d" % simulation.gold)
+	lines.append("Speed: %s" % ("paused" if paused else "%dx" % int(speed)))
 	for i in routes.size():
 		lines.append("Gate %d: %s" % [i + 1, _describe_route(routes[i])])
 	_status.text = "\n".join(lines)
+	_start_button.visible = simulation.phase == Simulation.Phase.BUILD
+	_banner.visible = simulation.phase == Simulation.Phase.WON or simulation.phase == Simulation.Phase.LOST
+	if simulation.phase == Simulation.Phase.WON:
+		_banner.text = "VICTORY\nPress R to play again"
+	elif simulation.phase == Simulation.Phase.LOST:
+		_banner.text = "THE KEEP HAS FALLEN\nPress R to try again"
 
 
 func flash(message: String) -> void:

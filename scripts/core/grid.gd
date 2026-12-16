@@ -4,6 +4,7 @@ extends RefCounted
 
 signal structure_added(cell: Vector2i)
 signal structure_removed(cell: Vector2i)
+signal structure_damaged(cell: Vector2i)
 signal changed
 
 enum Terrain { FLOOR, ROCK, WATER, PIT, SPAWN, KEEP, RESOURCE_WOOD, RESOURCE_STONE }
@@ -117,3 +118,16 @@ func remove(cell: Vector2i):
 	structure_removed.emit(cell)
 	changed.emit()
 	return structure
+
+
+## Hurts the structure in this cell. Returns true when that destroyed it.
+func damage(cell: Vector2i, amount: float) -> bool:
+	var structure = structures.get(cell)
+	if structure == null:
+		return false
+	structure.hp -= amount
+	if structure.hp <= 0.0:
+		remove(cell)
+		return true
+	structure_damaged.emit(cell)
+	return false

@@ -1,27 +1,32 @@
 extends Node3D
-## Game root. Builds the scene in code, owns the build-phase input and gold.
+## Game root. Builds the scene in code, turns player input into simulation calls
+## and advances the simulation at a fixed time step.
 
 const Grid = preload("res://scripts/core/grid.gd")
-const FlowField = preload("res://scripts/core/flow_field.gd")
 const LevelLoader = preload("res://scripts/core/level_loader.gd")
 const Data = preload("res://scripts/core/data.gd")
+const Simulation = preload("res://scripts/sim/simulation.gd")
 const GridView = preload("res://scripts/view/grid_view.gd")
+const EnemiesView = preload("res://scripts/view/enemies_view.gd")
 const CameraRig = preload("res://scripts/view/camera_rig.gd")
 const PathPreview = preload("res://scripts/view/path_preview.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 
 const LEVEL_PATH := "res://data/levels/level_01.txt"
+const SIM_STEP := 1.0 / 60.0
+const MAX_STEPS_PER_FRAME := 16
 const CURSOR_OK := Color(0.4, 1.0, 0.5, 0.45)
 const CURSOR_BAD := Color(1.0, 0.3, 0.25, 0.45)
 
 enum Paint { NONE, PLACE, SELL }
 
+var sim: Simulation
 var grid: Grid
-var flow: FlowField
 var structure_defs: Dictionary = {}
 var level_name := ""
-var gold := 0
 var selected_type := "barricade"
+var speed := 1.0
+var paused := false
 
 var _camera_rig: CameraRig
 var _preview: PathPreview
@@ -31,6 +36,8 @@ var _cursor_material: StandardMaterial3D
 var _paint: int = Paint.NONE
 var _last_painted := Grid.INVALID_CELL
 var _routes: Array = []
+var _time_bank := 0.0
+var _hud_dirty := true
 
 
 func _ready() -> void:
@@ -40,18 +47,19 @@ func _ready() -> void:
 	if level.error != "":
 		push_error(level.error)
 		return
-	grid = level.grid
+	sim = Simulation.new(level, structure_defs, enemy_defs)
+	for error in sim.errors:
+		push_error(error)
+	grid = sim.grid
 	level_name = level.name
-	gold = level.gold
-
-	var grunt: Dictionary = enemy_defs.get("grunt", {})
-	var cost_per_hp := float(grunt.get("speed", 2.0)) / maxf(float(grunt.get("structure_dps", 10.0)), 0.001)
-	flow = FlowField.new(grid, cost_per_hp)
 
 	_add_environment()
 	var view := GridView.new()
 	add_child(view)
 	view.setup(grid)
+	var enemies_view := EnemiesView.new()
+	add_child(enemies_view)
+	enemies_view.setup(sim)
 	_preview = PathPreview.new()
 	add_child(_preview)
 	_camera_rig = CameraRig.new()
@@ -61,26 +69,59 @@ func _ready() -> void:
 	_add_cursor()
 	_hud = Hud.new()
 	add_child(_hud)
+	_hud.start_wave_pressed.connect(_start_wave)
 
-	grid.changed.connect(_on_grid_changed)
-	_on_grid_changed()
+	sim.routes_changed.connect(_on_routes_changed)
+	sim.state_changed.connect(func(): _hud_dirty = true)
+	sim.enemy_spawned.connect(func(_enemy): _hud_dirty = true)
+	sim.enemy_removed.connect(func(_enemy): _hud_dirty = true)
+	_on_routes_changed()
 
 
-func _process(_delta: float) -> void:
-	if grid == null:
+func _process(delta: float) -> void:
+	if sim == null:
 		return
+	if not paused:
+		_time_bank += delta * speed
+		var steps := 0
+		while _time_bank >= SIM_STEP and steps < MAX_STEPS_PER_FRAME:
+			sim.step(SIM_STEP)
+			_time_bank -= SIM_STEP
+			steps += 1
+		if steps == MAX_STEPS_PER_FRAME:
+			_time_bank = 0.0
+
 	var cell := _mouse_cell()
 	_update_cursor(cell)
-	if _paint == Paint.NONE or cell == _last_painted:
-		return
-	_last_painted = cell
-	if _paint == Paint.PLACE:
-		_try_place(cell)
-	else:
-		_try_sell(cell)
+	if _paint != Paint.NONE and cell != _last_painted:
+		_last_painted = cell
+		if _paint == Paint.PLACE:
+			_try_place(cell)
+		else:
+			sim.try_sell(cell)
+	if _hud_dirty:
+		_hud_dirty = false
+		_hud.set_status(level_name, sim, _routes, speed, paused)
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.physical_keycode:
+			KEY_SPACE:
+				if sim.phase == Simulation.Phase.BUILD:
+					_start_wave()
+				else:
+					paused = not paused
+			KEY_1:
+				speed = 1.0
+			KEY_2:
+				speed = 2.0
+			KEY_3:
+				speed = 4.0
+			KEY_R:
+				get_tree().reload_current_scene()
+		_hud_dirty = true
+		return
 	if not event is InputEventMouseButton:
 		return
 	var wanted: int = Paint.NONE
@@ -97,42 +138,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		_paint = Paint.NONE
 
 
+func _start_wave() -> void:
+	paused = false
+	sim.start_wave()
+
+
 func _try_place(cell: Vector2i) -> void:
-	var def: Dictionary = structure_defs.get(selected_type, {})
-	var error: String = grid.place_error(cell, def)
-	if error != "":
-		if grid.in_bounds(cell):
-			_hud.flash(error)
-		return
-	var cost := _gold_cost(def)
-	if gold < cost:
-		_hud.flash("Not enough gold")
-		return
-	gold -= cost
-	grid.place(cell, selected_type, def)
-
-
-func _try_sell(cell: Vector2i) -> void:
 	if not grid.in_bounds(cell):
 		return
-	var structure = grid.structure_at(cell)
-	if structure == null:
-		return
-	gold += _gold_cost(structure.def)
-	grid.remove(cell)
+	var error := sim.try_place(cell, selected_type)
+	if error != "":
+		_hud.flash(error)
 
 
-func _gold_cost(def: Dictionary) -> int:
-	return int(def.get("cost", {}).get("gold", 0))
-
-
-func _on_grid_changed() -> void:
-	flow.recompute()
-	_routes.clear()
-	for spawn in grid.spawns:
-		_routes.append(flow.route(spawn))
+func _on_routes_changed() -> void:
+	_routes = sim.routes()
 	_preview.show_routes(_routes)
-	_hud.set_status(level_name, gold, _routes)
+	_hud_dirty = true
 
 
 func _mouse_cell() -> Vector2i:
@@ -152,8 +174,7 @@ func _update_cursor(cell: Vector2i) -> void:
 	_cursor.visible = grid.in_bounds(cell)
 	if not _cursor.visible:
 		return
-	var def: Dictionary = structure_defs.get(selected_type, {})
-	var ok: bool = grid.place_error(cell, def) == "" and gold >= _gold_cost(def)
+	var ok := sim.place_error(cell, selected_type) == ""
 	_cursor_material.albedo_color = CURSOR_OK if ok else CURSOR_BAD
 	_cursor.position = Grid.cell_to_world(cell) + Vector3(0.0, 0.08, 0.0)
 

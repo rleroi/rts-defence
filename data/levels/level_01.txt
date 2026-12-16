@@ -20,5 +20,7 @@ map:
 #.....................K#
 ########################
 waves:
+; One wave per line. Groups separated by commas: <enemy> x<count> [every <seconds>] [after <seconds>]
 grunt x8 every 1.0
-grunt x14 every 0.8
+grunt x12 every 0.8, runner x6 every 0.5 after 6
+grunt x16 every 0.6, runner x10 every 0.4 after 4, brute x2 every 4 after 10
