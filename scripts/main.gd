@@ -278,6 +278,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	else:
 		return
 	if event.pressed:
+		if wanted == Paint.SELL and (selected_type != "" or _selected != Grid.INVALID_CELL):
+			# Right click first lets go of whatever is in hand; only an empty hand sells.
+			_select("")
+			_select_cell(Grid.INVALID_CELL)
+			return
 		var cell := _mouse_cell()
 		if wanted == Paint.PLACE and grid.in_bounds(cell) and grid.structure_at(cell) != null and not grid.can_mount(cell, structure_defs.get(selected_type, {})):
 			# A click on something already built selects it instead of building.

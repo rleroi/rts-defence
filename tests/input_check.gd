@@ -108,12 +108,16 @@ func _process(_delta: float) -> bool:
 					built += 1
 			_check(built == 5, "dragging paints a row, built %d of 5" % built)
 			_move(a)
+			_button(a, MOUSE_BUTTON_RIGHT, true)
+		31:
+			_button(a, MOUSE_BUTTON_RIGHT, false)
+			_check(_main.selected_type == "" and sim.grid.structure_at(a) != null, "right click with a tool in hand puts it away and sells nothing")
 		32:
 			_button(a, MOUSE_BUTTON_RIGHT, true)
 		34:
 			_button(a, MOUSE_BUTTON_RIGHT, false)
 		36:
-			_check(sim.grid.structure_at(a) == null, "right click sells")
+			_check(sim.grid.structure_at(a) == null, "right click with an empty hand sells")
 			_check(sim.stock.wood == 70, "sale refunded in full, have %d wood" % sim.stock.wood)
 			_key(KEY_TAB)
 		38:
