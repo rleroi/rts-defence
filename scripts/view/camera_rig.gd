@@ -1,11 +1,12 @@
 extends Node3D
 ## Top-down strategy camera. The rig sits on the ground at the look-at point;
 ## the camera hangs behind and above it.
-## WASD / arrows pan, Q / E rotate, mouse wheel or trackpad pinch zooms.
+## WASD / arrows or middle-button drag pan, Q / E rotate, mouse wheel or trackpad pinch zooms.
 
 const PITCH := deg_to_rad(58.0)
 const PAN_SPEED := 0.9  # board cells per second, per unit of camera distance
 const ROTATE_SPEED := 1.8
+const DRAG_SPEED := 0.0012  # board cells per pixel, per unit of camera distance
 const MIN_DISTANCE := 6.0
 const MAX_DISTANCE := 130.0
 const START_DISTANCE := 48.0
@@ -50,8 +51,18 @@ func _process(delta: float) -> void:
 		rotation.y += ROTATE_SPEED * delta
 
 
+func look_at_cell(cell: Vector2i) -> void:
+	position = Vector3(cell.x + 0.5, 0.0, cell.y + 0.5)
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed:
+	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+		# Drag the ground with the middle button.
+		var drag := Vector3(-event.relative.x, 0.0, -event.relative.y) * distance * DRAG_SPEED
+		position += basis * drag
+		position.x = clampf(position.x, bounds.position.x, bounds.end.x)
+		position.z = clampf(position.z, bounds.position.y, bounds.end.y)
+	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_zoom(0.9)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:

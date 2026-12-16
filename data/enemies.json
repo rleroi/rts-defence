@@ -5,7 +5,7 @@
 		"health": 40,
 		"structure_dps": 10,
 		"keep_damage": 1,
-		"reward": 5,
+		"reward": 6,
 		"color": "7fae4a",
 		"radius": 0.22,
 		"height": 0.7
@@ -16,7 +16,7 @@
 		"health": 18,
 		"structure_dps": 4,
 		"keep_damage": 1,
-		"reward": 4,
+		"reward": 5,
 		"color": "d6d04a",
 		"radius": 0.16,
 		"height": 0.55
@@ -27,9 +27,33 @@
 		"health": 220,
 		"structure_dps": 40,
 		"keep_damage": 4,
-		"reward": 25,
+		"reward": 30,
 		"color": "8d4a9e",
 		"radius": 0.34,
 		"height": 1.0
+	},
+	"sapper": {
+		"name": "Sapper",
+		"speed": 1.8,
+		"health": 70,
+		"structure_dps": 35,
+		"keep_damage": 2,
+		"reward": 15,
+		"sapper": true,
+		"color": "d9772b",
+		"radius": 0.24,
+		"height": 0.75
+	},
+	"flyer": {
+		"name": "Flyer",
+		"speed": 2.6,
+		"health": 30,
+		"structure_dps": 0,
+		"keep_damage": 1,
+		"reward": 8,
+		"flying": true,
+		"color": "7fd0e6",
+		"radius": 0.2,
+		"height": 0.45
 	}
 }

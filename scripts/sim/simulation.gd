@@ -155,7 +155,7 @@ func place_error(cell: Vector2i, type_id: String) -> String:
 		return error
 	if structure_defs[type_id].get("blocks_path", false):
 		for enemy in enemies:
-			if _distance_to_cell(enemy.pos, cell) < enemy.radius:
+			if not enemy.flying and _distance_to_cell(enemy.pos, cell) < enemy.radius:
 				return "Enemies in the way"
 	var missing := missing_resource(cost_of(type_id))
 	if missing != "":
@@ -302,6 +302,48 @@ func call_wave_early() -> bool:
 	return true
 
 
+## Compass name of a gate, from where it lies on the map: North, East, South or West.
+func gate_name(gate_index: int) -> String:
+	var gate: Array = gates[gate_index]
+	var middle: Vector2i = gate[gate.size() / 2]
+	var across := (middle.x + 0.5) / grid.width - 0.5
+	var down := (middle.y + 0.5) / grid.height - 0.5
+	if absf(across) > absf(down):
+		return "East" if across > 0.0 else "West"
+	return "South" if down > 0.0 else "North"
+
+
+## Gate indexes the given wave comes through.
+func gates_in_wave(index: int) -> Array[int]:
+	var used: Array[int] = []
+	if index < 0 or index >= waves.size():
+		return used
+	for group in waves[index]:
+		for gate_index in gates.size():
+			if (group.gate < 0 or group.gate == gate_index) and not used.has(gate_index):
+				used.append(gate_index)
+	used.sort()
+	return used
+
+
+## Short description of a wave, such as "16 Grunt (East), 10 Runner (North)".
+func describe_wave(index: int) -> String:
+	if index < 0 or index >= waves.size():
+		return ""
+	var parts: Array[String] = []
+	for group in waves[index]:
+		var enemy_name: String = enemy_defs.get(group.type, {}).get("name", group.type)
+		var from := gate_name(group.gate) if group.gate >= 0 else "all gates"
+		parts.append("%d %s (%s)" % [group.count, enemy_name, from])
+	return ", ".join(parts)
+
+
+## Rating after a victory: 3 stars with at least 80% of the Keep left, 2 with 40%, else 1.
+func stars() -> int:
+	var share := float(keep_health) / maxf(float(max_keep_health), 1.0)
+	return 3 if share >= 0.8 else (2 if share >= 0.4 else 1)
+
+
 func has_countdown() -> bool:
 	return prep_seconds >= 0.0 and phase == Phase.BUILD
 
@@ -379,10 +421,19 @@ func _step_enemy(enemy: Enemy, delta: float) -> bool:
 		return true
 	# Follow the gate's shared route. Off that route (after the player rebuilt, or
 	# when walled in) take the shortest open way; only a sealed-in enemy breaks things.
+	if enemy.flying:
+		var straight := (Vector2(grid.keep) + Vector2(0.5, 0.5) - enemy.pos).normalized()
+		enemy.vel = enemy.vel.lerp(straight * enemy.speed, minf(1.0, TURN_RATE * delta))
+		enemy.pos += enemy.vel * delta
+		return false
 	var shared: GateRoute = gate_routes[enemy.gate]
-	var next: Vector2i = shared.next(cell)
+	var next: Vector2i = Grid.INVALID_CELL if enemy.sapper else shared.next(cell)
 	var on_shared_route := next != Grid.INVALID_CELL
-	if not on_shared_route:
+	if enemy.sapper:
+		# Sappers weigh breaking against walking with their own strength, so they
+		# cut through walls wherever that is quicker for them.
+		next = flow.next_cell(cell, true, enemy.speed / maxf(enemy.structure_dps, 0.001))
+	elif not on_shared_route:
 		next = flow.next_cell(cell, not flow.has_solid_route(cell))
 	var heading := Vector2.ZERO
 	if next != cell:
@@ -452,11 +503,15 @@ func _separate_crowd() -> void:
 	var buckets := {}
 	for enemy in enemies:
 		enemy.push = Vector2.ZERO
+		if enemy.flying:
+			continue
 		var cell := enemy.occupied_cell()
 		if not buckets.has(cell):
 			buckets[cell] = []
 		buckets[cell].append(enemy)
 	for enemy in enemies:
+		if enemy.flying:
+			continue
 		var cell := enemy.occupied_cell()
 		for dy in range(-1, 2):
 			for dx in range(-1, 2):
@@ -478,6 +533,8 @@ func _separate_crowd() -> void:
 
 ## Pushes an enemy out of rock, water, pits and blocking structures.
 func _keep_out_of_walls(enemy: Enemy) -> void:
+	if enemy.flying:
+		return
 	var cell := enemy.occupied_cell()
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
@@ -516,10 +573,13 @@ func _step_structures(delta: float) -> void:
 			continue
 		var def: Dictionary = structure.def
 		if def.has("damage"):
-			if not by_cell.has(cell):
+			var hit := false
+			for enemy: Enemy in by_cell.get(cell, []):
+				if not enemy.flying:
+					enemy.hp -= float(def.damage)
+					hit = true
+			if not hit:
 				continue
-			for enemy in by_cell[cell]:
-				enemy.hp -= float(def.damage)
 			structure["cooldown"] = float(def.get("cooldown", 1.0))
 			trap_triggered.emit(cell)
 		elif def.has("attack"):
@@ -539,7 +599,7 @@ func _pick_target(cell: Vector2i, type_id: String, by_cell: Dictionary) -> Enemy
 		for enemy: Enemy in by_cell.get(covered, []):
 			if enemy.hp <= 0.0:
 				continue
-			var distance := flow.distance_to_keep(covered)
+			var distance := enemy.pos.distance_to(Vector2(grid.keep)) if enemy.flying else flow.distance_to_keep(covered)
 			if distance < best_distance:
 				best_distance = distance
 				best = enemy

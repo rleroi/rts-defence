@@ -8,6 +8,10 @@ var type_id := ""
 var gate := 0
 ## Where in the crowd this enemy likes to walk: -1 and 1 are the two edges, 0 is on the line.
 var lane := 0.0
+## Flyers cross everything in a straight line and ignore floor traps.
+var flying := false
+## Sappers break through structures whenever that is quicker for them than walking around.
+var sapper := false
 var def: Dictionary = {}
 var hp := 1.0
 var max_hp := 1.0
@@ -35,6 +39,8 @@ func _init(enemy_id: int, enemy_type: String, enemy_def: Dictionary, spawn_pos: 
 	speed = float(def.get("speed", 1.0))
 	radius = float(def.get("radius", 0.22))
 	structure_dps = float(def.get("structure_dps", 0.0))
+	flying = def.get("flying", false)
+	sapper = def.get("sapper", false)
 	pos = spawn_pos
 	previous_pos = spawn_pos
 	watch_pos = spawn_pos

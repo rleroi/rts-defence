@@ -27,14 +27,14 @@ var grid: Grid
 var breach_cost_per_hp := 0.2
 var solid := PackedFloat64Array()
 
-var _breach := PackedFloat64Array()
-var _breach_ready := false
+## Breach fields by cost per hit point, filled on demand, emptied by recompute().
+var _breach_fields: Dictionary = {}
 var _terrain_kind := PackedByteArray()
 var _terrain_version := -1
 ## Per cell: WALL, OPEN or BLOCKER, as of the last recompute().
 var _kind := PackedByteArray()
-## Per cell: cost of breaking the blocker there.
-var _break_cost := PackedFloat64Array()
+## Per cell: hit points of the blocker there.
+var _blocker_hp := PackedFloat64Array()
 var _heap_cost := PackedFloat64Array()
 var _heap_index := PackedInt32Array()
 
@@ -53,15 +53,15 @@ func recompute() -> void:
 			for x in grid.width:
 				_terrain_kind[y * grid.width + x] = OPEN if grid.is_walkable(Vector2i(x, y)) else WALL
 	_kind = _terrain_kind.duplicate()
-	_break_cost.resize(_kind.size())
+	_blocker_hp.resize(_kind.size())
 	for cell: Vector2i in grid.structures:
 		var structure: Dictionary = grid.structures[cell]
 		if structure.def.get("blocks_path", false):
 			var index := grid.index(cell)
 			_kind[index] = BLOCKER
-			_break_cost[index] = float(structure.hp) * breach_cost_per_hp
-	solid = _dijkstra(false)
-	_breach_ready = false
+			_blocker_hp[index] = float(structure.hp)
+	solid = _dijkstra(false, 0.0)
+	_breach_fields.clear()
 
 
 func has_solid_route(cell: Vector2i) -> bool:
@@ -71,7 +71,7 @@ func has_solid_route(cell: Vector2i) -> bool:
 func has_any_route(cell: Vector2i) -> bool:
 	if not grid.in_bounds(cell):
 		return false
-	return solid[grid.index(cell)] < UNREACHABLE or _breach_field()[grid.index(cell)] < UNREACHABLE
+	return solid[grid.index(cell)] < UNREACHABLE or _breach_field(breach_cost_per_hp)[grid.index(cell)] < UNREACHABLE
 
 
 ## Walking cost from this cell to the Keep: the open route when one exists,
@@ -80,16 +80,19 @@ func distance_to_keep(cell: Vector2i) -> float:
 	if not grid.in_bounds(cell):
 		return UNREACHABLE
 	var open_cost := solid[grid.index(cell)]
-	return open_cost if open_cost < UNREACHABLE else _breach_field()[grid.index(cell)]
+	return open_cost if open_cost < UNREACHABLE else _breach_field(breach_cost_per_hp)[grid.index(cell)]
 
 
 ## Next cell toward the Keep, or the cell itself when there is nowhere to go.
 ## Picks the neighbor with the lowest total of its own entry cost plus its distance,
 ## so a tough structure next to the Keep is not mistaken for a shortcut.
-func next_cell(cell: Vector2i, use_breach: bool) -> Vector2i:
+## cost_per_hp sets how costly breaking is for this walker; below zero means the default.
+func next_cell(cell: Vector2i, use_breach: bool, cost_per_hp: float = -1.0) -> Vector2i:
 	if cell == grid.keep or not grid.in_bounds(cell):
 		return cell
-	var field := _breach_field() if use_breach else solid
+	if cost_per_hp < 0.0:
+		cost_per_hp = breach_cost_per_hp
+	var field := _breach_field(cost_per_hp) if use_breach else solid
 	var width := grid.width
 	var index := cell.y * width + cell.x
 	if field[index] >= UNREACHABLE:
@@ -107,7 +110,7 @@ func next_cell(cell: Vector2i, use_breach: bool) -> Vector2i:
 		if direction < 4:
 			if kind == WALL or (kind == BLOCKER and not use_breach):
 				continue
-			cost = field[neighbor] + 1.0 + (_break_cost[neighbor] if kind == BLOCKER else 0.0)
+			cost = field[neighbor] + 1.0 + (_blocker_hp[neighbor] * cost_per_hp if kind == BLOCKER else 0.0)
 			if cost >= best_cost:
 				continue
 		else:
@@ -152,14 +155,13 @@ func route(from: Vector2i) -> Dictionary:
 	return result
 
 
-func _breach_field() -> PackedFloat64Array:
-	if not _breach_ready:
-		_breach = _dijkstra(true)
-		_breach_ready = true
-	return _breach
+func _breach_field(cost_per_hp: float) -> PackedFloat64Array:
+	if not _breach_fields.has(cost_per_hp):
+		_breach_fields[cost_per_hp] = _dijkstra(true, cost_per_hp)
+	return _breach_fields[cost_per_hp]
 
 
-func _dijkstra(allow_breach: bool) -> PackedFloat64Array:
+func _dijkstra(allow_breach: bool, cost_per_hp: float) -> PackedFloat64Array:
 	var width := grid.width
 	var height := grid.height
 	var dist := PackedFloat64Array()
@@ -180,7 +182,7 @@ func _dijkstra(allow_breach: bool) -> PackedFloat64Array:
 			continue
 		var kind := _kind[index]
 		# A neighbor walking toward the Keep steps into this cell and pays for it.
-		var straight := cost + 1.0 + (_break_cost[index] if kind == BLOCKER else 0.0)
+		var straight := cost + 1.0 + (_blocker_hp[index] * cost_per_hp if kind == BLOCKER else 0.0)
 		var diagonal := cost + DIAGONAL_COST
 		var x := index % width
 		var y := index / width

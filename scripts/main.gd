@@ -47,6 +47,7 @@ var _hud_dirty := true
 var _mouse_position := Vector2.ZERO
 var _mouse_seen := false
 var _hud_clock := 0.0
+var _shown_wave := 0
 
 
 func _ready() -> void:
@@ -84,6 +85,7 @@ func _ready() -> void:
 	_camera_rig.frame_board(grid.width, grid.height, grid.keep)
 	_camera_rig.camera.make_current()
 	_add_cursor()
+	_add_gate_labels()
 	_hud = Hud.new()
 	add_child(_hud)
 	_hud.start_wave_pressed.connect(_start_wave)
@@ -126,6 +128,8 @@ func _process(delta: float) -> void:
 		_hud_dirty = true
 	if _hud_dirty:
 		_hud_dirty = false
+		if _shown_wave != sim.wave_index:
+			_on_routes_changed()
 		_hud.set_status(level_name, sim, _routes, speed, paused)
 
 
@@ -144,6 +148,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_start_wave()
 			KEY_P:
 				paused = not paused
+			KEY_HOME:
+				_camera_rig.look_at_cell(grid.keep)
 			KEY_TAB:
 				_select_group(_hud.next_group())
 			KEY_BRACKETLEFT:
@@ -212,6 +218,10 @@ func _try_place(cell: Vector2i) -> void:
 func _on_routes_changed() -> void:
 	_hovered = Grid.INVALID_CELL
 	_routes = sim.routes()
+	_shown_wave = sim.wave_index
+	var used := sim.gates_in_wave(sim.wave_index)
+	for i in _routes.size():
+		_routes[i]["active"] = used.has(i)
 	_preview.show_routes(_routes)
 	_hud_dirty = true
 
@@ -249,6 +259,21 @@ func _update_cursor(cell: Vector2i) -> void:
 		var can_show: bool = existing != null or grid.place_error(cell, structure_defs.get(type_id, {})) == ""
 		var no_cells: Array[Vector2i] = []
 		_range_preview.show_cells(sim.covered_cells(cell, type_id) if can_show else no_cells)
+
+
+func _add_gate_labels() -> void:
+	for i in sim.gates.size():
+		var gate: Array = sim.gates[i]
+		var label := Label3D.new()
+		label.text = "%s gate" % sim.gate_name(i)
+		label.font_size = 96
+		label.pixel_size = 0.02
+		label.outline_size = 24
+		label.modulate = Color("ff8a7a")
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.no_depth_test = true
+		label.position = Grid.cell_to_world(gate[gate.size() / 2]) + Vector3(0.0, 3.0, 0.0)
+		add_child(label)
 
 
 func _add_cursor() -> void:

@@ -91,11 +91,11 @@ map:
 WAVES = """waves:
 ; One wave per line. Groups separated by commas:
 ;   <enemy> x<count> [every <seconds>] [after <seconds>] [gate <number>]
-grunt x24 every 0.6 gate 3
-grunt x30 every 0.5 gate 2, runner x14 every 0.3 after 8 gate 1
-grunt x40 every 0.4 gate 4, runner x20 every 0.3 after 6 gate 3, brute x3 every 5 after 12 gate 2
-grunt x70 every 0.3, runner x30 every 0.25 after 5, brute x6 every 4 after 10
-grunt x120 every 0.2, runner x60 every 0.2 after 5, brute x12 every 3 after 10
+grunt x16 every 0.8 gate 3
+grunt x24 every 0.6 gate 2, runner x10 every 0.4 after 8 gate 1
+grunt x40 every 0.4 gate 4, runner x20 every 0.3 after 6 gate 3, brute x3 every 5 after 12 gate 2, flyer x6 every 1.5 after 15 gate 1
+grunt x70 every 0.3, runner x30 every 0.25 after 5, brute x6 every 4 after 10, sapper x4 every 3 after 8 gate 2
+grunt x120 every 0.2, runner x60 every 0.2 after 5, brute x12 every 3 after 10, sapper x8 every 2 after 12, flyer x16 every 0.8 after 20
 """
 
 path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "levels", "level_01.txt")

@@ -9,7 +9,7 @@ signal structure_selected(type_id: String)
 signal group_chosen(group_name: String)
 
 const FLASH_SECONDS := 2.0
-const HELP_TEXT := "Left mouse: build (drag to paint)   Right mouse: sell   F: repair   G: repair all   Tab: build group   1-9: pick structure   Space: call wave now   P: pause   [ ]: speed   WASD: pan   Q/E: rotate   Wheel: zoom   R: restart"
+const HELP_TEXT := "Left mouse: build (drag to paint)   Right mouse: sell   F: repair   G: repair all   Tab: build group   1-9: pick structure\nSpace: call wave now   P: pause   [ ]: speed   WASD or middle-drag: pan   Home: stronghold   Q/E: rotate   Wheel: zoom   R: restart"
 
 var _status: Label
 var _help: Label
@@ -28,7 +28,7 @@ var _type_group: Dictionary = {}
 
 
 func _init() -> void:
-	_status = _make_label(22)
+	_status = _make_label(18)
 	_status.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
 	_help = _make_label(15)
 	_help.text = HELP_TEXT
@@ -88,15 +88,20 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 		var idle: int = simulation.workforce.idle_count()
 		lines.append("Workers: %d%s" % [workers, " (%d idle: no trees in reach)" % idle if idle > 0 else ""])
 	lines.append("Speed: %s" % ("paused" if paused else "%dx" % int(speed)))
+	var coming := simulation.describe_wave(simulation.wave_index)
+	if coming != "" and simulation.phase != Simulation.Phase.WON and simulation.phase != Simulation.Phase.LOST:
+		lines.append("%s: %s" % ["Next wave" if simulation.phase == Simulation.Phase.BUILD else "This wave", coming])
 	for i in routes.size():
-		lines.append("Gate %d: %s" % [i + 1, _describe_route(routes[i])])
+		var marker := "  << this wave" if routes[i].get("active", false) else ""
+		lines.append("%s gate: %s%s" % [simulation.gate_name(i), _describe_route(routes[i]), marker])
 	_status.text = "\n".join(lines)
 	_start_button.visible = simulation.phase == Simulation.Phase.BUILD
 	if simulation.has_countdown():
 		_start_button.text = "Call wave now (Space)  +%d gold" % int(maxf(simulation.countdown, 0.0) * Simulation.EARLY_CALL_BONUS)
 	_banner.visible = simulation.phase == Simulation.Phase.WON or simulation.phase == Simulation.Phase.LOST
 	if simulation.phase == Simulation.Phase.WON:
-		_banner.text = "VICTORY\nPress R to play again"
+		var stars := simulation.stars()
+		_banner.text = "VICTORY\n%s%s\nPress R to play again" % ["★".repeat(stars), "☆".repeat(3 - stars)]
 	elif simulation.phase == Simulation.Phase.LOST:
 		_banner.text = "THE KEEP HAS FALLEN\nPress R to try again"
 
@@ -133,6 +138,7 @@ func set_build_menu(structure_defs: Dictionary) -> void:
 		var number: int = _group_types[group_name].size()
 		var button := _menu_button("%d  %s  %s" % [number, def.get("name", type_id), price_text(def.get("cost", {}))], type_group)
 		button.pressed.connect(func(): structure_selected.emit(type_id))
+		button.tooltip_text = _tooltip(def)
 		_group_rows[group_name].add_child(button)
 		_menu_buttons[type_id] = button
 	if not _groups.is_empty():
@@ -157,6 +163,24 @@ func next_group() -> String:
 	if _groups.is_empty():
 		return ""
 	return _groups[(_groups.find(active_group) + 1) % _groups.size()]
+
+
+## Hover text for a menu button: what the structure does and its numbers.
+func _tooltip(def: Dictionary) -> String:
+	var lines: Array[String] = [def.get("description", "")]
+	if def.has("health"):
+		lines.append("Health %d" % int(def.health))
+	if def.has("damage"):
+		lines.append("Damage %d every %.1f s" % [int(def.damage), float(def.get("cooldown", 1.0))])
+	if def.has("slow"):
+		lines.append("Slows to %d%% speed" % int(float(def.slow) * 100.0))
+	if def.has("attack"):
+		var attack: Dictionary = def.attack
+		lines.append("Damage %d every %.1f s, reach %s cells" % [int(attack.get("damage", 0)), float(attack.get("cooldown", 1.0)), str(attack.get("range", 1))])
+	if def.has("gather"):
+		var gather: Dictionary = def.gather
+		lines.append("%d %s per %.0f s of work" % [int(gather.get("amount", 0)), gather.get("resource", ""), float(gather.get("work_seconds", 1.0))])
+	return "\n".join(lines)
 
 
 func _menu_row() -> HBoxContainer:

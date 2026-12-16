@@ -9,7 +9,8 @@
 		"color": "b5803c",
 		"width": 0.9,
 		"height": 0.7,
-		"group": "Defense"
+		"group": "Defense",
+		"description": "Cheap wooden block. Enemies walk around it; they only break it when no open way is left."
 	},
 	"stone_wall": {
 		"name": "Stone wall",
@@ -21,35 +22,41 @@
 		"color": "cfc6ac",
 		"width": 1.0,
 		"height": 1.0,
-		"group": "Defense"
+		"group": "Defense",
+		"description": "Tough block. Sealed-in enemies prefer to break something weaker."
 	},
 	"spike_trap": {
 		"name": "Spike trap",
 		"cost": {
-			"gold": 30
+			"gold": 15,
+			"wood": 10
 		},
 		"damage": 30,
 		"cooldown": 2.0,
 		"color": "a9adb5",
 		"width": 0.8,
 		"height": 0.08,
-		"group": "Defense"
+		"group": "Defense",
+		"description": "Floor trap. Hurts every walking enemy on its cell, then resets."
 	},
 	"tar_pit": {
 		"name": "Tar pit",
 		"cost": {
-			"gold": 20
+			"gold": 10,
+			"wood": 10
 		},
 		"slow": 0.45,
 		"color": "2a2118",
 		"width": 0.92,
 		"height": 0.05,
-		"group": "Defense"
+		"group": "Defense",
+		"description": "Floor trap. Walking enemies crossing it are slowed."
 	},
 	"arrow_slits": {
 		"name": "Arrow slits",
 		"cost": {
-			"gold": 60
+			"gold": 30,
+			"stone": 25
 		},
 		"placement": "rock",
 		"attack": {
@@ -61,12 +68,13 @@
 		"color": "e0a84a",
 		"width": 0.6,
 		"height": 0.3,
-		"group": "Defense"
+		"group": "Defense",
+		"description": "Mounts on rock beside open ground. Shoots straight out in four directions."
 	},
 	"archer_post": {
 		"name": "Archer post",
 		"cost": {
-			"gold": 60,
+			"gold": 40,
 			"wood": 30
 		},
 		"health": 160,
@@ -80,7 +88,8 @@
 		"color": "d9b06a",
 		"width": 0.6,
 		"height": 1.3,
-		"group": "Defense"
+		"group": "Defense",
+		"description": "Tower. Shoots the enemy closest to the stronghold within its radius, flyers included. Blocks the way like a barricade."
 	},
 	"woodcutter": {
 		"name": "Woodcutter",
@@ -99,12 +108,13 @@
 		"color": "7a5a2e",
 		"width": 0.8,
 		"height": 0.6,
-		"group": "Economy"
+		"group": "Economy",
+		"description": "A worker fells trees within reach and carries the wood back. Felled forest stays open ground."
 	},
 	"quarry": {
 		"name": "Quarry",
 		"cost": {
-			"gold": 70,
+			"gold": 50,
 			"wood": 20
 		},
 		"placement": "stone",
@@ -115,10 +125,11 @@
 		"height": 0.5,
 		"gather": {
 			"resource": "stone",
-			"work_seconds": 5.0,
-			"amount": 8,
+			"work_seconds": 8.0,
+			"amount": 6,
 			"speed": 2.5
 		},
-		"group": "Economy"
+		"group": "Economy",
+		"description": "Only on stone sites. A worker delivers stone at a steady pace; never runs out."
 	}
 }

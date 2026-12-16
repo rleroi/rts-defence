@@ -4,6 +4,8 @@ extends Node3D
 const Simulation = preload("res://scripts/sim/simulation.gd")
 const Enemy = preload("res://scripts/sim/enemy.gd")
 
+## Flyers are drawn this far above the ground.
+const FLY_HEIGHT := 1.6
 const HEALTH_FULL := Color("4fd65a")
 const HEALTH_LOW := Color("e0392b")
 
@@ -19,7 +21,7 @@ func _process(_delta: float) -> void:
 	for enemy: Enemy in _nodes:
 		var node: MeshInstance3D = _nodes[enemy]
 		var at := enemy.position()
-		node.position = Vector3(at.x, node.mesh.height * 0.5, at.y)
+		node.position = Vector3(at.x, node.mesh.height * 0.5 + (FLY_HEIGHT if enemy.flying else 0.0), at.y)
 		var fraction := clampf(enemy.hp / enemy.max_hp, 0.0, 1.0)
 		var bar: MeshInstance3D = node.get_node("HealthBar")
 		bar.visible = fraction < 1.0

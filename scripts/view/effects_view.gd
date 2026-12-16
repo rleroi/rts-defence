@@ -24,7 +24,7 @@ func _on_shot(from_cell: Vector2i, enemy: Enemy) -> void:
 	var lift := 1.5 if _sim.grid.get_terrain(from_cell) == Grid.Terrain.ROCK else 1.3
 	var from := Grid.cell_to_world(from_cell) + Vector3(0.0, lift, 0.0)
 	var at := enemy.position()
-	var to := Vector3(at.x, 0.4, at.y)
+	var to := Vector3(at.x, 2.0 if enemy.flying else 0.4, at.y)
 	var flat := Vector3(to.x - from.x, 0.0, to.z - from.z)
 	if flat.length() < 0.001:
 		return

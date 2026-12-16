@@ -12,6 +12,7 @@ Top-down maze and trap defense game. Godot 4, GDScript. Milestones: setup, grid 
 - Economy runs in real time, Stronghold style, with no direct unit control: placing a woodcutter hut or quarry hires a worker who walks out from the stronghold and works alone. Woodcutters fell trees in reach and carry wood back to their hut; quarries sit on stone sites and never run out. Gold comes from kills.
 - Forests block movement and building until felled, and stay felled. Cutting can open a new enemy route.
 - Waves arrive on a countdown (`prep_seconds` in the level header); calling one early pays bonus gold.
+- Enemy types: grunt, runner, brute, sapper (breaks through structures whenever that is quicker for it than walking around), flyer (straight line over everything, ignores floor traps, only ranged structures hit it).
 - Enemies ignore workers. Buildings are treated like barricades: attacked only when no open route exists.
 - Build menu is split into groups (`group` in `data/structures.json`): Defense and Economy.
 - Full block is allowed: sealed-in enemies break player structures. Level terrain is never breakable and must look clearly different from player structures.
@@ -22,6 +23,10 @@ Top-down maze and trap defense game. Godot 4, GDScript. Milestones: setup, grid 
 - Screenshot of a staged scene: `godot --path . --script tests/screenshot.gd -- /absolute/out.png [sealed] [traps] [wave <number>]`
 - Regenerate level 1 after editing its layout: `python3 tools/make_level_01.py` (do not hand-edit `data/levels/level_01.txt`)
 - Timings for pathing and the last wave: `godot --headless --path . --script tests/benchmark.gd`
+- Scripted players on level 1, prints how each wave went (use for balance): `godot --headless --path . --script tests/playtest.gd -- [idle|economy|turtle|ring]`. Reference results: idle loses in wave 2, turtle in wave 3, ring wins with about a third of the Keep left.
+- Where enemies make poor progress (corner and lane bugs): `godot --headless --path . --script tests/stall_check.gd -- [barricades]`. Healthy is well under 1% stalled samples and every wave cleared.
+- Mouse, drag, hotkeys and menu clicks through the real scene, no window: `godot --headless --path . --script tests/input_check.gd`
+- Prefer the headless tools while the owner is playing: `tests/screenshot.gd` opens a window and takes focus.
 - Run tests: `godot --headless --path . --script tests/run_tests.gd` (exit code 1 on failure)
 
 ## Layout

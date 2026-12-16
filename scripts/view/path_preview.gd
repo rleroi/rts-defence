@@ -7,6 +7,8 @@ const Grid = preload("res://scripts/core/grid.gd")
 
 const OPEN_COLOR := Color(0.35, 0.95, 0.45, 0.9)
 const SEALED_COLOR := Color(1.0, 0.25, 0.2, 0.9)
+## Lines of gates the coming wave does not use are faded this much.
+const INACTIVE_ALPHA := 0.3
 const HALF_WIDTH := 0.12
 const RIBBON_Y := 0.12
 const MARKER_Y := 1.25
@@ -21,7 +23,10 @@ func show_routes(routes: Array) -> void:
 		var cells: Array = route.cells
 		if cells.size() < 2:
 			continue
-		_add_ribbon(cells, SEALED_COLOR if route.sealed else OPEN_COLOR)
+		var color := SEALED_COLOR if route.sealed else OPEN_COLOR
+		if not route.get("active", true):
+			color.a *= INACTIVE_ALPHA
+		_add_ribbon(cells, color)
 		for cell in route.breaches:
 			_add_marker(cell)
 
