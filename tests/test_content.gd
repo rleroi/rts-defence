@@ -503,6 +503,26 @@ func test_paths_recomputed_over_frames() -> void:
 	done()
 
 
+func test_wave_advice() -> void:
+	var enemies := MORE_ENEMIES.duplicate(true)
+	enemies["plated"] = {"name": "Plated", "speed": 2.0, "health": 50, "armor": 5, "keep_damage": 1, "reward": 5}
+	enemies["digger"] = {"name": "Digger", "speed": 2.0, "health": 50, "structure_dps": 50, "keep_damage": 1, "reward": 5, "sapper": true}
+	var rules := {"advice": {"armoured_per_piercer": 4, "flyers_per_shooter": 3}}
+	var level := {"grid": make_grid(YARD), "gold": 1000, "stone": 100, "iron": 100, "keep_health": 20, "wave_lines": ["grunt x10", "plated x8, flyer x6", "digger x2"]}
+	var sim := Simulation.new(level, MORE_STRUCTURES, enemies, 1, rules)
+	check_eq(sim.wave_advice(0).size(), 0, "plain grunts: nothing to say")
+	var advice := sim.wave_advice(1)
+	check_eq(advice.size(), 2, "armoured and flyers, no answer to either: %s" % str(advice))
+	check(advice[0].begins_with("8 armoured"), "counts the armoured: %s" % advice[0])
+	check(advice[1].begins_with("6 flyers"), "counts the flyers: %s" % advice[1])
+	sim.try_place(Vector2i(2, 2), "ballista")
+	sim.try_place(Vector2i(4, 2), "ballista")
+	check_eq(sim.wave_advice(1).size(), 0, "two ballistas answer 8 armoured and 6 flyers")
+	check(sim.wave_advice(2)[0].begins_with("2 wall breakers"), "wall breakers are always announced")
+	check_eq(Simulation.new(level, MORE_STRUCTURES, enemies).wave_advice(1).size(), 0, "no advice rules, no advice")
+	done()
+
+
 func test_upgrade_needs_resources() -> void:
 	var sim := more_sim(LANE, ["grunt x1"])
 	sim.try_place(Vector2i(4, 1), "spikes")

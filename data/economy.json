@@ -27,5 +27,9 @@
 		"gold_per_second": 0.0,
 		"first_wave_waits": true
 	},
-	"build_while_paused": false
+	"build_while_paused": false,
+	"advice": {
+		"armoured_per_piercer": 4,
+		"flyers_per_shooter": 3
+	}
 }

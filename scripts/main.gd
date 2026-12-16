@@ -212,7 +212,21 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and not event.pressed and event.physical_keycode == KEY_X and _paint == Paint.SELL:
+		_paint = Paint.NONE
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode in [KEY_X, KEY_DELETE, KEY_BACKSPACE]:
+			# Sell the selected structure, or else the one under the pointer.
+			# Holding X and moving on sells whatever the pointer crosses.
+			if not _frozen():
+				var target := _selected if _selected != Grid.INVALID_CELL else _mouse_cell()
+				sim.try_sell(target)
+				_select_cell(Grid.INVALID_CELL)
+				if event.physical_keycode == KEY_X:
+					_paint = Paint.SELL
+					_last_painted = _mouse_cell()
+			_hud_dirty = true
+			return
 		if event.physical_keycode in [KEY_F, KEY_U, KEY_G] and _frozen():
 			return
 		match event.physical_keycode:
@@ -270,19 +284,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if not event is InputEventMouseButton:
 		return
-	var wanted: int = Paint.NONE
-	if event.button_index == MOUSE_BUTTON_LEFT:
-		wanted = Paint.PLACE
-	elif event.button_index == MOUSE_BUTTON_RIGHT:
-		wanted = Paint.SELL
-	else:
-		return
-	if event.pressed:
-		if wanted == Paint.SELL and (selected_type != "" or _selected != Grid.INVALID_CELL):
-			# Right click first lets go of whatever is in hand; only an empty hand sells.
+	if event.button_index == MOUSE_BUTTON_RIGHT:
+		# Right click cancels: build tool and selection are let go. It never sells.
+		if event.pressed:
 			_select("")
 			_select_cell(Grid.INVALID_CELL)
-			return
+			_paint = Paint.NONE
+		return
+	if event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	var wanted: int = Paint.PLACE
+	if event.pressed:
 		var cell := _mouse_cell()
 		if wanted == Paint.PLACE and grid.in_bounds(cell) and grid.structure_at(cell) != null and not grid.can_mount(cell, structure_defs.get(selected_type, {})):
 			# A click on something already built selects it instead of building.
@@ -451,15 +463,18 @@ func _update_cursor(cell: Vector2i) -> void:
 	if cell != _hovered:
 		_hovered = cell
 		# Reach of the structure under the cursor, or of the one about to be built.
-		var existing = grid.structure_at(cell)
+		# A selected structure keeps its reach on show wherever the pointer goes.
+		var shown := _selected if _selected != Grid.INVALID_CELL and grid.structure_at(_selected) != null else cell
+		var existing = grid.structure_at(shown)
 		var type_id: String = existing.type if existing != null else selected_type
-		var can_show: bool = existing != null or selected_type != "" and grid.place_error(cell, structure_defs.get(type_id, {})) == ""
+		var can_show: bool = existing != null or selected_type != "" and grid.place_error(shown, structure_defs.get(type_id, {})) == ""
 		var no_cells: Array[Vector2i] = []
-		_range_preview.show_cells(sim.covered_cells(cell, type_id) if can_show else no_cells)
+		_range_preview.show_cells(sim.covered_cells(shown, type_id) if can_show else no_cells)
 
 
 func _select_cell(cell: Vector2i) -> void:
 	_selected = cell
+	_hovered = Grid.INVALID_CELL
 	if cell != Grid.INVALID_CELL and selected_type != "":
 		# A structure picked on the map: the build tool is put away.
 		_select("")
@@ -488,7 +503,7 @@ func _show_details(hovered: Vector2i) -> void:
 			"tip": upgrade_error if upgrade_error != "" else "Upgrade (U)", "enabled": upgrade_error == ""},
 		{"id": "repair", "text": "Repair" if repair.is_empty() else "Repair  %s" % Hud.price_text(repair),
 			"tip": repair_error if repair_error != "" else "Repair (F)", "enabled": repair_error == ""},
-		{"id": "sell", "text": "Sell  +%s" % sale if sale != "" else "Remove", "tip": "Sell (right mouse)", "enabled": true},
+		{"id": "sell", "text": "Sell  +%s" % sale if sale != "" else "Remove", "tip": "Sell (X)", "enabled": true},
 	])
 
 
@@ -553,7 +568,7 @@ func _structure_info(cell: Vector2i) -> String:
 		lines.append("%d kills, %d damage dealt" % [int(structure.get("kills", 0)), int(structure.dealt)])
 	if structure.hp < structure.max_hp:
 		lines.append("F: repair for %s" % Hud.price_text(sim.repair_cost(cell)))
-	lines.append("Right mouse: sell for %s" % Hud.price_text(sim.sell_value(cell)))
+	lines.append("X: sell for %s" % Hud.price_text(sim.sell_value(cell)))
 	return "\n".join(lines)
 
 

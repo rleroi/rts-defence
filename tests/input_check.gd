@@ -111,13 +111,15 @@ func _process(_delta: float) -> bool:
 			_button(a, MOUSE_BUTTON_RIGHT, true)
 		31:
 			_button(a, MOUSE_BUTTON_RIGHT, false)
-			_check(_main.selected_type == "" and sim.grid.structure_at(a) != null, "right click with a tool in hand puts it away and sells nothing")
+			_check(_main.selected_type == "" and sim.grid.structure_at(a) != null, "right click puts the tool away and sells nothing")
 		32:
 			_button(a, MOUSE_BUTTON_RIGHT, true)
 		34:
 			_button(a, MOUSE_BUTTON_RIGHT, false)
+			_check(sim.grid.structure_at(a) != null, "right click never sells")
+			_key(KEY_X)
 		36:
-			_check(sim.grid.structure_at(a) == null, "right click with an empty hand sells")
+			_check(sim.grid.structure_at(a) == null, "X sells what is under the pointer")
 			_check(sim.stock.wood == 70, "sale refunded in full, have %d wood" % sim.stock.wood)
 			_key(KEY_TAB)
 		38:

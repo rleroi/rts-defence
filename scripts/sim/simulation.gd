@@ -629,6 +629,44 @@ func describe_wave(index: int) -> String:
 	return ", ".join(parts)
 
 
+## Warnings about the given wave that the present defence does not answer:
+## armoured enemies without enough armour-piercing or fire, flyers without
+## enough structures that can shoot up, wall breakers. Ratios come from
+## "advice" in the rules; without them nothing is said.
+func wave_advice(index: int) -> Array[String]:
+	var lines: Array[String] = []
+	var advice: Dictionary = rules.get("advice", {})
+	if advice.is_empty() or index < 0 or index >= waves.size():
+		return lines
+	var armoured := 0
+	var flyers := 0
+	var breakers := 0
+	for group in waves[index]:
+		var def: Dictionary = enemy_defs.get(group.type, {})
+		var count := int(group.count)
+		if float(def.get("armor", 0.0)) > 0.0:
+			armoured += count
+		if def.get("flying", false):
+			flyers += count
+		if def.get("sapper", false):
+			breakers += count
+	var piercers := 0
+	var shooters := 0
+	for structure: Dictionary in grid.structures.values():
+		var def: Dictionary = structure.def
+		if def.has("burn") or def.get("attack", {}).get("pierce", false):
+			piercers += 1
+		if def.has("attack") and not def.attack.get("ground_only", false):
+			shooters += 1
+	if armoured > piercers * int(advice.get("armoured_per_piercer", 0)):
+		lines.append("%d armoured enemies next wave: arrows barely hurt them. You have %d ballistas and fire vents" % [armoured, piercers])
+	if flyers > shooters * int(advice.get("flyers_per_shooter", 0)):
+		lines.append("%d flyers next wave: only archer posts, ballistas and arrow slits reach them. You have %d" % [flyers, shooters])
+	if breakers > 0:
+		lines.append("%d wall breakers next wave: they walk through the maze. Tar and ballistas near the stronghold" % breakers)
+	return lines
+
+
 ## What one gate sends in a wave, such as "16 Grunt, 4 Flyer". Groups without a
 ## gate are shared out over all gates, so their numbers are per gate and rounded.
 func describe_gate(wave: int, gate_index: int) -> String:

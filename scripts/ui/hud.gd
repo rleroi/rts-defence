@@ -29,7 +29,11 @@ const GATE_ACTIVE := Color("ff8a6a")
 const SEALED_COLOR := Color("ff5a4a")
 const MARGIN := 12.0
 const RESULT_BUTTONS_DROP := 130.0
-const HELP_TEXT := "Left mouse: build (drag paints)    Right mouse: put away, then sell\nEsc / right mouse / card again: put tool away    Click a structure: actions\nU: upgrade (Shift: all alike)    F: repair    G: repair all\nTab: group    1-9: structure    Space: call wave\nP: pause    [ ]: speed    R: restart    Esc: menu\nWASD / middle-drag: pan    Q/E: rotate    Wheel: zoom    Home: stronghold"
+const HELP_TEXT := "Left mouse: build (drag paints) / select    Right mouse or Esc: cancel
+X or Delete: sell (hold X and move: sell a row)    U: upgrade (Shift: all alike)
+F: repair    G: repair all    Tab: group    1-9: structure    Space: call wave
+P: pause    [ ]: speed    R: restart    Esc: menu
+WASD / middle-drag: pan    Q/E: rotate    Wheel: zoom to pointer    Home: stronghold"
 const PANEL_COLOR := Color(0.07, 0.08, 0.1, 0.9)
 const BORDER_COLOR := Color("6b5a3a")
 const ACCENT_COLOR := Color("3d8bff")
@@ -393,6 +397,8 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 			lines.append("%d building%s without a worker: no way there from the stronghold" % [cut_off, "" if cut_off == 1 else "s"])
 		if simulation.hungry:
 			lines.append("Workers are hungry: half speed, no tax. Build farms")
+	if simulation.phase == Simulation.Phase.BUILD:
+		lines.append_array(simulation.wave_advice(simulation.wave_index))
 	var over := simulation.phase == Simulation.Phase.WON or simulation.phase == Simulation.Phase.LOST
 	_show_wave(simulation, routes, over)
 	_status.text = "\n".join(lines)
@@ -595,6 +601,10 @@ func next_group() -> String:
 ## Hover text for a menu card: what the structure does and its numbers.
 func _tooltip(def: Dictionary) -> String:
 	var lines: Array[String] = [def.get("description", "")]
+	if def.has("good_against"):
+		lines.append("Good against: %s" % def.good_against)
+	if def.has("poor_against"):
+		lines.append("Poor against: %s" % def.poor_against)
 	if def.has("health"):
 		lines.append("Health %d" % int(def.health))
 	if def.has("damage"):

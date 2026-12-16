@@ -87,13 +87,35 @@ func _unhandled_input(event: InputEvent) -> void:
 		position.z = clampf(position.z, bounds.position.y, bounds.end.y)
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_zoom(0.9)
+			_zoom_at(0.9, event.position)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_zoom(1.1)
+			_zoom_at(1.1, event.position)
 	elif event is InputEventMagnifyGesture:
 		_zoom(1.0 / event.factor)
 	elif event is InputEventPanGesture:
 		_zoom(1.0 + event.delta.y * 0.05)
+
+
+## Zooms and keeps the ground under the pointer under the pointer.
+func _zoom_at(factor: float, pointer: Vector2) -> void:
+	var before := ground_point(pointer)
+	_zoom(factor)
+	var after := ground_point(pointer)
+	if before != Vector3.INF and after != Vector3.INF:
+		position += before - after
+		position.x = clampf(position.x, bounds.position.x, bounds.end.x)
+		position.z = clampf(position.z, bounds.position.y, bounds.end.y)
+
+
+## Where the ray through this screen point meets the ground, or Vector3.INF.
+func ground_point(pointer: Vector2) -> Vector3:
+	if not camera.is_inside_tree():
+		return Vector3.INF
+	var origin := camera.project_ray_origin(pointer)
+	var direction := camera.project_ray_normal(pointer)
+	if direction.y > -0.0001:
+		return Vector3.INF
+	return origin + direction * (-origin.y / direction.y)
 
 
 func _zoom(factor: float) -> void:

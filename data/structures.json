@@ -22,7 +22,9 @@
 					"color": "8f6229"
 				}
 			}
-		]
+		],
+		"good_against": "Making the way longer",
+		"poor_against": "Sappers and rams, which break through"
 	},
 	"stone_wall": {
 		"name": "Stone wall",
@@ -57,7 +59,9 @@
 					"health": 1300
 				}
 			}
-		]
+		],
+		"good_against": "Holding a line; carries archer posts and ballistas",
+		"poor_against": "Rams"
 	},
 	"spike_trap": {
 		"name": "Spike trap",
@@ -95,7 +99,9 @@
 				}
 			}
 		],
-		"combo": true
+		"combo": true,
+		"good_against": "Crowds of light enemies in a narrow lane",
+		"poor_against": "Armoured enemies, flyers"
 	},
 	"tar_pit": {
 		"name": "Tar pit",
@@ -133,7 +139,9 @@
 				}
 			}
 		],
-		"combo": true
+		"combo": true,
+		"good_against": "Everything that walks, rams included; sets up fire",
+		"poor_against": "Flyers"
 	},
 	"fire_vent": {
 		"name": "Fire vent",
@@ -177,7 +185,9 @@
 				}
 			}
 		],
-		"combo": true
+		"combo": true,
+		"good_against": "Armoured enemies (fire ignores armour), anything tarred",
+		"poor_against": "Flyers, fast runners that are gone before it reloads"
 	},
 	"snare": {
 		"name": "Snare",
@@ -214,7 +224,9 @@
 				}
 			}
 		],
-		"combo": true
+		"combo": true,
+		"good_against": "Brutes and other big walkers, to hold them under fire",
+		"poor_against": "Rams and the warlord (cannot be snared), flyers"
 	},
 	"arrow_slits": {
 		"name": "Arrow slits",
@@ -262,7 +274,9 @@
 				}
 			}
 		],
-		"combo": true
+		"combo": true,
+		"good_against": "Light enemies and flyers along a straight lane",
+		"poor_against": "Armoured enemies"
 	},
 	"swing_log": {
 		"name": "Swinging mace",
@@ -312,7 +326,9 @@
 				}
 			}
 		],
-		"combo": true
+		"combo": true,
+		"good_against": "Packed crowds",
+		"poor_against": "Flyers, single big enemies"
 	},
 	"archer_post": {
 		"name": "Archer post",
@@ -366,7 +382,9 @@
 		"mount": {
 			"on": "stone_wall",
 			"range_bonus": 1.0
-		}
+		},
+		"good_against": "Light enemies, flyers",
+		"poor_against": "Armoured enemies: shieldbearers, rams, the warlord"
 	},
 	"ballista": {
 		"name": "Ballista",
@@ -420,7 +438,9 @@
 		"mount": {
 			"on": "stone_wall",
 			"range_bonus": 1.0
-		}
+		},
+		"good_against": "Armoured and big enemies: shieldbearers, brutes, rams, the warlord; flyers too",
+		"poor_against": "Crowds: one target per bolt"
 	},
 	"mortar": {
 		"name": "Mortar",
@@ -472,7 +492,9 @@
 					}
 				}
 			}
-		]
+		],
+		"good_against": "Crowds on the ground, far away",
+		"poor_against": "Flyers, anything close, single armoured enemies"
 	},
 	"woodcutter": {
 		"name": "Woodcutter",
