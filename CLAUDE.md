@@ -13,7 +13,7 @@ Top-down maze and trap defense game. Godot 4, GDScript. Milestones: setup, grid 
 - Forests block movement and building until felled, and stay felled. Cutting can open a new enemy route.
 - Waves arrive on a countdown (`prep_seconds` in the level header); calling one early pays bonus gold.
 - Enemy types: grunt, runner, brute, sapper (breaks through structures whenever that is quicker for it than walking around), flyer (straight line over everything, ignores floor traps, only ranged structures hit it), scuttler (tiny, fast), shieldbearer (armor: taken off every hit, except fire and piercing shots), shaman (heals others nearby), brood mother (releases scuttlers on death), siege ram (armored sapper, cannot be snared), warlord (boss).
-- Traps and towers combine: tar marks enemies as tarred, fire burns tarred enemies harder; snares hold; swing logs and mortars hit groups; ballistas pierce armor.
+- Traps and towers combine: tar marks enemies as tarred, fire burns tarred enemies harder; snares hold; swinging maces (type id `swing_log`) and mortars hit groups; ballistas pierce armor.
 - Every structure has upgrades (`upgrades` in `data/structures.json`: name, cost, `set` merged over the definition). U upgrades the structure under the cursor.
 - People, Stronghold style: every working building needs one worker, workers need housing (houses), eat food (farms) and pay gold tax while fed. Iron (mines on iron sites) pays for heavy weapons and upgrades. A market trades resources for gold in lots. Numbers in `data/economy.json`.
 - Enemies ignore workers. Buildings are treated like barricades: attacked only when no open route exists.

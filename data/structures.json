@@ -260,7 +260,7 @@
 		]
 	},
 	"swing_log": {
-		"name": "Swing log",
+		"name": "Swinging mace",
 		"cost": {
 			"gold": 40,
 			"wood": 40
@@ -278,10 +278,10 @@
 		"width": 0.5,
 		"height": 0.4,
 		"group": "Traps",
-		"description": "Mounts on rock beside open ground. Swings out and hits every walking enemy within reach at once.",
+		"description": "Mounts on rock beside open ground. A spiked ball on chains swings out and hits every walking enemy within reach at once.",
 		"upgrades": [
 			{
-				"name": "Studded log",
+				"name": "Heavier ball",
 				"cost": {
 					"gold": 45,
 					"iron": 8

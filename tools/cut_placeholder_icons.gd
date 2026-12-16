@@ -12,10 +12,10 @@ const TARGET := "res://assets/placeholder/placeholder_icon_%s.png"
 const ICONS := {
 	"gold": ["a", 22, 238, 136, 334], "wood": ["a", 148, 240, 264, 336], "stone": ["a", 276, 238, 394, 336],
 	"iron": ["a", 403, 244, 524, 336], "food": ["a", 532, 238, 652, 336],
-	"stone_wall": ["a", 16, 356, 144, 490], "barricade": ["a", 158, 376, 302, 474], "archer_post": ["a", 324, 350, 430, 492],
+	"stone_wall": ["a", 16, 356, 144, 490], "barricade": ["b", 386, 322, 490, 420], "archer_post": ["a", 324, 350, 430, 492],
 	"ballista": ["a", 472, 352, 584, 492], "mortar": ["a", 602, 366, 740, 488],
 	"spike_trap": ["a", 10, 500, 152, 610], "fire_vent": ["a", 158, 486, 304, 612], 
-	"swing_log": ["a", 1196, 488, 1334, 618],
+	"swing_log": ["a", 1056, 490, 1184, 610],
 	"quarry": ["a", 172, 622, 302, 748],
 	"house": ["a", 602, 622, 748, 748],
 	"farm": ["b", 972, 318, 1078, 420],
@@ -65,6 +65,9 @@ const CLEAR_ICONS := {
 	"ui_star_empty": ["e", 1106, 618, 1210, 728, 0.5],
 	"ui_alarm": ["e", 1214, 618, 1318, 728, 0.5],
 }
+## Touch-ups after cutting: [left, top, right, bottom] in icon pixels is painted over
+## with the mirror image of the icon's other half. Removes the warning sign on the Traps tab.
+const MIRROR_PATCHES := {"tab_traps": [76, 12, 116, 52]}
 ## Sheet background: grey (little colour) and of middling brightness.
 const MAX_SATURATION := 0.17
 const MIN_VALUE := 0.34
@@ -83,6 +86,11 @@ func _init() -> void:
 			sheets[box[0]] = sheet
 		var image: Image = sheets[box[0]].get_region(Rect2i(box[1], box[2], box[3] - box[1], box[4] - box[2]))
 		_clear_background(image)
+		if MIRROR_PATCHES.has(icon_name):
+			var patch: Array = MIRROR_PATCHES[icon_name]
+			for y in range(patch[1], patch[3]):
+				for x in range(patch[0], patch[2]):
+					image.set_pixel(x, y, image.get_pixel(image.get_width() - 1 - x, y))
 		image.save_png(TARGET % icon_name)
 		cut[icon_name] = image
 	print("wrote %d icons" % cut.size())
