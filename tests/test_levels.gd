@@ -5,6 +5,7 @@ const Simulation = preload("res://scripts/sim/simulation.gd")
 const Data = preload("res://scripts/core/data.gd")
 const Session = preload("res://scripts/session.gd")
 const Progress = preload("res://scripts/core/progress.gd")
+const CameraRig = preload("res://scripts/view/camera_rig.gd")
 const Sounds = preload("res://scripts/audio/sounds.gd")
 const SoundPlayer = preload("res://scripts/audio/sound_player.gd")
 
@@ -107,4 +108,13 @@ func test_sound_player_limits_repeats() -> void:
 	check(AudioServer.is_bus_mute(AudioServer.get_bus_index("Master")), "mute silences the master bus")
 	player.muted = false
 	player.free()
+	done()
+
+
+func test_edge_scrolling_direction() -> void:
+	var size := Vector2(1600.0, 900.0)
+	check_eq(CameraRig.edge_pan(Vector2(800.0, 450.0), size), Vector3.ZERO, "middle of the window: no pan")
+	check_eq(CameraRig.edge_pan(Vector2(2.0, 450.0), size), Vector3(-1.0, 0.0, 0.0), "left edge pans left")
+	check_eq(CameraRig.edge_pan(Vector2(1599.0, 899.0), size), Vector3(1.0, 0.0, 1.0), "bottom right corner pans both ways")
+	check_eq(CameraRig.edge_pan(Vector2(800.0, 0.0), size), Vector3(0.0, 0.0, -1.0), "top edge pans up")
 	done()

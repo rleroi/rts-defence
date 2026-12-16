@@ -144,6 +144,11 @@ func _ready() -> void:
 	_sounds.muted = bool(saved.setting("muted", false))
 	_hud.add_sound_settings(_sounds.volume, _sounds.muted)
 	_hud.sound_changed.connect(_on_sound_changed)
+	_camera_rig.edge_scroll = bool(saved.setting("edge_scroll", false))
+	_hud.add_edge_scroll_setting(_camera_rig.edge_scroll)
+	_hud.edge_scroll_changed.connect(func(on: bool):
+		_camera_rig.edge_scroll = on
+		Progress.open(Session.progress_path).set_setting("edge_scroll", on))
 	_hud.flashed.connect(func(is_error: bool): _sounds.play("error" if is_error else "click"))
 	# Games played in a window are logged for later study; headless runs are not.
 	if DisplayServer.get_name() != "headless" and ReplayLog.enabled:

@@ -8,11 +8,15 @@ const PAN_SPEED := 0.9  # board cells per second, per unit of camera distance
 const ROTATE_SPEED := 1.8
 const DRAG_SPEED := 0.0012  # board cells per pixel, per unit of camera distance
 const MIN_DISTANCE := 6.0
+## With edge_scroll on, the pointer this close to the window edge pans the view.
+const EDGE_PIXELS := 6.0
 const MAX_DISTANCE := 130.0
 const START_DISTANCE := 48.0
 
 var camera: Camera3D
 var distance := 24.0
+## Pan when the pointer touches the window edge. A setting, off by default.
+var edge_scroll := false
 var bounds := Rect2(0.0, 0.0, 1.0, 1.0)
 
 
@@ -41,6 +45,11 @@ func _process(delta: float) -> void:
 		pan.x -= 1.0
 	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
 		pan.x += 1.0
+	if edge_scroll and get_window().has_focus():
+		var mouse := get_viewport().get_mouse_position()
+		var size := get_viewport().get_visible_rect().size
+		if Rect2(Vector2.ZERO, size).has_point(mouse):
+			pan += edge_pan(mouse, size)
 	if pan != Vector3.ZERO:
 		position += basis * pan.normalized() * PAN_SPEED * distance * delta
 		position.x = clampf(position.x, bounds.position.x, bounds.end.x)
@@ -49,6 +58,20 @@ func _process(delta: float) -> void:
 		rotation.y -= ROTATE_SPEED * delta
 	if Input.is_physical_key_pressed(KEY_E):
 		rotation.y += ROTATE_SPEED * delta
+
+
+## Which way a pointer at `mouse` pushes the view in a window of `size`.
+static func edge_pan(mouse: Vector2, size: Vector2) -> Vector3:
+	var pan := Vector3.ZERO
+	if mouse.x <= EDGE_PIXELS:
+		pan.x -= 1.0
+	elif mouse.x >= size.x - EDGE_PIXELS:
+		pan.x += 1.0
+	if mouse.y <= EDGE_PIXELS:
+		pan.z -= 1.0
+	elif mouse.y >= size.y - EDGE_PIXELS:
+		pan.z += 1.0
+	return pan
 
 
 func look_at_cell(cell: Vector2i) -> void:

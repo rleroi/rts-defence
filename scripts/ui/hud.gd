@@ -22,6 +22,7 @@ signal menu_action(action: String)
 ## A notice was shown because something the player tried is not possible.
 signal flashed(is_error: bool)
 signal sound_changed(volume: float, muted: bool)
+signal edge_scroll_changed(on: bool)
 
 const FLASH_SECONDS := 2.0
 const GATE_ACTIVE := Color("ff8a6a")
@@ -52,6 +53,7 @@ var _banner: Label
 var pause_box: VBoxContainer
 var volume_slider: HSlider
 var mute_box: CheckBox
+var edge_box: CheckBox
 var _result_buttons: HBoxContainer
 var _next_button: Button
 var _pause_panel: PanelContainer
@@ -677,6 +679,16 @@ func add_sound_settings(volume: float, muted: bool) -> void:
 	row.add_child(mute_box)
 	volume_slider.value_changed.connect(func(_value: float): sound_changed.emit(volume_slider.value, mute_box.button_pressed))
 	mute_box.toggled.connect(func(_on: bool): sound_changed.emit(volume_slider.value, mute_box.button_pressed))
+
+
+## Check box in the pause menu for panning at the window edge.
+func add_edge_scroll_setting(on: bool) -> void:
+	edge_box = CheckBox.new()
+	edge_box.text = "Edge scrolling"
+	edge_box.button_pressed = on
+	edge_box.focus_mode = Control.FOCUS_NONE
+	edge_box.toggled.connect(func(pressed: bool): edge_scroll_changed.emit(pressed))
+	pause_box.add_child(edge_box)
 
 
 func show_pause_menu(shown: bool) -> void:
