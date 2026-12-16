@@ -216,6 +216,11 @@ func _process(_delta: float) -> bool:
 			_button(_pick, MOUSE_BUTTON_LEFT, false)
 		150:
 			_check(_main._selected == _pick, "left click on a structure selects it")
+			_check(_main.selected_type == "", "and puts the build tool away")
+			_main._select("barricade")
+			_check(_main._selected == Grid.INVALID_CELL, "picking a card lets go of the structure")
+			_main._select_cell(_pick)
+			_main._show_details(_pick)
 			_check(sim.grid.structures.size() == _count_before, "and builds nothing")
 			_check(_main._hud._actions.visible, "action buttons show")
 			_check(_main._hud._action_buttons["upgrade"].icon != null, "with their icons")
@@ -248,6 +253,9 @@ func _process(_delta: float) -> bool:
 			var card: Button = _main._hud._menu_buttons["barricade"]
 			_main._select_group("Walls")
 			_check(_main.selected_type == "", "opening a group picks nothing")
+			_check(_main._hud.active_group == "" and not _main._hud._card_panel.visible, "asking for the open group closes it")
+			_main._select_group("Walls")
+			_check(_main._hud.active_group == "Walls" and _main._hud._card_panel.visible, "and again opens it")
 			_click_at(card.get_global_rect().get_center())
 		170:
 			_check(_main.selected_type == "barricade", "clicking a card takes the tool")

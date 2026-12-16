@@ -295,9 +295,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## Shows a build group. Nothing is picked: a card or a number key does that.
+## Asking for the group that is open closes it.
 func _select_group(group_name: String) -> void:
 	_select("")
-	_hud.show_group(group_name)
+	_hud.show_group("" if group_name == _hud.active_group else group_name)
 
 
 ## True, with a notice, when the game is paused and the rules forbid building
@@ -348,6 +349,9 @@ func _save_result() -> void:
 ## Picks what left click builds; "" puts the build tool away, so clicks only select.
 func _select(type_id: String) -> void:
 	selected_type = type_id
+	if type_id != "":
+		# Tool in hand: the structure picked on the map is let go.
+		_selected = Grid.INVALID_CELL
 	_hovered = Grid.INVALID_CELL
 	_hud.set_selected(type_id)
 
@@ -451,6 +455,9 @@ func _update_cursor(cell: Vector2i) -> void:
 
 func _select_cell(cell: Vector2i) -> void:
 	_selected = cell
+	if cell != Grid.INVALID_CELL and selected_type != "":
+		# A structure picked on the map: the build tool is put away.
+		_select("")
 	_hud_dirty = true
 
 

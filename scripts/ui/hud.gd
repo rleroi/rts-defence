@@ -49,6 +49,7 @@ var minimap: Minimap
 var _status: Label
 var _flash: Label
 var _banner: Label
+var _card_panel: PanelContainer
 ## Rows of the Esc menu; the game scene may add its own (sound settings).
 var pause_box: VBoxContainer
 var volume_slider: HSlider
@@ -494,10 +495,10 @@ func set_build_menu(structure_defs: Dictionary) -> void:
 	var tabs := VBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 4)
 	tab_panel.add_child(tabs)
-	var card_panel := _make_panel()
-	menu.add_child(card_panel)
+	_card_panel = _make_panel()
+	menu.add_child(_card_panel)
 	var rows := VBoxContainer.new()
-	card_panel.add_child(rows)
+	_card_panel.add_child(rows)
 	var tab_group := ButtonGroup.new()
 	var type_group := ButtonGroup.new()
 	for type_id: String in structure_defs:
@@ -516,7 +517,7 @@ func set_build_menu(structure_defs: Dictionary) -> void:
 			tab.expand_icon = true
 			tab.add_theme_constant_override("icon_max_width", 36)
 			tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			tab.tooltip_text = "Tab: next group"
+			tab.tooltip_text = "Tab: next group. Click again to close."
 			tab.pressed.connect(func(): group_chosen.emit(group_name))
 			tabs.add_child(tab)
 			_tab_buttons[group_name] = tab
@@ -569,10 +570,12 @@ func _fill_card(card: Button, number: int, type_id: String, def: Dictionary) -> 
 	price.add_theme_color_override("font_color", RESOURCE_COLORS.gold)
 
 
+## Shows the cards of one build group; "" closes the card panel.
 func show_group(group_name: String) -> void:
-	if not _group_rows.has(group_name):
+	if group_name != "" and not _group_rows.has(group_name):
 		return
 	active_group = group_name
+	_card_panel.visible = group_name != ""
 	for other in _groups:
 		_group_rows[other].visible = other == group_name
 		_tab_buttons[other].set_pressed_no_signal(other == group_name)
