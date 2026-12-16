@@ -281,11 +281,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_paint = Paint.NONE
 
 
-## Shows a build group and picks its first structure.
+## Shows a build group. Nothing is picked: a card or a number key does that.
 func _select_group(group_name: String) -> void:
-	var types := _hud.types_in_group(group_name)
-	if not types.is_empty():
-		_select(types[0])
+	_select("")
+	_hud.show_group(group_name)
 
 
 func _on_sound_changed(volume: float, muted: bool) -> void:

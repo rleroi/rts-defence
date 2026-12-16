@@ -108,7 +108,7 @@ func _process(_delta: float) -> bool:
 			_check(sim.stock.wood == 70, "sale refunded in full, have %d wood" % sim.stock.wood)
 			_key(KEY_TAB)
 		38:
-			_check(_main.selected_type == "spike_trap", "Tab switches to the Traps group, selected %s" % _main.selected_type)
+			_check(_main._hud.active_group == "Traps" and _main.selected_type == "", "Tab switches to the Traps group and picks nothing: %s '%s'" % [_main._hud.active_group, _main.selected_type])
 			_key(KEY_2)
 		40:
 			_check(_main.selected_type == "tar_pit", "number key picks within the group, selected %s" % _main.selected_type)
@@ -229,8 +229,11 @@ func _process(_delta: float) -> bool:
 			_check(sim.grid.structures.size() == _count_before, "without a tool a click builds nothing")
 			var card: Button = _main._hud._menu_buttons["barricade"]
 			_main._select_group("Walls")
-			_check(_main.selected_type == "barricade", "picking a group takes a tool again")
+			_check(_main.selected_type == "", "opening a group picks nothing")
 			_click_at(card.get_global_rect().get_center())
+		170:
+			_check(_main.selected_type == "barricade", "clicking a card takes the tool")
+			_click_at(_main._hud._menu_buttons["barricade"].get_global_rect().get_center())
 		172:
 			_check(_main.selected_type == "", "clicking the picked card puts it away too")
 			_check(not _main._hud._menu_buttons["barricade"].button_pressed, "and the card is no longer lit")

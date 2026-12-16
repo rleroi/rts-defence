@@ -4,7 +4,7 @@
 ; 1 north, 2 west, 3 east, 4 south. The stronghold (K) sits in the middle of the plain.
 name: Open Ground
 gold: 600
-wood: 200
+wood: 260
 stone: 60
 iron: 0
 food: 100

@@ -1,6 +1,6 @@
 extends SceneTree
-## Dev tool: a scripted player plays level 1 headless and prints how each wave went.
-## godot --headless --path . --script tests/playtest.gd -- [idle|economy|turtle|ring]
+## Dev tool: a scripted player plays a level headless and prints how each wave went.
+## godot --headless --path . --script tests/playtest.gd -- [idle|economy|turtle|ring] [level number]
 ##   idle:    builds nothing
 ##   economy: work buildings, farms and houses only
 ##   turtle:  economy, then archer posts and traps near the stronghold, no maze
@@ -29,15 +29,22 @@ var plan := "ring"
 var _lost := {}
 var _types := {}
 var _selling := false
+## Economy build order in use: the hand-picked one on level 1, found spots elsewhere.
+var _economy: Array = ECONOMY
 
 
 func _init() -> void:
-	var args := OS.get_cmdline_user_args()
-	if args.size() > 0:
-		plan = args[0]
-	var level := LevelLoader.load_level("res://data/levels/level_01.txt")
+	var number := 1
+	for arg in OS.get_cmdline_user_args():
+		if arg.is_valid_int():
+			number = int(arg)
+		else:
+			plan = arg
+	var level := LevelLoader.load_level("res://data/levels/level_%02d.txt" % number)
 	sim = Simulation.new(level, Data.load_json("res://data/structures.json"), Data.load_json("res://data/enemies.json"), 1, Data.load_json("res://data/economy.json"))
-	print("plan: %s   start: %s" % [plan, str(sim.stock)])
+	print("plan: %s   level %d: %s   start: %s" % [plan, number, level.name, str(sim.stock)])
+	if number != 1:
+		_economy = _find_economy_spots()
 	sim.grid.structure_added.connect(func(cell): _types[cell] = sim.grid.structures[cell].type)
 	sim.grid.structure_removed.connect(func(cell):
 		if not _selling:
@@ -125,15 +132,64 @@ func _act() -> void:
 		while sim.has_market() and sim.stock[resource] < 80 and sim.gold >= 300:
 			if sim.try_trade(resource, true) != "":
 				break
+	# On maps short of something: turn the surplus into what is missing.
+	for short in ["wood"]:
+		if not sim.has_market() or sim.stock[short] >= 20:
+			continue
+		for surplus in ["stone", "wood", "food", "iron"]:
+			while surplus != short and sim.stock[surplus] >= 200 and sim.stock[short] < 60:
+				if sim.try_trade(surplus, false) != "":
+					break
+		while sim.stock[short] < 60 and sim.gold >= 90:
+			if sim.try_trade(short, true) != "":
+				break
 	# Grow the economy a few buildings per wave, so defence gets its share of the gold.
-	for i in mini(ECONOMY.size(), 5 + sim.wave_index * 3):
-		if _free(ECONOMY[i][1]) and sim.try_place(ECONOMY[i][1], ECONOMY[i][0]) != "":
-			if not (ECONOMY[i][0] == "woodcutter" and sim.covered_cells(ECONOMY[i][1], "woodcutter").is_empty()):
+	for i in mini(_economy.size(), 5 + sim.wave_index * 3):
+		if _free(_economy[i][1]) and sim.try_place(_economy[i][1], _economy[i][0]) != "":
+			if not (_economy[i][0] == "woodcutter" and sim.covered_cells(_economy[i][1], "woodcutter").is_empty()):
 				break
 	if plan == "ring":
 		_act_ring()
 	elif plan == "turtle":
 		_act_turtle()
+
+
+## The same build order as ECONOMY with spots found on the map: sites nearest
+## the stronghold, woodcutters beside the nearest trees, the rest on open
+## ground a little way out, all clear of the enemy routes.
+func _find_economy_spots() -> Array:
+	var keep := sim.grid.keep
+	var near_route := {}
+	for route in sim.routes():
+		for cell: Vector2i in route.cells:
+			for dy in range(-2, 3):
+				for dx in range(-2, 3):
+					near_route[cell + Vector2i(dx, dy)] = true
+	var cells: Array[Vector2i] = []
+	for y in sim.grid.height:
+		for x in sim.grid.width:
+			cells.append(Vector2i(x, y))
+	cells.sort_custom(func(a: Vector2i, b: Vector2i): return (a - keep).length_squared() < (b - keep).length_squared())
+	var taken := {}
+	var found: Array = []
+	for entry in ECONOMY:
+		var type_id: String = entry[0]
+		var def: Dictionary = sim.structure_defs[type_id]
+		for cell in cells:
+			var away := maxi(absi(cell.x - keep.x), absi(cell.y - keep.y))
+			if taken.has(cell) or away < 7 or sim.grid.place_error(cell, def) != "":
+				continue
+			var on_site: bool = def.get("placement", "floor") != "floor"
+			if not on_site and near_route.has(cell):
+				continue
+			if type_id == "woodcutter" and sim.covered_cells(cell, type_id).size() < 6:
+				continue
+			if not on_site and type_id != "woodcutter" and (cell.x + cell.y) % 2 != 0:
+				continue
+			taken[cell] = true
+			found.append([type_id, cell])
+			break
+	return found
 
 
 func _act_turtle() -> void:
@@ -171,7 +227,8 @@ func _act_ring() -> void:
 		for dx in range(-4, 5):
 			var cell := keep + Vector2i(dx, dy)
 			if maxi(absi(dx), absi(dy)) == 4 and cell != opening and _free(cell):
-				sim.try_place(cell, "barricade")
+				# Stone only when the wood is gone.
+				sim.try_place(cell, "stone_wall" if sim.stock["wood"] < 30 and sim.stock["stone"] >= 200 else "barricade")
 	# Killing ground at the opening: tar, then fire and spikes on tarred enemies.
 	var ground := {
 		opening + Vector2i(0, 2): "tar_pit", opening + Vector2i(-1, 2): "tar_pit", opening + Vector2i(1, 2): "tar_pit",
