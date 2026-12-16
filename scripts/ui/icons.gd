@@ -5,15 +5,25 @@ extends RefCounted
 ## HUD falls back to a colour block.
 
 const PATH := "res://assets/placeholder/placeholder_icon_%s.png"
+const FRAME_PATH := "res://assets/placeholder/placeholder_frame_%s.png"
 
 static var _cache: Dictionary = {}
 
 
 ## Icon names: a resource ("gold"), a structure type id ("barricade"), "tab_<group>".
 static func find(icon_name: String) -> Texture2D:
+	return _load(PATH % icon_name)
+
+
+## Frame art: "panel", "button", "button_selected", "health_frame", "health_fill", ...
+static func frame(frame_name: String) -> Texture2D:
+	return _load(FRAME_PATH % frame_name)
+
+
+static func _load(icon_name: String) -> Texture2D:
 	if not _cache.has(icon_name):
 		var texture: Texture2D = null
-		var bytes := FileAccess.get_file_as_bytes(PATH % icon_name)
+		var bytes := FileAccess.get_file_as_bytes(icon_name) if FileAccess.file_exists(icon_name) else PackedByteArray()
 		if not bytes.is_empty():
 			var image := Image.new()
 			if image.load_png_from_buffer(bytes) == OK:

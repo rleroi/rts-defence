@@ -556,15 +556,23 @@ func describe_wave(index: int) -> String:
 ## What one gate sends in a wave, such as "16 Grunt, 4 Flyer". Groups without a
 ## gate are shared out over all gates, so their numbers are per gate and rounded.
 func describe_gate(wave: int, gate_index: int) -> String:
-	if wave < 0 or wave >= waves.size():
-		return ""
 	var parts: Array[String] = []
+	for group in gate_groups(wave, gate_index):
+		parts.append("%d %s" % [group.count, enemy_defs.get(group.type, {}).get("name", group.type)])
+	return ", ".join(parts)
+
+
+## What one gate sends in a wave: [{ type, count }].
+func gate_groups(wave: int, gate_index: int) -> Array[Dictionary]:
+	var groups: Array[Dictionary] = []
+	if wave < 0 or wave >= waves.size():
+		return groups
 	for group in waves[wave]:
 		if group.gate >= 0 and group.gate != gate_index:
 			continue
 		var count: int = group.count if group.gate >= 0 else int(ceil(float(group.count) / maxi(gates.size(), 1)))
-		parts.append("%d %s" % [count, enemy_defs.get(group.type, {}).get("name", group.type)])
-	return ", ".join(parts)
+		groups.append({"type": group.type, "count": count})
+	return groups
 
 
 ## Rating after a victory: 3 stars with at least 80% of the Keep left, 2 with 40%, else 1.

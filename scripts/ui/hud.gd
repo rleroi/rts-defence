@@ -27,6 +27,9 @@ const LOSS_COLOR := Color("e0735a")
 const RESOURCE_COLORS := {"gold": Color("ffd24a"), "wood": Color("b5803c"), "stone": Color("c4c8ce"), "iron": Color("7f93a8"), "food": Color("e07a4a")}
 const KEEP_FULL := Color("4fd65a")
 const KEEP_LOW := Color("e0392b")
+## Where the trough sits inside the health bar frame art, as shares of its size.
+const KEEP_TROUGH := Rect2(0.175, 0.3, 0.69, 0.4)
+const KEEP_ART_WIDTH := 210.0
 
 var active_group := ""
 var minimap: Minimap
@@ -42,9 +45,13 @@ var _wave_value: Label
 var _keep_value: Label
 var _keep_bar: ProgressBar
 var _keep_fill: StyleBoxFlat
+var _keep_art_fill: TextureRect
 var _amounts: Dictionary = {}
 var _rates: Dictionary = {}
 var _trade: GridContainer
+var _wave_panel: PanelContainer
+var _wave_rows: VBoxContainer
+var _wave_shown := ""
 var _flash_left := 0.0
 var _menu_buttons: Dictionary = {}
 var _groups: Array[String] = []
@@ -60,6 +67,16 @@ func _init() -> void:
 	_status = _make_label(15)
 	_status.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE)
 	_status.position = Vector2(MARGIN + 4.0, 74.0)
+	# Who comes through which gate, with portraits; sits under the status lines.
+	_wave_panel = _make_panel()
+	_wave_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wave_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE)
+	_wave_panel.position = Vector2(MARGIN, 190.0)
+	add_child(_wave_panel)
+	_wave_rows = VBoxContainer.new()
+	_wave_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wave_rows.add_theme_constant_override("separation", 2)
+	_wave_panel.add_child(_wave_rows)
 	_banner = _make_label(56)
 	_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -147,9 +164,34 @@ func _build_centre() -> void:
 	var wave := _boxed(row, 90.0)
 	_small_title(wave, "Wave")
 	_wave_value = _big_value(wave)
-	var keep := _boxed(row, 170.0)
+	var keep := _boxed(row, 190.0)
 	_small_title(keep, "Keep health")
+	var frame_art := Icons.frame("health_frame")
+	var fill_art := Icons.frame("health_fill")
+	if frame_art != null and fill_art != null:
+		var art := TextureRect.new()
+		art.texture = frame_art
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_SCALE
+		art.custom_minimum_size = Vector2(KEEP_ART_WIDTH, KEEP_ART_WIDTH * frame_art.get_height() / frame_art.get_width())
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		keep.add_child(art)
+		_keep_art_fill = TextureRect.new()
+		_keep_art_fill.texture = fill_art
+		_keep_art_fill.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_keep_art_fill.stretch_mode = TextureRect.STRETCH_SCALE
+		_keep_art_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_keep_art_fill.anchor_left = KEEP_TROUGH.position.x
+		_keep_art_fill.anchor_top = KEEP_TROUGH.position.y
+		_keep_art_fill.anchor_bottom = KEEP_TROUGH.end.y
+		_keep_art_fill.anchor_right = KEEP_TROUGH.end.x
+		art.add_child(_keep_art_fill)
+		_keep_value = _make_label(14, art)
+		_keep_value.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_keep_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_keep_value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_keep_bar = ProgressBar.new()
+	_keep_bar.visible = _keep_art_fill == null
 	_keep_bar.show_percentage = false
 	_keep_bar.custom_minimum_size = Vector2(150.0, 24.0)
 	_keep_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -162,10 +204,11 @@ func _build_centre() -> void:
 	_keep_bar.add_theme_stylebox_override("background", back)
 	_keep_bar.add_theme_stylebox_override("fill", _keep_fill)
 	keep.add_child(_keep_bar)
-	_keep_value = _make_label(15, _keep_bar)
-	_keep_value.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_keep_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_keep_value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if _keep_art_fill == null:
+		_keep_value = _make_label(15, _keep_bar)
+		_keep_value.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_keep_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_keep_value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_start_button = Button.new()
 	_start_button.text = "Call wave now (Space)"
 	_start_button.focus_mode = Control.FOCUS_NONE
@@ -203,6 +246,11 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 	var share := float(simulation.keep_health) / maxf(float(simulation.max_keep_health), 1.0)
 	_keep_bar.value = share * 100.0
 	_keep_fill.bg_color = KEEP_LOW.lerp(KEEP_FULL, share)
+	if _keep_art_fill != null:
+		_keep_art_fill.anchor_right = KEEP_TROUGH.position.x + KEEP_TROUGH.size.x * share
+		_keep_art_fill.offset_right = 0.0
+		_keep_art_fill.visible = share > 0.0
+		_keep_art_fill.modulate = Color(1.0, 0.35, 0.3) if share < 0.34 else Color.WHITE
 	_keep_value.text = "%d / %d" % [simulation.keep_health, simulation.max_keep_health]
 
 	var lines: Array[String] = ["%s    Speed: %s" % [level_name, "paused" if paused else "%dx" % int(speed)]]
@@ -218,12 +266,8 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 		if simulation.hungry:
 			lines.append("  HUNGRY: half speed, no tax. Build farms")
 	var over := simulation.phase == Simulation.Phase.WON or simulation.phase == Simulation.Phase.LOST
+	_show_wave(simulation, routes, over)
 	if not over:
-		lines.append("")
-		lines.append("Next wave:" if simulation.phase == Simulation.Phase.BUILD else "This wave:")
-		for i in routes.size():
-			if routes[i].get("active", false):
-				lines.append("  %s gate: %s" % [simulation.gate_name(i), simulation.describe_gate(simulation.wave_index, i)])
 		for i in routes.size():
 			if routes[i].sealed or not routes[i].reachable:
 				lines.append("%s gate: %s" % [simulation.gate_name(i), _describe_route(routes[i])])
@@ -239,6 +283,44 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 		_banner.text = "VICTORY\n%s%s\nPress R to play again" % ["★".repeat(stars), "☆".repeat(3 - stars)]
 	elif simulation.phase == Simulation.Phase.LOST:
 		_banner.text = "THE KEEP HAS FALLEN\nPress R to try again"
+
+
+## Fills the wave panel: one row per gate the wave uses, a portrait and a count per enemy type.
+func _show_wave(simulation: Simulation, routes: Array, over: bool) -> void:
+	var active: Array[int] = []
+	for i in routes.size():
+		if routes[i].get("active", false):
+			active.append(i)
+	_wave_panel.visible = not over and not active.is_empty()
+	var key := "%d %d %s" % [simulation.wave_index, simulation.phase, str(active)]
+	if key == _wave_shown or not _wave_panel.visible:
+		return
+	_wave_shown = key
+	for child in _wave_rows.get_children():
+		_wave_rows.remove_child(child)
+		child.queue_free()
+	var title := _make_label(13, _wave_rows)
+	title.text = "Next wave" if simulation.phase == Simulation.Phase.BUILD else "This wave"
+	title.add_theme_color_override("font_color", DIM_TEXT)
+	title.add_theme_constant_override("outline_size", 0)
+	for i in active:
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 4)
+		_wave_rows.add_child(row)
+		var gate := _make_label(15, row)
+		gate.text = simulation.gate_name(i)
+		gate.custom_minimum_size.x = 52.0
+		gate.add_theme_color_override("font_color", Color("ff8a6a"))
+		for group in simulation.gate_groups(simulation.wave_index, i):
+			var portrait := Icons.make("enemy_%s" % group.type, 34.0)
+			if portrait != null:
+				portrait.tooltip_text = simulation.enemy_defs.get(group.type, {}).get("name", group.type)
+				portrait.mouse_filter = Control.MOUSE_FILTER_PASS
+				row.add_child(portrait)
+			var count := _make_label(15, row)
+			count.text = ("%d" if portrait != null else "%d " + str(simulation.enemy_defs.get(group.type, {}).get("name", group.type))) % group.count
+			count.custom_minimum_size.x = 30.0
 
 
 ## Build menu, bottom left: a column of group tabs ("group" in the structure
@@ -286,7 +368,7 @@ func set_build_menu(structure_defs: Dictionary) -> void:
 		_type_group[type_id] = group_name
 		var number: int = _group_types[group_name].size()
 		var card := _menu_button("", type_group, 14)
-		card.custom_minimum_size = Vector2(116.0, 140.0)
+		card.custom_minimum_size = Vector2(122.0, 158.0)
 		card.pressed.connect(func(): structure_selected.emit(type_id))
 		card.tooltip_text = _tooltip(def)
 		_fill_card(card, number, type_id, def)
@@ -300,7 +382,7 @@ func set_build_menu(structure_defs: Dictionary) -> void:
 func _fill_card(card: Button, number: int, type_id: String, def: Dictionary) -> void:
 	var face := VBoxContainer.new()
 	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
+	face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 13)
 	face.alignment = BoxContainer.ALIGNMENT_CENTER
 	face.add_theme_constant_override("separation", 3)
 	card.add_child(face)
@@ -384,6 +466,14 @@ func _menu_button(text: String, group: ButtonGroup, font_size: int) -> Button:
 	button.button_group = group
 	button.focus_mode = Control.FOCUS_NONE
 	button.add_theme_font_size_override("font_size", font_size)
+	var plain := Icons.frame("button")
+	var selected := Icons.frame("button_selected")
+	if plain != null and selected != null:
+		button.add_theme_stylebox_override("normal", _texture_style(plain, 16, 6, 0, Color(0.8, 0.8, 0.8)))
+		button.add_theme_stylebox_override("hover", _texture_style(plain, 16, 6, 0, Color(1.25, 1.25, 1.25)))
+		for state in ["pressed", "hover_pressed"]:
+			button.add_theme_stylebox_override(state, _texture_style(selected, 20, 6, 4, Color.WHITE))
+		return button
 	var chosen := StyleBoxFlat.new()
 	chosen.bg_color = Color(ACCENT_COLOR, 0.35)
 	chosen.border_color = ACCENT_COLOR
@@ -392,6 +482,17 @@ func _menu_button(text: String, group: ButtonGroup, font_size: int) -> Button:
 	chosen.set_content_margin_all(6)
 	button.add_theme_stylebox_override("pressed", chosen)
 	return button
+
+
+## Nine-slice style from frame art. `grow` lets a glow spill outside the control.
+func _texture_style(texture: Texture2D, slice: int, content: int, grow: int, tint: Color) -> StyleBoxTexture:
+	var style := StyleBoxTexture.new()
+	style.texture = texture
+	style.set_texture_margin_all(slice)
+	style.set_content_margin_all(content)
+	style.set_expand_margin_all(grow)
+	style.modulate_color = tint
+	return style
 
 
 ## Short price label such as "60g 30w".
@@ -474,6 +575,11 @@ static func _thousands(value: int) -> String:
 
 
 func _make_panel() -> PanelContainer:
+	var art := Icons.frame("panel")
+	if art != null:
+		var framed := PanelContainer.new()
+		framed.add_theme_stylebox_override("panel", _texture_style(art, 22, 12, 0, Color(1.0, 1.0, 1.0, 0.96)))
+		return framed
 	var style := StyleBoxFlat.new()
 	style.bg_color = PANEL_COLOR
 	style.border_color = BORDER_COLOR

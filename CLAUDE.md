@@ -31,7 +31,7 @@ Top-down maze and trap defense game. Godot 4, GDScript. Milestones: setup, grid 
 - Where enemies make poor progress (corner and lane bugs): `godot --headless --path . --script tests/stall_check.gd -- [barricades]`. Healthy is well under 1% stalled samples and every wave cleared.
 - Mouse, drag, hotkeys and menu clicks through the real scene, no window: `godot --headless --path . --script tests/input_check.gd`
 - Prefer the headless tools while the owner is playing: `tests/screenshot.gd` opens a window and takes focus.
-- Recut HUD icons from the generated sheets in `assets/placeholder/source/` (boxes are in the script): `godot --headless --path . --script tools/cut_placeholder_icons.gd [-- /absolute/contact_sheet.png]`. Icons are named after the resource, the structure type id or `tab_<group>`; `scripts/ui/icons.gd` loads them and the HUD falls back to colour blocks when one is missing.
+- Recut HUD icons from the generated sheets in `assets/placeholder/source/` (boxes are in the script): `godot --headless --path . --script tools/cut_placeholder_icons.gd [-- /absolute/contact_sheet.png]`. Sheets a and b have a grey background that the tool keys out; c (frames) and d (structures, enemy portraits) have real transparency and are only trimmed and scaled. Icons are named after the resource, the structure type id, `enemy_<type id>` or `tab_<group>`; frames are `placeholder_frame_<name>.png`; `scripts/ui/icons.gd` loads them and the HUD falls back to colour blocks when one is missing.
 - Run tests: `godot --headless --path . --script tests/run_tests.gd` (exit code 1 on failure)
 
 ## Layout

@@ -2,6 +2,8 @@ extends SceneTree
 ## Cuts placeholder icons out of the owner's generated UI sheets and removes the
 ## grey sheet background. Writes assets/placeholder/placeholder_icon_<name>.png.
 ##   godot --headless --path . --script tools/cut_placeholder_icons.gd [-- /absolute/contact_sheet.png]
+## Also cuts frames from sheet c, which has real transparency, into placeholder_frame_<name>.png:
+## trimmed to the drawn pixels and scaled down to HUD size.
 ## Boxes are [sheet, left, top, right, bottom] in sheet pixels. The optional
 ## contact sheet shows every icon on a dark background for checking the cuts.
 
@@ -12,13 +14,42 @@ const ICONS := {
 	"iron": ["a", 403, 244, 524, 336], "food": ["a", 532, 238, 652, 336],
 	"stone_wall": ["a", 16, 356, 144, 490], "barricade": ["a", 158, 376, 302, 474], "archer_post": ["a", 324, 350, 430, 492],
 	"ballista": ["a", 472, 352, 584, 492], "mortar": ["a", 602, 366, 740, 488],
-	"spike_trap": ["a", 10, 500, 152, 610], "fire_vent": ["a", 158, 486, 304, 612], "snare": ["a", 600, 496, 744, 610],
-	"tar_pit": ["a", 750, 500, 892, 612], "swing_log": ["a", 1196, 488, 1334, 618],
-	"market": ["a", 12, 622, 148, 748], "quarry": ["a", 172, 622, 302, 748], "woodcutter": ["a", 308, 622, 452, 748],
-	"iron_mine": ["a", 466, 622, 588, 748], "house": ["a", 602, 622, 748, 748],
-	"arrow_slits": ["b", 164, 322, 242, 420], "farm": ["b", 972, 318, 1078, 420],
+	"spike_trap": ["a", 10, 500, 152, 610], "fire_vent": ["a", 158, 486, 304, 612], 
+	"swing_log": ["a", 1196, 488, 1334, 618],
+	"quarry": ["a", 172, 622, 302, 748],
+	"house": ["a", 602, 622, 748, 748],
+	"farm": ["b", 972, 318, 1078, 420],
 	"tab_walls": ["b", 586, 78, 720, 214], "tab_traps": ["b", 734, 78, 868, 214], "tab_towers": ["b", 880, 78, 1014, 214], "tab_economy": ["b", 1028, 78, 1162, 214],
 	"hourglass": ["a", 770, 124, 848, 234], "swords": ["a", 866, 126, 974, 232], "skull": ["a", 978, 118, 1092, 234],
+}
+## Frames: [sheet, left, top, right, bottom, scale]. Boxes are generous; the cut is trimmed.
+const FRAME_TARGET := "res://assets/placeholder/placeholder_frame_%s.png"
+const FRAMES := {
+	"panel": ["c", 20, 20, 350, 350, 0.4], "panel_selected": ["c", 360, 15, 705, 355, 0.4],
+	"bar": ["c", 20, 372, 660, 548, 0.4], "button": ["c", 688, 378, 856, 546, 0.5], "button_selected": ["c", 862, 366, 1058, 560, 0.5],
+	"health_frame": ["c", 15, 575, 660, 700, 0.5], "health_fill": ["c", 110, 722, 585, 785, 0.5],
+	"banner": ["c", 660, 580, 870, 832, 0.5], "minimap": ["c", 875, 570, 1125, 832, 0.5],
+}
+## Icons from sheets with real transparency: [sheet, left, top, right, bottom, scale]. Trimmed like frames.
+## These replace same-named cuts from the grey sheets.
+const CLEAR_ICONS := {
+	"tar_pit": ["d", 0, 0, 280, 310, 0.5],
+	"snare": ["d", 280, 0, 558, 310, 0.5],
+	"iron_mine": ["d", 558, 0, 834, 310, 0.5],
+	"market": ["d", 834, 0, 1115, 310, 0.5],
+	"woodcutter": ["d", 1115, 0, 1395, 310, 0.5],
+	"arrow_slits": ["d", 1395, 0, 1672, 310, 0.5],
+	"enemy_grunt": ["d", 0, 310, 280, 600, 0.5],
+	"enemy_runner": ["d", 280, 310, 558, 600, 0.5],
+	"enemy_brute": ["d", 558, 310, 834, 600, 0.5],
+	"enemy_sapper": ["d", 834, 310, 1115, 600, 0.5],
+	"enemy_flyer": ["d", 1115, 310, 1395, 600, 0.5],
+	"enemy_scuttler": ["d", 1395, 310, 1672, 600, 0.5],
+	"enemy_shieldbearer": ["d", 0, 600, 280, 941, 0.5],
+	"enemy_shaman": ["d", 280, 600, 558, 941, 0.5],
+	"enemy_brood_mother": ["d", 558, 600, 834, 941, 0.5],
+	"enemy_ram": ["d", 834, 600, 1115, 941, 0.5],
+	"enemy_warlord": ["d", 1115, 600, 1395, 941, 0.5],
 }
 ## Sheet background: grey (little colour) and of middling brightness.
 const MAX_SATURATION := 0.17
@@ -41,9 +72,34 @@ func _init() -> void:
 		image.save_png(TARGET % icon_name)
 		cut[icon_name] = image
 	print("wrote %d icons" % cut.size())
+	var trimmed := {}
+	for frame_name: String in FRAMES:
+		trimmed[FRAME_TARGET % frame_name] = FRAMES[frame_name]
+	for icon_name: String in CLEAR_ICONS:
+		trimmed[TARGET % icon_name] = CLEAR_ICONS[icon_name]
+	for frame_name: String in trimmed:
+		var box: Array = trimmed[frame_name]
+		if not sheets.has(box[0]):
+			var sheet := Image.new()
+			sheet.load_png_from_buffer(FileAccess.get_file_as_bytes(SOURCE % box[0]))
+			sheet.convert(Image.FORMAT_RGBA8)
+			sheets[box[0]] = sheet
+		var image: Image = sheets[box[0]].get_region(Rect2i(box[1], box[2], box[3] - box[1], box[4] - box[2]))
+		# Drop faint leftovers so they do not widen the trim.
+		for y in image.get_height():
+			for x in image.get_width():
+				var color := image.get_pixel(x, y)
+				if color.a < 0.12:
+					image.set_pixel(x, y, Color(color.r, color.g, color.b, 0.0))
+		image = image.get_region(image.get_used_rect())
+		var middle := image.get_pixel(image.get_width() / 2, image.get_height() / 2).a
+		image.resize(int(round(image.get_width() * box[5])), int(round(image.get_height() * box[5])), Image.INTERPOLATE_LANCZOS)
+		image.save_png(frame_name)
+		print("%-70s %dx%d  centre alpha %.2f" % [frame_name, image.get_width(), image.get_height(), middle])
+		cut[frame_name] = image
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
-		var contact := Image.create(1200, 640, false, Image.FORMAT_RGBA8)
+		var contact := Image.create(1200, 1300, false, Image.FORMAT_RGBA8)
 		contact.fill(Color("20242c"))
 		var at := Vector2i(8, 8)
 		for icon_name: String in cut:
