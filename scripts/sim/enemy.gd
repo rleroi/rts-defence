@@ -6,6 +6,8 @@ var id := 0
 var type_id := ""
 ## Index of the spawn gate this enemy came from; it follows that gate's route.
 var gate := 0
+## Where in the crowd this enemy likes to walk: -1 and 1 are the two edges, 0 is on the line.
+var lane := 0.0
 var def: Dictionary = {}
 var hp := 1.0
 var max_hp := 1.0

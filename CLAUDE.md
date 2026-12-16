@@ -7,8 +7,9 @@ Top-down maze and trap defense game. Godot 4, GDScript. Milestones: setup, grid 
 - Feel: trap-defense planning plus castle walls plus horde survival. Only building is tile based; enemies move freely as a crowd, never one per tile.
 - Maps are large (level 1 is 110x70) with room for RTS-style economy. Main roads are 4 to 5 cells wide or open fields.
 - The stronghold (Keep) always sits in the middle of the map; enemies come from several spawn gates (mountain passes) on the edges.
-- One route per gate, shown as one animated line. Every enemy from that gate follows it; a crowd never forks around an obstacle (`scripts/core/gate_route.gd`). Enemies knocked off the route fall back to the shared flow field.
+- One route per gate, shown as one animated line. The line decides which side of each obstacle and which turn the crowd takes; enemies spread a few cells to either side of it in the open and need not walk on it. A crowd never forks around an obstacle (`scripts/core/gate_route.gd`). Enemies knocked off the route fall back to the shared flow field.
 - Hordes should grow large over time, so keep the enemy step loop cheap.
+- Economy is light: gold from kills; wood and stone from sawmills and quarries on resource sites, delivered when a wave is cleared.
 - Full block is allowed: sealed-in enemies break player structures. Level terrain is never breakable and must look clearly different from player structures.
 
 ## Commands

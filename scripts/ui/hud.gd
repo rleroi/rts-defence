@@ -8,7 +8,7 @@ signal start_wave_pressed
 signal structure_selected(type_id: String)
 
 const FLASH_SECONDS := 2.0
-const HELP_TEXT := "Left mouse: build (drag to paint)   Right mouse: sell   1-9: pick structure   Space: start wave / pause   [ ]: speed   WASD: pan   Q/E: rotate   Wheel: zoom   R: restart"
+const HELP_TEXT := "Left mouse: build (drag to paint)   Right mouse: sell   F: repair   G: repair all   1-9: pick structure   Space: start wave / pause   [ ]: speed   WASD: pan   Q/E: rotate   Wheel: zoom   R: restart"
 
 var _status: Label
 var _help: Label
@@ -65,7 +65,14 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 		_:
 			lines.append("All %d waves done" % wave_count if simulation.phase == Simulation.Phase.WON else "Wave %d of %d" % [simulation.wave_index + 1, wave_count])
 	lines.append("Keep: %d / %d" % [simulation.keep_health, simulation.max_keep_health])
-	lines.append("Gold: %d" % simulation.gold)
+	var income := simulation.income_per_wave()
+	var owned: Array[String] = []
+	for resource in Simulation.RESOURCES:
+		var text := "%s: %d" % [resource.capitalize(), simulation.stock[resource]]
+		if income.has(resource):
+			text += " (+%d per wave)" % income[resource]
+		owned.append(text)
+	lines.append("   ".join(owned))
 	lines.append("Speed: %s" % ("paused" if paused else "%dx" % int(speed)))
 	for i in routes.size():
 		lines.append("Gate %d: %s" % [i + 1, _describe_route(routes[i])])
@@ -93,15 +100,24 @@ func set_build_menu(structure_defs: Dictionary) -> void:
 	for type_id: String in structure_defs:
 		var def: Dictionary = structure_defs[type_id]
 		var button := Button.new()
-		button.text = "%d  %s  %dg" % [number, def.get("name", type_id), int(def.get("cost", {}).get("gold", 0))]
+		button.text = "%d  %s  %s" % [number, def.get("name", type_id), price_text(def.get("cost", {}))]
 		button.toggle_mode = true
 		button.button_group = group
 		button.focus_mode = Control.FOCUS_NONE
-		button.add_theme_font_size_override("font_size", 18)
+		button.add_theme_font_size_override("font_size", 16)
 		button.pressed.connect(func(): structure_selected.emit(type_id))
 		_menu.add_child(button)
 		_menu_buttons[type_id] = button
 		number += 1
+
+
+## Short price label such as "60g 30w".
+static func price_text(cost: Dictionary) -> String:
+	var parts: Array[String] = []
+	for resource in Simulation.RESOURCES:
+		if int(cost.get(resource, 0)) > 0:
+			parts.append("%d%s" % [int(cost[resource]), resource[0]])
+	return " ".join(parts) if not parts.is_empty() else "free"
 
 
 func set_selected(type_id: String) -> void:

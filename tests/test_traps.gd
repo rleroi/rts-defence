@@ -114,5 +114,7 @@ func test_real_data_files() -> void:
 	for route in sim.routes():
 		check(route.reachable and not route.sealed, "every gate starts with an open route")
 	for type_id in sim.structure_defs:
-		check(sim.gold_cost(type_id) > 0, "%s has a gold cost" % type_id)
+		check(not sim.cost_of(type_id).is_empty(), "%s has a price" % type_id)
+		for resource in sim.cost_of(type_id):
+			check(Simulation.RESOURCES.has(resource), "%s is priced in a known resource" % type_id)
 	done()

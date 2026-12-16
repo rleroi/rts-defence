@@ -9,7 +9,7 @@ extends RefCounted
 const Grid = preload("res://scripts/core/grid.gd")
 
 
-## Returns { error, name, gold, keep_health, grid, wave_lines }. error is empty on success.
+## Returns { error, name, gold, wood, stone, keep_health, grid, wave_lines }. error is empty on success.
 static func load_level(path: String) -> Dictionary:
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
@@ -51,6 +51,8 @@ static func parse_level(text: String) -> Dictionary:
 		"error": "",
 		"name": header.get("name", "Unnamed"),
 		"gold": int(header.get("gold", "0")),
+		"wood": int(header.get("wood", "0")),
+		"stone": int(header.get("stone", "0")),
 		"keep_health": int(header.get("keep_health", "20")),
 		"grid": parsed.grid,
 		"wave_lines": wave_lines,

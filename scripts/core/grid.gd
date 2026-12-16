@@ -84,7 +84,12 @@ func place_error(cell: Vector2i, def: Dictionary) -> String:
 	if structures.has(cell):
 		return "Cell already occupied"
 	var terrain := get_terrain(cell)
-	if def.get("placement", "floor") == "rock":
+	var placement: String = def.get("placement", "floor")
+	if placement == "wood":
+		return "" if terrain == Terrain.RESOURCE_WOOD else "Must be built on a wood site"
+	if placement == "stone":
+		return "" if terrain == Terrain.RESOURCE_STONE else "Must be built on a stone site"
+	if placement == "rock":
 		if terrain != Terrain.ROCK:
 			return "Must be mounted on rock"
 		for offset in NEIGHBORS:
@@ -168,3 +173,11 @@ func gates() -> Array[Array]:
 		gate.sort()
 		result.append(gate)
 	return result
+
+
+## Restores the structure in this cell to full health.
+func repair(cell: Vector2i) -> void:
+	var structure = structures.get(cell)
+	if structure != null:
+		structure.hp = structure.max_hp
+		structure_damaged.emit(cell)

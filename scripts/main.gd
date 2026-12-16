@@ -131,6 +131,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				speed = SPEEDS[mini(SPEEDS.find(speed) + 1, SPEEDS.size() - 1)]
 			KEY_R:
 				get_tree().reload_current_scene()
+			KEY_F:
+				var cell := _mouse_cell()
+				var price := Hud.price_text(sim.repair_cost(cell))
+				var error := sim.try_repair(cell)
+				_hud.flash(error if error != "" else "Repaired for %s" % price)
+			KEY_G:
+				var count := sim.repair_all()
+				_hud.flash("Repaired %d structure%s" % [count, "" if count == 1 else "s"] if count > 0 else "Nothing repaired")
 			_:
 				var number: int = event.physical_keycode - KEY_1
 				var types := structure_defs.keys()

@@ -16,7 +16,7 @@ func _process(_delta: float) -> bool:
 	_frames += 1
 	var args := OS.get_cmdline_user_args()
 	if _frames == 5:
-		_main.sim.gold = 5000
+		_main.sim.stock = {"gold": 5000, "wood": 5000, "stone": 5000}
 		# Funnel the east and west entrances of the plain down to one cell each.
 		var last_road_row := 37 if args.has("sealed") else 36
 		for y in range(33, last_road_row + 1):

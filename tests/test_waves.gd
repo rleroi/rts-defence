@@ -194,3 +194,17 @@ func test_enemy_off_route_still_finds_keep() -> void:
 	check_eq(sim.keep_health, 19, "enemy walked around")
 	check_eq(sim.grid.structure_at(Vector2i(4, 1)).hp, 100.0, "barricade untouched")
 	done()
+
+
+func test_no_enemy_gets_stuck_on_level_one() -> void:
+	var data := preload("res://scripts/core/data.gd")
+	var level := LevelLoader.load_level("res://data/levels/level_01.txt")
+	level.keep_health = 1000
+	var sim := Simulation.new(level, data.load_json("res://data/structures.json"), data.load_json("res://data/enemies.json"))
+	# Wave 4 uses all four gates: 70 grunts and 30 runners (1 damage each), 6 brutes (4 each).
+	sim.wave_index = 3
+	sim.start_wave()
+	var seconds := run_wave(sim, 240.0)
+	check(seconds > 0.0, "wave ends, %d enemies still walking" % sim.enemies.size())
+	check_eq(1000 - sim.keep_health, 124, "every enemy from every gate reached the stronghold")
+	done()

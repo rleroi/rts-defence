@@ -57,7 +57,8 @@ func test_first_level_loads() -> void:
 	check_eq(level.error, "", "level 1 loads")
 	if level.error != "":
 		return
-	check_eq(level.gold, 800, "starting gold")
+	check_eq(level.gold, 500, "starting gold")
+	check_eq(level.wood, 200, "starting wood")
 	check_eq(level.grid.gates().size(), 4, "four spawn gates")
 	check_eq(level.grid.keep, Vector2i(level.grid.width / 2, level.grid.height / 2), "stronghold sits mid-map")
 	check(level.wave_lines.size() > 0, "has waves")

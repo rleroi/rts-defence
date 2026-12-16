@@ -22,6 +22,9 @@ signal routes_changed
 enum Phase { BUILD, WAVE, WON, LOST }
 
 const MID_WAVE_REFUND := 0.5
+## Repairing costs this share of the build price, scaled by the damage.
+const REPAIR_PRICE := 0.5
+const RESOURCES: Array[String] = ["gold", "wood", "stone"]
 ## Damaged structures change breach costs; refresh the fields at most this often.
 const FLOW_REFRESH_SECONDS := 0.5
 const SPAWN_SCATTER := 0.3
@@ -31,6 +34,8 @@ const TURN_RATE := 12.0
 const KEEP_REACH := 0.9
 ## Gap an enemy can strike across when breaking a structure.
 const ATTACK_REACH := 0.3
+## How strongly an enemy drifts sideways toward its own lane beside the line.
+const LANE_PULL := 0.5
 ## Fraction of their combined radius two enemies may overlap before pushing apart.
 const CROWD_SPACING := 0.9
 
@@ -38,7 +43,13 @@ var grid: Grid
 var flow: FlowField
 var structure_defs: Dictionary = {}
 var enemy_defs: Dictionary = {}
-var gold := 0
+## What the player owns, per resource in RESOURCES.
+var stock := {"gold": 0, "wood": 0, "stone": 0}
+var gold: int:
+	get:
+		return stock.gold
+	set(value):
+		stock.gold = value
 var keep_health := 0
 var max_keep_health := 0
 var phase: int = Phase.BUILD
@@ -64,7 +75,8 @@ func _init(level: Dictionary, structures: Dictionary, enemy_types: Dictionary, r
 	grid = level.grid
 	structure_defs = structures
 	enemy_defs = enemy_types
-	gold = int(level.get("gold", 0))
+	for resource in RESOURCES:
+		stock[resource] = int(level.get(resource, 0))
 	max_keep_health = int(level.get("keep_health", 20))
 	keep_health = max_keep_health
 	_rng.seed = rng_seed
@@ -96,8 +108,21 @@ func routes() -> Array[Dictionary]:
 
 # --- Building ---------------------------------------------------------------
 
+## Build price of a structure type: { resource: amount }.
+func cost_of(type_id: String) -> Dictionary:
+	return structure_defs.get(type_id, {}).get("cost", {})
+
+
 func gold_cost(type_id: String) -> int:
-	return int(structure_defs.get(type_id, {}).get("cost", {}).get("gold", 0))
+	return int(cost_of(type_id).get("gold", 0))
+
+
+## The first resource the player is short of for this price, or "" when affordable.
+func missing_resource(cost: Dictionary) -> String:
+	for resource in RESOURCES:
+		if stock[resource] < int(cost.get(resource, 0)):
+			return resource
+	return ""
 
 
 ## Empty string when the structure can be built now, otherwise the reason it cannot.
@@ -113,8 +138,9 @@ func place_error(cell: Vector2i, type_id: String) -> String:
 		for enemy in enemies:
 			if _distance_to_cell(enemy.pos, cell) < enemy.radius:
 				return "Enemies in the way"
-	if gold < gold_cost(type_id):
-		return "Not enough gold"
+	var missing := missing_resource(cost_of(type_id))
+	if missing != "":
+		return "Not enough %s" % missing
 	return ""
 
 
@@ -123,28 +149,99 @@ func try_place(cell: Vector2i, type_id: String) -> String:
 	var error := place_error(cell, type_id)
 	if error != "":
 		return error
-	gold -= gold_cost(type_id)
+	_pay(cost_of(type_id))
 	grid.place(cell, type_id, structure_defs[type_id])
 	state_changed.emit()
 	return ""
 
 
-## Full refund between waves, partial refund while a wave runs.
-func sell_value(cell: Vector2i) -> int:
+## What selling returns: the full price between waves, part of it while a wave
+## runs, and in both cases less for a damaged structure.
+func sell_value(cell: Vector2i) -> Dictionary:
+	var value := {}
 	var structure = grid.structure_at(cell)
 	if structure == null:
-		return 0
-	var cost := gold_cost(structure.type)
-	return cost if phase == Phase.BUILD else int(cost * MID_WAVE_REFUND)
+		return value
+	var share := clampf(structure.hp / structure.max_hp, 0.0, 1.0)
+	if phase != Phase.BUILD:
+		share *= MID_WAVE_REFUND
+	var cost := cost_of(structure.type)
+	for resource in cost:
+		value[resource] = int(float(cost[resource]) * share)
+	return value
 
 
 func try_sell(cell: Vector2i) -> bool:
 	if phase == Phase.WON or phase == Phase.LOST or grid.structure_at(cell) == null:
 		return false
-	gold += sell_value(cell)
+	var value := sell_value(cell)
+	for resource in value:
+		stock[resource] += value[resource]
 	grid.remove(cell)
 	state_changed.emit()
 	return true
+
+
+## Price of bringing the structure in this cell back to full health.
+func repair_cost(cell: Vector2i) -> Dictionary:
+	var price := {}
+	var structure = grid.structure_at(cell)
+	if structure == null or structure.hp >= structure.max_hp:
+		return price
+	var damage := 1.0 - clampf(structure.hp / structure.max_hp, 0.0, 1.0)
+	var cost := cost_of(structure.type)
+	for resource in cost:
+		price[resource] = int(ceil(float(cost[resource]) * damage * REPAIR_PRICE))
+	return price
+
+
+## Repairs and pays. Returns "" on success, otherwise the reason it failed.
+func try_repair(cell: Vector2i) -> String:
+	var structure = grid.structure_at(cell)
+	if structure == null:
+		return "Nothing to repair here"
+	if structure.hp >= structure.max_hp:
+		return "Not damaged"
+	var price := repair_cost(cell)
+	var missing := missing_resource(price)
+	if missing != "":
+		return "Not enough %s to repair" % missing
+	_pay(price)
+	grid.repair(cell)
+	_refresh_flow()
+	state_changed.emit()
+	return ""
+
+
+## Repairs every damaged structure the player can pay for. Returns how many.
+func repair_all() -> int:
+	var repaired := 0
+	for cell: Vector2i in grid.structures.keys():
+		var structure: Dictionary = grid.structures[cell]
+		if structure.hp >= structure.max_hp or missing_resource(repair_cost(cell)) != "":
+			continue
+		_pay(repair_cost(cell))
+		grid.repair(cell)
+		repaired += 1
+	if repaired > 0:
+		_refresh_flow()
+		state_changed.emit()
+	return repaired
+
+
+## What all resource buildings together deliver when a wave is cleared.
+func income_per_wave() -> Dictionary:
+	var income := {}
+	for structure: Dictionary in grid.structures.values():
+		var produces: Dictionary = structure.def.get("produces", {})
+		for resource in produces:
+			income[resource] = int(income.get(resource, 0)) + int(produces[resource])
+	return income
+
+
+func _pay(cost: Dictionary) -> void:
+	for resource in cost:
+		stock[resource] -= int(cost[resource])
 
 
 ## Cells a ranged structure of this type would cover from this cell.
@@ -213,6 +310,11 @@ func step(delta: float) -> void:
 		state_changed.emit()
 	elif _pending.is_empty() and enemies.is_empty():
 		wave_index += 1
+		var income := income_per_wave()
+		for resource in income:
+			stock[resource] += income[resource]
+		if _flow_dirty:
+			_refresh_flow()
 		phase = Phase.WON if wave_index >= waves.size() else Phase.BUILD
 		state_changed.emit()
 
@@ -227,6 +329,7 @@ func _spawn(type_id: String, gate_index: int) -> void:
 	var scatter := Vector2(_rng.randf_range(-SPAWN_SCATTER, SPAWN_SCATTER), _rng.randf_range(-SPAWN_SCATTER, SPAWN_SCATTER))
 	var enemy := Enemy.new(_spawn_count, type_id, enemy_defs[type_id], Vector2(cell) + Vector2(0.5, 0.5) + scatter)
 	enemy.gate = gate_index
+	enemy.lane = _rng.randf_range(-1.0, 1.0)
 	_spawn_count += 1
 	enemies.append(enemy)
 	enemy_spawned.emit(enemy)
@@ -247,8 +350,10 @@ func _step_enemy(enemy: Enemy, delta: float) -> bool:
 		return true
 	# Follow the gate's shared route. Off that route (after the player rebuilt, or
 	# when walled in) take the shortest open way; only a sealed-in enemy breaks things.
-	var next: Vector2i = gate_routes[enemy.gate].next(cell)
-	if next == Grid.INVALID_CELL:
+	var shared: GateRoute = gate_routes[enemy.gate]
+	var next: Vector2i = shared.next(cell)
+	var on_shared_route := next != Grid.INVALID_CELL
+	if not on_shared_route:
 		next = flow.next_cell(cell, not flow.has_solid_route(cell))
 	var heading := Vector2.ZERO
 	if next != cell:
@@ -262,6 +367,8 @@ func _step_enemy(enemy: Enemy, delta: float) -> bool:
 			heading = (Vector2(next) + Vector2(0.5, 0.5) - enemy.pos).normalized()
 		else:
 			heading = Vector2(next - cell).normalized()
+			if on_shared_route:
+				heading = _drift_to_lane(enemy, shared, cell, heading)
 	var pace := enemy.speed
 	var underfoot = grid.structure_at(cell)
 	if underfoot != null and underfoot.def.has("slow"):
@@ -269,6 +376,21 @@ func _step_enemy(enemy: Enemy, delta: float) -> bool:
 	enemy.vel = enemy.vel.lerp(heading * pace, minf(1.0, TURN_RATE * delta))
 	enemy.pos += enemy.vel * delta
 	return false
+
+
+## In the open, enemies spread out beside the line instead of walking on it:
+## each drifts toward its own lane, as long as the cell on that side is open
+## and still within the lane width.
+func _drift_to_lane(enemy: Enemy, shared: GateRoute, cell: Vector2i, heading: Vector2) -> Vector2:
+	var have := shared.offset(cell)
+	var drift := clampf(enemy.lane * GateRoute.LANE - have, -1.0, 1.0)
+	if absf(drift) < 0.05 or not shared.runs_forward(cell):
+		return heading
+	var sideways := Vector2(-heading.y, heading.x) * signf(drift)
+	var side_cell := cell + Vector2i(roundi(sideways.x), roundi(sideways.y))
+	if not shared.runs_forward(side_cell) or absf(shared.offset(side_cell, INF)) > GateRoute.LANE:
+		return heading
+	return (heading + sideways * absf(drift) * LANE_PULL).normalized()
 
 
 ## Overlapping enemies push each other apart.
