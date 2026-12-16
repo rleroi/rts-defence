@@ -8,6 +8,7 @@ extends CanvasLayer
 
 const Simulation = preload("res://scripts/sim/simulation.gd")
 const Minimap = preload("res://scripts/ui/minimap.gd")
+const Icons = preload("res://scripts/ui/icons.gd")
 
 signal start_wave_pressed
 signal structure_selected(type_id: String)
@@ -97,26 +98,30 @@ func _build_resource_bar() -> void:
 	add_child(panel)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 22)
+	row.add_theme_constant_override("separation", 12)
 	panel.add_child(row)
 	for resource in Simulation.RESOURCES:
 		var cell := HBoxContainer.new()
 		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cell.add_theme_constant_override("separation", 8)
+		cell.add_theme_constant_override("separation", 5)
 		cell.tooltip_text = resource.capitalize()
 		row.add_child(cell)
-		var swatch := ColorRect.new()
-		swatch.color = RESOURCE_COLORS.get(resource, Color.WHITE)
-		swatch.custom_minimum_size = Vector2(16.0, 16.0)
-		swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cell.add_child(swatch)
+		var icon := Icons.make(resource, 32.0)
+		if icon != null:
+			cell.add_child(icon)
+		else:
+			var swatch := ColorRect.new()
+			swatch.color = RESOURCE_COLORS.get(resource, Color.WHITE)
+			swatch.custom_minimum_size = Vector2(16.0, 16.0)
+			swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			cell.add_child(swatch)
 		var column := VBoxContainer.new()
 		column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		column.add_theme_constant_override("separation", -2)
 		cell.add_child(column)
 		var amount := _make_label(20, column)
-		amount.custom_minimum_size.x = 64.0
+		amount.custom_minimum_size.x = 54.0
 		var rate := _make_label(12, column)
 		rate.add_theme_constant_override("outline_size", 0)
 		_amounts[resource] = amount
@@ -136,17 +141,17 @@ func _build_centre() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 8)
 	column.add_child(row)
-	var timer := _boxed(row, 170.0)
+	var timer := _boxed(row, 140.0)
 	_timer_title = _small_title(timer, "Next wave in")
 	_timer_value = _big_value(timer)
-	var wave := _boxed(row, 110.0)
+	var wave := _boxed(row, 90.0)
 	_small_title(wave, "Wave")
 	_wave_value = _big_value(wave)
-	var keep := _boxed(row, 190.0)
+	var keep := _boxed(row, 170.0)
 	_small_title(keep, "Keep health")
 	_keep_bar = ProgressBar.new()
 	_keep_bar.show_percentage = false
-	_keep_bar.custom_minimum_size = Vector2(170.0, 24.0)
+	_keep_bar.custom_minimum_size = Vector2(150.0, 24.0)
 	_keep_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var back := StyleBoxFlat.new()
 	back.bg_color = Color(0.0, 0.0, 0.0, 0.6)
@@ -268,7 +273,10 @@ func set_build_menu(structure_defs: Dictionary) -> void:
 			_group_rows[group_name] = row
 			_group_types[group_name] = []
 			var tab := _menu_button(group_name, tab_group, 18)
-			tab.custom_minimum_size = Vector2(130.0, 34.0)
+			tab.custom_minimum_size = Vector2(150.0, 44.0)
+			tab.icon = Icons.find("tab_%s" % group_name.to_lower())
+			tab.expand_icon = true
+			tab.add_theme_constant_override("icon_max_width", 36)
 			tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			tab.tooltip_text = "Tab: next group"
 			tab.pressed.connect(func(): group_chosen.emit(group_name))
@@ -278,18 +286,18 @@ func set_build_menu(structure_defs: Dictionary) -> void:
 		_type_group[type_id] = group_name
 		var number: int = _group_types[group_name].size()
 		var card := _menu_button("", type_group, 14)
-		card.custom_minimum_size = Vector2(112.0, 132.0)
+		card.custom_minimum_size = Vector2(116.0, 140.0)
 		card.pressed.connect(func(): structure_selected.emit(type_id))
 		card.tooltip_text = _tooltip(def)
-		_fill_card(card, number, def)
+		_fill_card(card, number, type_id, def)
 		_group_rows[group_name].add_child(card)
 		_menu_buttons[type_id] = card
 	if not _groups.is_empty():
 		show_group(_groups[0])
 
 
-## Card face: hotkey number, a block in the structure's colour, name, price.
-func _fill_card(card: Button, number: int, def: Dictionary) -> void:
+## Card face: hotkey number, the structure's icon (or a block in its colour), name, price.
+func _fill_card(card: Button, number: int, type_id: String, def: Dictionary) -> void:
 	var face := VBoxContainer.new()
 	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
@@ -300,7 +308,13 @@ func _fill_card(card: Button, number: int, def: Dictionary) -> void:
 	key.text = str(number)
 	key.add_theme_color_override("font_color", DIM_TEXT)
 	key.add_theme_constant_override("outline_size", 0)
+	var icon := Icons.make(type_id, 68.0)
+	if icon != null:
+		icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		icon.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		face.add_child(icon)
 	var swatch := ColorRect.new()
+	swatch.visible = icon == null
 	swatch.color = Color(str(def.get("color", "b5803c")))
 	var side := 26.0 + 20.0 * clampf(float(def.get("width", 0.8)), 0.3, 1.0)
 	swatch.custom_minimum_size = Vector2(side, 14.0 + 26.0 * clampf(float(def.get("height", 0.5)), 0.1, 1.4) / 1.4)
