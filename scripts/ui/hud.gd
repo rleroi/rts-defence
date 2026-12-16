@@ -399,6 +399,10 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 			lines.append("Workers are hungry: half speed, no tax. Build farms")
 	if simulation.phase == Simulation.Phase.BUILD:
 		lines.append_array(simulation.wave_advice(simulation.wave_index))
+		var hint_at := int(simulation.rules.get("advice", {}).get("upgrade_hint_at", 0))
+		var upgradable := simulation.upgradable_count() if hint_at > 0 else 0
+		if upgradable >= hint_at and hint_at > 0:
+			lines.append("%d structures can be upgraded now: click one, or U over it (Shift+U: all alike)" % upgradable)
 	var over := simulation.phase == Simulation.Phase.WON or simulation.phase == Simulation.Phase.LOST
 	_show_wave(simulation, routes, over)
 	_status.text = "\n".join(lines)
@@ -754,7 +758,7 @@ func set_actions(actions: Array) -> void:
 			var button := Button.new()
 			button.focus_mode = Control.FOCUS_NONE
 			button.add_theme_font_size_override("font_size", 15)
-			button.icon = Icons.find("ui_%s" % action.id)
+			button.icon = Icons.find("ui_%s" % action.get("icon", action.id))
 			button.custom_minimum_size = Vector2(0.0, 38.0)
 			button.add_theme_constant_override("icon_max_width", 26)
 			_style_button(button)

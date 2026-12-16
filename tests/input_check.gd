@@ -230,6 +230,7 @@ func _process(_delta: float) -> bool:
 			_check(sim.grid.structures.size() == _count_before, "and builds nothing")
 			_check(_main._hud._actions.visible, "action buttons show")
 			_check(_main._hud._action_buttons["upgrade"].icon != null, "with their icons")
+			_check(not _main._hud._action_buttons.has("upgrade_all") or not _main._hud._action_buttons["upgrade_all"].visible, "no 'all alike' button for a single structure")
 			# Press now, release frames later with the pointer still: the HUD refreshes in between.
 			_press_at(_main._hud._action_buttons["upgrade"].get_global_rect().get_center(), true)
 		151, 152, 153:
@@ -265,6 +266,9 @@ func _process(_delta: float) -> bool:
 			_click_at(card.get_global_rect().get_center())
 		170:
 			_check(_main.selected_type == "barricade", "clicking a card takes the tool")
+			_move(Vector2i(78, 53))
+		171:
+			_check(_main._ghost.visible and _main._ghost.mesh != null, "the structure to build shows as a ghost under the pointer")
 			_click_at(_main._hud._menu_buttons["barricade"].get_global_rect().get_center())
 		172:
 			_check(_main.selected_type == "", "clicking the picked card puts it away too")

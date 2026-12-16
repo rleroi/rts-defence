@@ -156,7 +156,7 @@
 		"health": 700,
 		"armor": 4,
 		"structure_dps": 150,
-		"keep_damage": 8,
+		"keep_damage": 5,
 		"reward": 60,
 		"sapper": true,
 		"stun_immune": true,

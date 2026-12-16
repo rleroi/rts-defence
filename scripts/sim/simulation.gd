@@ -407,6 +407,27 @@ func upgrade_all_like(cell: Vector2i) -> int:
 	return count
 
 
+## How many structures share this one's type and level (itself included).
+func count_like(cell: Vector2i) -> int:
+	var model = grid.structure_at(cell)
+	if model == null:
+		return 0
+	var count := 0
+	for structure: Dictionary in grid.structures.values():
+		if structure.type == model.type and int(structure.get("level", 0)) == int(model.get("level", 0)):
+			count += 1
+	return count
+
+
+## How many structures could be upgraded right now, each on its own.
+func upgradable_count() -> int:
+	var count := 0
+	for cell: Vector2i in grid.structures:
+		if not next_upgrade(cell).is_empty() and upgrade_error(cell) == "":
+			count += 1
+	return count
+
+
 ## Everything paid for a structure: its build price plus the upgrades it has.
 func invested(structure: Dictionary) -> Dictionary:
 	var total: Dictionary = cost_of(structure.type).duplicate()

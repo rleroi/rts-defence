@@ -35,6 +35,8 @@ const ReplayLog = preload("res://scripts/replay_log.gd")
 const VacancyView = preload("res://scripts/view/vacancy_view.gd")
 const Models = preload("res://scripts/view/models.gd")
 const CURSOR_OK := Color(0.4, 1.0, 0.5, 0.45)
+const GHOST_OK := Color(0.6, 1.0, 0.65, 0.55)
+const GHOST_BAD := Color(1.0, 0.4, 0.35, 0.45)
 const CURSOR_IDLE := Color(1.0, 1.0, 1.0, 0.25)
 const CURSOR_BAD := Color(1.0, 0.3, 0.25, 0.45)
 const GATE_ACTIVE_COLOR := Color("ff5a3a")
@@ -63,6 +65,8 @@ var _replay: ReplayLog
 var _hud: Hud
 var _cursor: MeshInstance3D
 var _cursor_material: StandardMaterial3D
+var _ghost: MeshInstance3D
+var _ghost_material: StandardMaterial3D
 var _paint: int = Paint.NONE
 var _last_painted := Grid.INVALID_CELL
 var _routes: Array = []
@@ -453,11 +457,19 @@ func _mouse_cell() -> Vector2i:
 func _update_cursor(cell: Vector2i) -> void:
 	_cursor.visible = grid.in_bounds(cell)
 	if not _cursor.visible:
+		_ghost.visible = false
 		_range_preview.show_cells([])
 		_hovered = Grid.INVALID_CELL
 		return
 	var ok := sim.place_error(cell, selected_type) == ""
 	_cursor_material.albedo_color = CURSOR_IDLE if selected_type == "" else (CURSOR_OK if ok else CURSOR_BAD)
+	var model := Models.find(selected_type) if selected_type != "" else null
+	_ghost.visible = model != null and (grid.structure_at(cell) == null or ok)
+	if _ghost.visible:
+		_ghost.mesh = model
+		_ghost_material.albedo_color = GHOST_OK if ok else GHOST_BAD
+		var base := GridView.ROCK_HEIGHT if grid.get_terrain(cell) == Grid.Terrain.ROCK else 0.0
+		_ghost.position = Grid.cell_to_world(cell) + Vector3(0.0, base, 0.0)
 	var lift := GridView.ROCK_HEIGHT if grid.get_terrain(cell) == Grid.Terrain.ROCK else 0.0
 	_cursor.position = Grid.cell_to_world(cell) + Vector3(0.0, lift + 0.08, 0.0)
 	if cell != _hovered:
@@ -498,7 +510,13 @@ func _show_details(hovered: Vector2i) -> void:
 	var repair := sim.repair_cost(_selected)
 	var repair_error := "Not damaged" if repair.is_empty() else ("Under attack: cannot repair now" if sim.under_attack(_selected) else ("Not enough %s" % sim.missing_resource(repair) if sim.missing_resource(repair) != "" else ""))
 	var sale := Hud.price_text(sim.sell_value(_selected))
-	_hud.set_actions([
+	var alike := sim.count_like(_selected)
+	var actions: Array = []
+	if alike > 1 and not upgrade.is_empty():
+		actions.append({"id": "upgrade_all", "icon": "upgrade", "text": "All %d alike" % alike,
+				"tip": upgrade_error if upgrade_error != "" else "Upgrade every %s of this level that can be paid for (Shift+U)" % str(grid.structure_at(_selected).def.get("name", "")).to_lower(),
+				"enabled": upgrade_error == ""})
+	_hud.set_actions(actions + [
 		{"id": "upgrade", "text": "Max level" if upgrade.is_empty() else "%s  %s" % [upgrade.get("name", "Upgrade"), Hud.price_text(upgrade.get("cost", {}))],
 			"tip": upgrade_error if upgrade_error != "" else "Upgrade (U)", "enabled": upgrade_error == ""},
 		{"id": "repair", "text": "Repair" if repair.is_empty() else "Repair  %s" % Hud.price_text(repair),
@@ -511,6 +529,10 @@ func _on_structure_action(action: String) -> void:
 	if _selected == Grid.INVALID_CELL or _frozen():
 		return
 	match action:
+		"upgrade_all":
+			var name_of: String = sim.next_upgrade(_selected).get("name", "")
+			var count := sim.upgrade_all_like(_selected)
+			_hud.flash("Upgraded %d to %s" % [count, name_of] if count > 0 else "Nothing upgraded", Hud.FLASH_SECONDS, count == 0)
 		"upgrade":
 			var upgrade := sim.next_upgrade(_selected)
 			var error := sim.try_upgrade(_selected)
@@ -627,6 +649,15 @@ func _add_cursor() -> void:
 	_cursor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_cursor.visible = false
 	add_child(_cursor)
+	# The structure about to be built, see-through, standing on the cursor tile.
+	_ghost_material = StandardMaterial3D.new()
+	_ghost_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_ghost_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_ghost = MeshInstance3D.new()
+	_ghost.material_override = _ghost_material
+	_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ghost.visible = false
+	add_child(_ghost)
 
 
 func _add_environment() -> void:

@@ -30,6 +30,7 @@
 	"build_while_paused": false,
 	"advice": {
 		"armoured_per_piercer": 4,
-		"flyers_per_shooter": 3
+		"flyers_per_shooter": 3,
+		"upgrade_hint_at": 5
 	}
 }
