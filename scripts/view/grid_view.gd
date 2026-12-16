@@ -3,6 +3,7 @@ extends Node3D
 ## coloured so the two never get confused.
 
 const Grid = preload("res://scripts/core/grid.gd")
+const Models = preload("res://scripts/view/models.gd")
 
 const FLOOR_COLOR := Color("59604a")
 const ROCK_COLOR := Color("3a3d45")
@@ -36,6 +37,12 @@ func setup(target_grid: Grid) -> void:
 	grid.terrain_changed.connect(_on_terrain_changed)
 	for cell in grid.structures:
 		_on_structure_added(cell)
+	var keep_model := Models.find("keep")
+	if keep_model != null:
+		var keep := MeshInstance3D.new()
+		keep.mesh = keep_model
+		keep.position = Grid.cell_to_world(grid.keep)
+		add_child(keep)
 
 
 func _build_terrain() -> void:
@@ -63,7 +70,8 @@ func _build_terrain() -> void:
 	_add_layer(by_terrain.get(Grid.Terrain.WATER, []), Vector3(1.0, 0.1, 1.0), -0.2, WATER_COLOR)
 	_add_layer(by_terrain.get(Grid.Terrain.PIT, []), Vector3(1.0, 0.1, 1.0), -0.6, PIT_COLOR)
 	# Landmarks standing on their tiles.
-	_add_layer(by_terrain.get(Grid.Terrain.KEEP, []), Vector3(0.7, 1.0, 0.7), 0.5, KEEP_COLOR)
+	if Models.find("keep") == null:
+		_add_layer(by_terrain.get(Grid.Terrain.KEEP, []), Vector3(0.7, 1.0, 0.7), 0.5, KEEP_COLOR)
 	_add_layer(by_terrain.get(Grid.Terrain.RESOURCE_WOOD, []), Vector3(0.3, 0.5, 0.3), 0.25, WOOD_COLOR.darkened(0.3))
 	_add_layer(by_terrain.get(Grid.Terrain.RESOURCE_STONE, []), Vector3(0.45, 0.3, 0.45), 0.15, STONE_COLOR.darkened(0.3))
 
@@ -130,14 +138,22 @@ func _on_structure_added(cell: Vector2i) -> void:
 	var width := float(def.get("width", 0.9))
 	# Rock-mounted structures sit on top of the rock block.
 	var base_y := ROCK_HEIGHT if grid.get_terrain(cell) == Grid.Terrain.ROCK else 0.0
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(str(def.get("color", "b5803c")))
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(width, height, width)
-	mesh.material = material
 	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.position = Grid.cell_to_world(cell) + Vector3(0.0, base_y + height * 0.5, 0.0)
+	# Height of the model's top above the node's origin, for the bar and the pips.
+	var top := height * 0.5
+	var model := Models.find(structure.type)
+	if model != null:
+		node.mesh = model
+		node.position = Grid.cell_to_world(cell) + Vector3(0.0, base_y, 0.0)
+		top = model.get_aabb().end.y
+	else:
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(str(def.get("color", "b5803c")))
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(width, height, width)
+		mesh.material = material
+		node.mesh = mesh
+		node.position = Grid.cell_to_world(cell) + Vector3(0.0, base_y + height * 0.5, 0.0)
 	add_child(node)
 	_structure_nodes[cell] = node
 	# Health bar, hidden until the structure takes damage.
@@ -149,7 +165,7 @@ func _on_structure_added(cell: Vector2i) -> void:
 	var bar := MeshInstance3D.new()
 	bar.name = "HealthBar"
 	bar.mesh = bar_mesh
-	bar.position = Vector3(0.0, height * 0.5 + 0.25, 0.0)
+	bar.position = Vector3(0.0, top + 0.25, 0.0)
 	bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	bar.visible = false
 	node.add_child(bar)
@@ -164,7 +180,7 @@ func _on_structure_added(cell: Vector2i) -> void:
 		pip_mesh.material = pip_material
 		var pip := MeshInstance3D.new()
 		pip.mesh = pip_mesh
-		pip.position = Vector3((i - (level - 1) * 0.5) * 0.24, height * 0.5 + 0.06, 0.0)
+		pip.position = Vector3((i - (level - 1) * 0.5) * 0.24, top + 0.06, 0.0)
 		pip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(pip)
 	_on_structure_damaged(cell)
