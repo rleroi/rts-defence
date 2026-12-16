@@ -125,7 +125,7 @@ func _ready() -> void:
 	_hud.structure_action.connect(_on_structure_action)
 	_add_selection_marker()
 	# Games played in a window are logged for later study; headless runs are not.
-	if DisplayServer.get_name() != "headless":
+	if DisplayServer.get_name() != "headless" and ReplayLog.enabled:
 		_replay = ReplayLog.new()
 		_replay.start(sim, level_name)
 	_hud.minimap.jump.connect(_camera_rig.look_at_cell)
@@ -142,15 +142,18 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if sim == null:
 		return
+	var steps := 0
+	var started := Time.get_ticks_usec()
 	if not paused:
 		_time_bank += delta * speed
-		var steps := 0
 		while _time_bank >= SIM_STEP and steps < MAX_STEPS_PER_FRAME:
 			sim.step(SIM_STEP)
 			_time_bank -= SIM_STEP
 			steps += 1
 		if steps == MAX_STEPS_PER_FRAME:
 			_time_bank = 0.0
+	if _replay != null:
+		_replay.frame(delta, (Time.get_ticks_usec() - started) / 1000000.0, steps, speed)
 
 	var cell := _mouse_cell()
 	_update_cursor(cell)

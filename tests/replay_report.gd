@@ -70,6 +70,7 @@ static func report(path: String, events: Array[Dictionary]) -> void:
 	var spent_time := 0.0
 	var destroyed := {}
 	var calls := ""
+	var slow: Array[Dictionary] = []
 	for event in events:
 		match event.kind:
 			"start":
@@ -85,6 +86,8 @@ static func report(path: String, events: Array[Dictionary]) -> void:
 				calls = "  called %d s early (+%d gold)" % [int(event.seconds_early), int(event.bonus)]
 			"destroyed":
 				destroyed[event.type] = int(destroyed.get(event.type, 0)) + 1
+			"slow":
+				slow.append(event)
 			"wave", "end":
 				var report: Dictionary = event if event.kind == "wave" else event.get("report", {})
 				var title := "wave %2d" % int(event.wave) if event.kind == "wave" else "END: %s in wave %d" % [str(event.result).to_upper(), int(event.wave)]
@@ -101,6 +104,15 @@ static func report(path: String, events: Array[Dictionary]) -> void:
 				if event.kind == "end" or int(event.wave) % 3 == 0:
 					print("    built: %s" % _counts(event.built))
 					print("    damage dealt: %s" % _counts(event.damage))
+				if not slow.is_empty():
+					var worst: Dictionary = slow[0]
+					for frame: Dictionary in slow:
+						if float(frame.frame_ms) > float(worst.frame_ms):
+							worst = frame
+					print("    SLOW FRAMES: %d noted, worst %d ms (simulation %d ms in %d steps at %dx; %d enemies, %d structures, %d workers; %d draw calls, %d primitives, %d nodes)" % [
+							slow.size(), int(worst.frame_ms), int(worst.sim_ms), int(worst.steps), int(worst.speed), int(worst.enemies), int(worst.structures),
+							int(worst.workers), int(worst.draws), int(worst.primitives), int(worst.nodes)])
+				slow = []
 				actions = {}
 				destroyed = {}
 				calls = ""

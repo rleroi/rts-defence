@@ -8,6 +8,7 @@ var _main: Node
 
 
 func _initialize() -> void:
+	load("res://scripts/replay_log.gd").enabled = false
 	_main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(_main)
 

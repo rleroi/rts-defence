@@ -12,12 +12,20 @@ extends RefCounted
 const Simulation = preload("res://scripts/sim/simulation.gd")
 
 const FOLDER := "user://replays"
+## A frame longer than this is noted as "slow", at most once per SLOW_GAP seconds.
+const SLOW_FRAME := 0.05
+const SLOW_GAP := 1.0
 
 var path := ""
 var _file: FileAccess
+## Dev tools that drive the real scene in a window switch this off first.
+static var enabled := true
+
 var _sim: Simulation
 var _types: Dictionary = {}  # cell -> type id, to name what was destroyed
 var _ended := false
+var _frames := 0
+var _since_slow := 0.0
 
 
 ## Starts a log for this game. Returns false when the file cannot be written.
@@ -79,6 +87,22 @@ func _snapshot() -> Dictionary:
 	return {"stock": _sim.stock.duplicate(), "keep": _sim.keep_health, "built": built, "damage": damage,
 			"workers": _sim.workforce.workers.size(), "housing": _sim.housing(), "vacant": _sim.workforce.vacant.size(),
 			"hungry": _sim.hungry, "routes": routes}
+
+
+## Called once per drawn frame. Notes frames that took too long, with what the
+## game was busy with: `sim_seconds` is the part spent in simulation steps.
+func frame(delta: float, sim_seconds: float, steps: int, speed: float) -> void:
+	_frames += 1
+	_since_slow += delta
+	# The first frames load models and compile shaders.
+	if _frames < 120 or delta < SLOW_FRAME or _since_slow < SLOW_GAP or _ended:
+		return
+	_since_slow = 0.0
+	_write("slow", {"frame_ms": snappedf(delta * 1000.0, 0.1), "sim_ms": snappedf(sim_seconds * 1000.0, 0.1), "steps": steps, "speed": speed,
+			"enemies": _sim.enemies.size(), "structures": _sim.grid.structures.size(), "workers": _sim.workforce.workers.size(),
+			"draws": int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+			"primitives": int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+			"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))})
 
 
 func _write(kind: String, data: Dictionary) -> void:
