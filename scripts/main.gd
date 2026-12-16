@@ -31,6 +31,7 @@ const ReplayLog = preload("res://scripts/replay_log.gd")
 const VacancyView = preload("res://scripts/view/vacancy_view.gd")
 const Models = preload("res://scripts/view/models.gd")
 const CURSOR_OK := Color(0.4, 1.0, 0.5, 0.45)
+const CURSOR_IDLE := Color(1.0, 1.0, 1.0, 0.25)
 const CURSOR_BAD := Color(1.0, 0.3, 0.25, 0.45)
 const GATE_ACTIVE_COLOR := Color("ff5a3a")
 const GATE_IDLE_COLOR := Color(0.75, 0.75, 0.75, 0.4)
@@ -115,7 +116,8 @@ func _ready() -> void:
 	add_child(_hud)
 	_hud.start_wave_pressed.connect(_start_wave)
 	_hud.set_build_menu(structure_defs)
-	_hud.structure_selected.connect(_select)
+	# A click on the card that is already picked puts the build tool away.
+	_hud.structure_selected.connect(func(type_id: String): _select("" if type_id == selected_type else type_id))
 	_hud.group_chosen.connect(_select_group)
 	_hud.add_minimap(sim, _camera_rig)
 	_hud.set_trade(sim)
@@ -186,7 +188,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_P:
 				paused = not paused
 			KEY_ESCAPE:
-				_select_cell(Grid.INVALID_CELL)
+				# First lets go of the selected structure, then of the build tool.
+				if _selected != Grid.INVALID_CELL:
+					_select_cell(Grid.INVALID_CELL)
+				else:
+					_select("")
 			KEY_HOME:
 				_camera_rig.look_at_cell(grid.keep)
 			KEY_TAB:
@@ -240,6 +246,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_select_cell(cell)
 			return
 		_select_cell(Grid.INVALID_CELL)
+		if wanted == Paint.PLACE and selected_type == "":
+			return
 		_paint = wanted
 		_last_painted = Grid.INVALID_CELL
 	elif _paint == wanted:
@@ -253,6 +261,7 @@ func _select_group(group_name: String) -> void:
 		_select(types[0])
 
 
+## Picks what left click builds; "" puts the build tool away, so clicks only select.
 func _select(type_id: String) -> void:
 	selected_type = type_id
 	_hovered = Grid.INVALID_CELL
@@ -341,7 +350,7 @@ func _update_cursor(cell: Vector2i) -> void:
 		_hovered = Grid.INVALID_CELL
 		return
 	var ok := sim.place_error(cell, selected_type) == ""
-	_cursor_material.albedo_color = CURSOR_OK if ok else CURSOR_BAD
+	_cursor_material.albedo_color = CURSOR_IDLE if selected_type == "" else (CURSOR_OK if ok else CURSOR_BAD)
 	var lift := GridView.ROCK_HEIGHT if grid.get_terrain(cell) == Grid.Terrain.ROCK else 0.0
 	_cursor.position = Grid.cell_to_world(cell) + Vector3(0.0, lift + 0.08, 0.0)
 	if cell != _hovered:
@@ -349,7 +358,7 @@ func _update_cursor(cell: Vector2i) -> void:
 		# Reach of the structure under the cursor, or of the one about to be built.
 		var existing = grid.structure_at(cell)
 		var type_id: String = existing.type if existing != null else selected_type
-		var can_show: bool = existing != null or grid.place_error(cell, structure_defs.get(type_id, {})) == ""
+		var can_show: bool = existing != null or selected_type != "" and grid.place_error(cell, structure_defs.get(type_id, {})) == ""
 		var no_cells: Array[Vector2i] = []
 		_range_preview.show_cells(sim.covered_cells(cell, type_id) if can_show else no_cells)
 

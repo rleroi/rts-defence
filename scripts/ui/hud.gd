@@ -21,7 +21,7 @@ const FLASH_SECONDS := 2.0
 const GATE_ACTIVE := Color("ff8a6a")
 const SEALED_COLOR := Color("ff5a4a")
 const MARGIN := 12.0
-const HELP_TEXT := "Left mouse: build (drag paints)    Right mouse: sell\nClick a structure: actions    U: upgrade (Shift: all alike)    F: repair    G: repair all\nTab: group    1-9: structure    Space: call wave\nP: pause    [ ]: speed    R: restart\nWASD / middle-drag: pan    Q/E: rotate    Wheel: zoom    Home: stronghold"
+const HELP_TEXT := "Left mouse: build (drag paints)    Right mouse: sell\nEsc or click the card again: put tool away    Click a structure: actions\nU: upgrade (Shift: all alike)    F: repair    G: repair all\nTab: group    1-9: structure    Space: call wave\nP: pause    [ ]: speed    R: restart\nWASD / middle-drag: pan    Q/E: rotate    Wheel: zoom    Home: stronghold"
 const PANEL_COLOR := Color(0.07, 0.08, 0.1, 0.9)
 const BORDER_COLOR := Color("6b5a3a")
 const ACCENT_COLOR := Color("3d8bff")
@@ -623,8 +623,8 @@ static func price_text(cost: Dictionary) -> String:
 func set_selected(type_id: String) -> void:
 	if _menu_buttons.has(type_id):
 		show_group(_type_group[type_id])
-		for other in _menu_buttons:
-			_menu_buttons[other].set_pressed_no_signal(other == type_id)
+	for other in _menu_buttons:
+		_menu_buttons[other].set_pressed_no_signal(other == type_id)
 
 
 ## Text about whatever is under the cursor, shown bottom right.

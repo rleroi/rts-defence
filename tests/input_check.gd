@@ -210,6 +210,25 @@ func _process(_delta: float) -> bool:
 		162:
 			_check(sim.grid.structure_at(_pick) == null, "Sell button sells it")
 			_check(_main._selected == Grid.INVALID_CELL and not _main._hud._actions.visible, "selection and buttons gone")
+			# Esc puts the build tool away: clicks on open ground build nothing.
+			_main._select("barricade")
+			_key(KEY_ESCAPE)
+		164:
+			_check(_main.selected_type == "", "Esc puts the build tool away")
+			_count_before = sim.grid.structures.size()
+			_move(_pick)
+			_button(_pick, MOUSE_BUTTON_LEFT, true)
+		166:
+			_button(_pick, MOUSE_BUTTON_LEFT, false)
+		168:
+			_check(sim.grid.structures.size() == _count_before, "without a tool a click builds nothing")
+			var card: Button = _main._hud._menu_buttons["barricade"]
+			_main._select_group("Walls")
+			_check(_main.selected_type == "barricade", "picking a group takes a tool again")
+			_click_at(card.get_global_rect().get_center())
+		172:
+			_check(_main.selected_type == "", "clicking the picked card puts it away too")
+			_check(not _main._hud._menu_buttons["barricade"].button_pressed, "and the card is no longer lit")
 			print("%d failed" % _failures)
 			return true
 	return false
