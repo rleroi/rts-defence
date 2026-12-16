@@ -19,6 +19,9 @@ signal structure_action(action: String)
 signal trade_pressed(resource: String, buying: bool)
 ## A button of the pause menu or the end screen: "resume", "retry", "next" or "menu".
 signal menu_action(action: String)
+## A notice was shown because something the player tried is not possible.
+signal flashed(is_error: bool)
+signal sound_changed(volume: float, muted: bool)
 
 const FLASH_SECONDS := 2.0
 const GATE_ACTIVE := Color("ff8a6a")
@@ -47,6 +50,8 @@ var _flash: Label
 var _banner: Label
 ## Rows of the Esc menu; the game scene may add its own (sound settings).
 var pause_box: VBoxContainer
+var volume_slider: HSlider
+var mute_box: CheckBox
 var _result_buttons: HBoxContainer
 var _next_button: Button
 var _pause_panel: PanelContainer
@@ -647,6 +652,30 @@ func _action_button(parent: Control, text: String, action: String) -> Button:
 	return button
 
 
+## Volume slider and mute box in the pause menu.
+func add_sound_settings(volume: float, muted: bool) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	pause_box.add_child(row)
+	var label := _make_label(15, row)
+	label.text = "Sound"
+	volume_slider = HSlider.new()
+	volume_slider.min_value = 0.0
+	volume_slider.max_value = 1.0
+	volume_slider.step = 0.05
+	volume_slider.value = volume
+	volume_slider.custom_minimum_size = Vector2(110.0, 24.0)
+	volume_slider.focus_mode = Control.FOCUS_NONE
+	row.add_child(volume_slider)
+	mute_box = CheckBox.new()
+	mute_box.text = "Mute"
+	mute_box.button_pressed = muted
+	mute_box.focus_mode = Control.FOCUS_NONE
+	row.add_child(mute_box)
+	volume_slider.value_changed.connect(func(_value: float): sound_changed.emit(volume_slider.value, mute_box.button_pressed))
+	mute_box.toggled.connect(func(_on: bool): sound_changed.emit(volume_slider.value, mute_box.button_pressed))
+
+
 func show_pause_menu(shown: bool) -> void:
 	_pause_panel.visible = shown
 
@@ -751,7 +780,10 @@ func set_trade(simulation: Simulation) -> void:
 			_trade.add_child(button)
 
 
-func flash(message: String, seconds: float = FLASH_SECONDS) -> void:
+## A short notice top centre. `is_error`: the player tried something that cannot be done.
+func flash(message: String, seconds: float = FLASH_SECONDS, is_error: bool = false) -> void:
+	if is_error:
+		flashed.emit(true)
 	_flash.text = message
 	_flash_left = seconds
 	_flash.modulate.a = 1.0

@@ -9,7 +9,12 @@
 		"color": "7fae4a",
 		"radius": 0.22,
 		"height": 0.7,
-		"description": "Plain foot soldier. Comes in numbers."
+		"description": "Plain foot soldier. Comes in numbers. Wrecks a work building or house it passes right by.",
+		"hunts": {
+			"what": "economy",
+			"radius": 2.0,
+			"limit": 1
+		}
 	},
 	"runner": {
 		"name": "Runner",
@@ -50,7 +55,12 @@
 		"color": "d9772b",
 		"radius": 0.24,
 		"height": 0.75,
-		"description": "Breaks through walls wherever that is quicker than walking around."
+		"description": "Breaks through walls wherever that is quicker than walking around. Goes for work buildings and houses near its way.",
+		"hunts": {
+			"what": "economy",
+			"radius": 3.5,
+			"limit": 1
+		}
 	},
 	"flyer": {
 		"name": "Flyer",

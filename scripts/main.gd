@@ -17,6 +17,7 @@ const Hud = preload("res://scripts/ui/hud.gd")
 
 const Session = preload("res://scripts/session.gd")
 const Progress = preload("res://scripts/core/progress.gd")
+const SoundPlayer = preload("res://scripts/audio/sound_player.gd")
 const SIM_STEP := 1.0 / 60.0
 const SPEEDS: Array[float] = [1.0, 2.0, 4.0]
 const MAX_STEPS_PER_FRAME := 16
@@ -73,6 +74,7 @@ var _gate_labels: Array[Label3D] = []
 var _gate_beacons: Array[MeshInstance3D] = []
 var _vacancy_view: Node3D
 var _result_saved := false
+var _sounds: SoundPlayer
 
 
 func _ready() -> void:
@@ -130,6 +132,16 @@ func _ready() -> void:
 	_hud.menu_action.connect(_on_menu_action)
 	_hud.has_next_level = Session.next_level(Session.level_id) != "" and not Session.endless
 	_add_selection_marker()
+	_sounds = SoundPlayer.new()
+	add_child(_sounds)
+	_sounds.setup(sim)
+	_sounds.focus = func() -> Vector2: return Vector2(_camera_rig.position.x, _camera_rig.position.z)
+	var saved := Progress.open(Session.progress_path)
+	_sounds.volume = float(saved.setting("volume", _sounds.volume))
+	_sounds.muted = bool(saved.setting("muted", false))
+	_hud.add_sound_settings(_sounds.volume, _sounds.muted)
+	_hud.sound_changed.connect(_on_sound_changed)
+	_hud.flashed.connect(func(is_error: bool): _sounds.play("error" if is_error else "click"))
 	# Games played in a window are logged for later study; headless runs are not.
 	if DisplayServer.get_name() != "headless" and ReplayLog.enabled:
 		_replay = ReplayLog.new()
@@ -276,6 +288,14 @@ func _select_group(group_name: String) -> void:
 		_select(types[0])
 
 
+func _on_sound_changed(volume: float, muted: bool) -> void:
+	_sounds.volume = volume
+	_sounds.muted = muted
+	var saved := Progress.open(Session.progress_path)
+	saved.data.settings["volume"] = volume
+	saved.set_setting("muted", muted)
+
+
 func _on_menu_action(action: String) -> void:
 	match action:
 		"resume":
@@ -335,7 +355,7 @@ func _on_wave_ended(report: Dictionary) -> void:
 func _trade(resource: String, buying: bool) -> void:
 	var error := sim.try_trade(resource, buying)
 	if error != "":
-		_hud.flash(error)
+		_hud.flash(error, Hud.FLASH_SECONDS, true)
 	_hud_dirty = true
 
 
@@ -344,7 +364,7 @@ func _try_place(cell: Vector2i) -> void:
 		return
 	var error := sim.try_place(cell, selected_type)
 	if error != "":
-		_hud.flash(error)
+		_hud.flash(error, Hud.FLASH_SECONDS, true)
 
 
 func _on_routes_changed() -> void:

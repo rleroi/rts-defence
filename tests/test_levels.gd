@@ -5,6 +5,8 @@ const Simulation = preload("res://scripts/sim/simulation.gd")
 const Data = preload("res://scripts/core/data.gd")
 const Session = preload("res://scripts/session.gd")
 const Progress = preload("res://scripts/core/progress.gd")
+const Sounds = preload("res://scripts/audio/sounds.gd")
+const SoundPlayer = preload("res://scripts/audio/sound_player.gd")
 
 
 func test_every_level_loads_and_every_gate_has_a_route() -> void:
@@ -56,4 +58,53 @@ func test_progress_round_trip() -> void:
 	file.close()
 	check_eq(Progress.open(path).stars("a"), 0, "broken file reads as empty")
 	DirAccess.remove_absolute(path)
+	done()
+
+
+func test_every_sound_can_be_made() -> void:
+	check(Sounds.names().size() >= 17, "at least 17 sounds, got %d" % Sounds.names().size())
+	for sound_name: String in Sounds.names():
+		var stream := Sounds.find(sound_name) as AudioStreamWAV
+		check(stream != null and stream.data.size() > 400, "%s has samples" % sound_name)
+		if stream != null:
+			var loudest := 0
+			for i in range(0, stream.data.size() - 1, 2):
+				loudest = maxi(loudest, absi(stream.data.decode_s16(i)))
+			check(loudest > 2000 and loudest <= 30000, "%s is audible and not clipped harder than the limit: %d" % [sound_name, loudest])
+	check(Sounds.find("no_such_sound") == null, "unknown name gives nothing")
+	for table: Dictionary in [SoundPlayer.SHOT_SOUNDS, SoundPlayer.TRAP_SOUNDS]:
+		for sound_name: String in table.values():
+			check(Sounds.RECIPES.has(sound_name), "%s is a known sound" % sound_name)
+	done()
+
+
+func test_sound_player_limits_repeats() -> void:
+	var level := {"grid": make_grid(["#####", "#S.K#", "#####"]), "gold": 10, "keep_health": 5, "wave_lines": ["grunt x1"]}
+	var sim := Simulation.new(level, {}, {"grunt": {"name": "Grunt", "speed": 2.0, "health": 10, "keep_damage": 1, "reward": 1}})
+	var player := SoundPlayer.new()
+	player.setup(sim)
+	var started := 0
+	for i in 50:
+		if player.play("death"):
+			started += 1
+	check_eq(started, 1, "fifty deaths at once make one sound")
+	player._process(1.0)
+	check(player.play("death"), "and again after the gap")
+	check(not player.play("no_such_sound"), "unknown sounds are refused")
+	# Far from where the camera looks nothing is heard.
+	player.focus = func() -> Vector2: return Vector2.ZERO
+	player._process(1.0)
+	check(not player.play("death", Vector2(500.0, 0.0)), "too far away to hear")
+	check(player.play("death", Vector2(3.0, 0.0)), "close by is heard")
+	# The game drives it: the horn at wave start, the Keep taking a hit.
+	sim.start_wave()
+	check_eq(player.played.get("horn", 0), 1, "horn when the wave starts")
+	for i in 600:
+		sim.step(1.0 / 60.0)
+		player._process(1.0 / 60.0)
+	check_eq(player.played.get("keep_hit", 0), 1, "Keep hit is heard")
+	player.muted = true
+	check(AudioServer.is_bus_mute(AudioServer.get_bus_index("Master")), "mute silences the master bus")
+	player.muted = false
+	player.free()
 	done()
