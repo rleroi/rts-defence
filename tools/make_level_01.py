@@ -93,7 +93,7 @@ iron: 0
 food: 80
 keep_health: 30
 prep_seconds: 120
-health_growth: 0.15
+health_growth: 0.17
 map:
 """
 WAVES = """waves:

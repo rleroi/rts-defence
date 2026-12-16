@@ -58,12 +58,22 @@ func _init() -> void:
 		print("wave %2d: %3d enemies, keep %2d -> %2d, %3.0f s, %s, structures %d, workers %d/%d%s" % [
 			wave + 1, spawned, keep_before, sim.keep_health, seconds, _stock_text(), sim.grid.structures.size(),
 			sim.workforce.workers.size(), sim.housing(), " HUNGRY" if sim.hungry else ""])
+		if not sim.wave_report.leaks.is_empty():
+			print("         got through: %s" % str(sim.wave_report.leaks))
 	var levels := {}
 	for cell in sim.grid.structures:
 		var structure: Dictionary = sim.grid.structures[cell]
 		var key := "%s L%d" % [structure.type, int(structure.level) + 1]
 		levels[key] = int(levels.get(key, 0)) + 1
 	print("built: %s" % str(levels))
+	var tally := {}
+	for cell in sim.grid.structures:
+		var structure: Dictionary = sim.grid.structures[cell]
+		if structure.has("dealt"):
+			var entry: Array = tally.get(structure.type, [0, 0, 0.0])
+			tally[structure.type] = [entry[0] + 1, entry[1] + int(structure.get("kills", 0)), entry[2] + float(structure.dealt)]
+	for type_id in tally:
+		print("  %-12s x%-3d kills %5d  damage %7d  (%d damage each)" % [type_id, tally[type_id][0], tally[type_id][1], int(tally[type_id][2]), int(tally[type_id][2] / tally[type_id][0])])
 	print("result: %s" % ["BUILD", "WAVE", "WON", "LOST"][sim.phase])
 	quit()
 

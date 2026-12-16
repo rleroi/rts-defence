@@ -372,13 +372,14 @@
 			"range": 6.5,
 			"damage": 80,
 			"cooldown": 3.0,
-			"pierce": true
+			"pierce": true,
+			"target": "strongest"
 		},
 		"color": "a3713a",
 		"width": 0.75,
 		"height": 0.9,
 		"group": "Towers",
-		"description": "Tower. One heavy bolt at long range that ignores armour. Slow to reload: best against big targets.",
+		"description": "Tower. One heavy bolt at long range that ignores armour, always at the strongest enemy in reach. Slow to reload.",
 		"upgrades": [
 			{
 				"name": "Steel bolts",

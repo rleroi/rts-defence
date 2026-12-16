@@ -28,6 +28,9 @@ var keep := INVALID_CELL
 var structures: Dictionary = {}
 ## Goes up every time terrain changes, so caches can tell they are stale.
 var terrain_version := 0
+## Goes up every time a path-blocking structure is placed, removed or upgraded.
+## Floor traps and the like do not change it, so pathing can skip them.
+var blocker_version := 0
 
 var _terrain := PackedInt32Array()
 
@@ -131,6 +134,8 @@ func place(cell: Vector2i, type_id: String, def: Dictionary) -> bool:
 		return false
 	var health := float(def.get("health", 1.0))
 	structures[cell] = {"type": type_id, "def": def, "level": 0, "hp": health, "max_hp": health}
+	if def.get("blocks_path", false):
+		blocker_version += 1
 	structure_added.emit(cell)
 	changed.emit()
 	return true
@@ -146,6 +151,8 @@ func upgrade(cell: Vector2i, def: Dictionary) -> bool:
 	structure.hp += maxf(health - structure.max_hp, 0.0)
 	structure.max_hp = health
 	structure.hp = minf(structure.hp, health)
+	if def.get("blocks_path", false) or structure.def.get("blocks_path", false):
+		blocker_version += 1
 	structure.def = def
 	structure.level = int(structure.get("level", 0)) + 1
 	structure_changed.emit(cell)
@@ -159,6 +166,8 @@ func remove(cell: Vector2i):
 	if structure == null:
 		return null
 	structures.erase(cell)
+	if structure.def.get("blocks_path", false):
+		blocker_version += 1
 	structure_removed.emit(cell)
 	changed.emit()
 	return structure

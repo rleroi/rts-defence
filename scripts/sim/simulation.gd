@@ -19,6 +19,8 @@ signal trap_triggered(cell: Vector2i)
 signal state_changed
 ## Flow fields were recomputed; predicted routes may differ.
 signal routes_changed
+## A wave was beaten. report: { wave, kills, gold, keep_lost, leaks { enemy type: count } }.
+signal wave_ended(report: Dictionary)
 
 enum Phase { BUILD, WAVE, WON, LOST }
 
@@ -96,6 +98,9 @@ var _flow_dirty := false
 var _flow_timer := 0.0
 var _rng := RandomNumberGenerator.new()
 var _def_cache: Dictionary = {}
+var _seen_blockers := 0
+## Tally of the running wave, sent with wave_ended.
+var wave_report := {"wave": 0, "kills": 0, "gold": 0, "keep_lost": 0, "leaks": {}}
 var _cover_version := 0
 var _food_owed := 0.0
 var _income: Dictionary = {}
@@ -341,6 +346,22 @@ func try_upgrade(cell: Vector2i) -> String:
 	return ""
 
 
+## Upgrades every structure of the same type and level as the one in this cell,
+## as far as the stock goes. Returns how many were upgraded.
+func upgrade_all_like(cell: Vector2i) -> int:
+	var model = grid.structure_at(cell)
+	if model == null:
+		return 0
+	var type_id: String = model.type
+	var level := int(model.get("level", 0))
+	var count := 0
+	for other: Vector2i in grid.structures.keys():
+		var structure: Dictionary = grid.structures[other]
+		if structure.type == type_id and int(structure.get("level", 0)) == level and try_upgrade(other) == "":
+			count += 1
+	return count
+
+
 ## Everything paid for a structure: its build price plus the upgrades it has.
 func invested(structure: Dictionary) -> Dictionary:
 	var total: Dictionary = cost_of(structure.type).duplicate()
@@ -502,6 +523,7 @@ func start_wave() -> bool:
 		return false
 	_pending = Waves.schedule(waves[wave_index])
 	_wave_time = 0.0
+	wave_report = {"wave": wave_index, "kills": 0, "gold": 0, "keep_lost": 0, "leaks": {}}
 	phase = Phase.WAVE
 	state_changed.emit()
 	return true
@@ -610,7 +632,7 @@ func step(delta: float) -> void:
 		enemy.tar_time = maxf(enemy.tar_time - delta, 0.0)
 		if enemy.burn_time > 0.0:
 			enemy.burn_time -= delta
-			enemy.hp -= enemy.burn_dps * delta
+			_hurt(enemy, enemy.burn_dps * delta, true, enemy.burn_source)
 		if enemy.heal_amount > 0.0 and enemy.hp > 0.0:
 			enemy.heal_timer -= delta
 			if enemy.heal_timer <= 0.0:
@@ -618,6 +640,8 @@ func step(delta: float) -> void:
 				_heal_around(enemy)
 		if enemy.hp <= 0.0:
 			_earn("gold", int(enemy.def.get("reward", 0)))
+			wave_report.kills += 1
+			wave_report.gold += int(enemy.def.get("reward", 0))
 			enemies.remove_at(i)
 			enemy_removed.emit(enemy)
 			_spawn_brood(enemy)
@@ -633,6 +657,7 @@ func step(delta: float) -> void:
 		phase = Phase.LOST
 		state_changed.emit()
 	elif _pending.is_empty() and enemies.is_empty():
+		wave_ended.emit(wave_report)
 		wave_index += 1
 		if _flow_dirty:
 			_refresh_flow()
@@ -681,9 +706,16 @@ func _heal_around(healer: Enemy) -> void:
 
 
 ## Damage from a hit. Armour takes its share off unless the hit pierces.
-func _hurt(enemy: Enemy, amount: float, pierce: bool = false) -> void:
+## `source` is the structure that dealt it; it keeps a tally in "dealt" and "kills".
+func _hurt(enemy: Enemy, amount: float, pierce: bool = false, source: Dictionary = {}) -> void:
+	if enemy.hp <= 0.0:
+		return
 	if not pierce:
 		amount = maxf(amount - enemy.armor, minf(amount, 1.0))
+	if not source.is_empty():
+		source["dealt"] = float(source.get("dealt", 0.0)) + minf(amount, enemy.hp)
+		if amount >= enemy.hp:
+			source["kills"] = int(source.get("kills", 0)) + 1
 	enemy.hp -= amount
 
 
@@ -698,6 +730,8 @@ func _step_enemy(enemy: Enemy, delta: float) -> bool:
 	var cell := enemy.occupied_cell()
 	if cell == grid.keep or enemy.pos.distance_to(Vector2(grid.keep) + Vector2(0.5, 0.5)) <= KEEP_REACH:
 		keep_health = maxi(keep_health - int(enemy.def.get("keep_damage", 1)), 0)
+		wave_report.keep_lost += int(enemy.def.get("keep_damage", 1))
+		wave_report.leaks[enemy.type_id] = int(wave_report.leaks.get(enemy.type_id, 0)) + 1
 		state_changed.emit()
 		return true
 	# Follow the gate's shared route. Off that route (after the player rebuilt, or
@@ -846,7 +880,8 @@ func _distance_to_cell(point: Vector2, cell: Vector2i) -> float:
 ##               goes off when a walking enemy stands on it (or within "reach" cells)
 ##   ranged:     "attack" { pattern, range, damage, cooldown } plus optional min_range,
 ##               splash (radius around the target), area (hits everything in reach),
-##               ground_only (cannot hit flyers), pierce (ignores armour)
+##               ground_only (cannot hit flyers), pierce (ignores armour),
+##               target ("first": closest to the Keep, the default; "strongest": most health left)
 func _step_structures(delta: float) -> void:
 	if grid.structures.is_empty():
 		return
@@ -876,12 +911,13 @@ func _step_structures(delta: float) -> void:
 				continue
 			for enemy in caught:
 				if def.has("damage"):
-					_hurt(enemy, float(def.damage))
+					_hurt(enemy, float(def.damage), false, structure)
 				if def.has("burn"):
 					var burn: Dictionary = def.burn
 					var dps := float(burn.get("dps", 0.0)) * (float(burn.get("tar_bonus", 1.0)) if enemy.tar_time > 0.0 else 1.0)
 					enemy.burn_dps = maxf(dps, enemy.burn_dps if enemy.burn_time > 0.0 else 0.0)
 					enemy.burn_time = float(burn.get("seconds", 1.0))
+					enemy.burn_source = structure
 				if def.has("stun") and not enemy.stun_immune:
 					enemy.stun_time = float(def.stun)
 			structure["cooldown"] = float(def.get("cooldown", 1.0))
@@ -898,7 +934,7 @@ func _step_structures(delta: float) -> void:
 				continue
 			var flashed := {}
 			for enemy in victims:
-				_hurt(enemy, damage, pierce)
+				_hurt(enemy, damage, pierce, structure)
 				var at := enemy.occupied_cell()
 				if not flashed.has(at):
 					flashed[at] = true
@@ -909,7 +945,7 @@ func _step_structures(delta: float) -> void:
 		if target == null:
 			structure["cooldown"] = IDLE_SCAN_SECONDS
 			continue
-		_hurt(target, damage, pierce)
+		_hurt(target, damage, pierce, structure)
 		var splash := float(attack.get("splash", 0.0))
 		if splash > 0.0:
 			var centre := target.occupied_cell()
@@ -918,7 +954,7 @@ func _step_structures(delta: float) -> void:
 				for dx in range(-span, span + 1):
 					for other: Enemy in by_cell.get(centre + Vector2i(dx, dy), []):
 						if other != target and other.hp > 0.0 and not (ground_only and other.flying) and other.pos.distance_to(target.pos) <= splash:
-							_hurt(other, damage, pierce)
+							_hurt(other, damage, pierce, structure)
 			trap_triggered.emit(centre)
 		structure["cooldown"] = float(attack.get("cooldown", 1.0))
 		shot_fired.emit(cell, target)
@@ -942,17 +978,19 @@ func _cover(cell: Vector2i, structure: Dictionary) -> Array[Vector2i]:
 	return structure["cover"]
 
 
-## The living enemy in reach that is closest to the Keep.
+## The living enemy in reach that is closest to the Keep, or for
+## "target": "strongest" the one with the most health left.
 func _pick_target(cell: Vector2i, structure: Dictionary, by_cell: Dictionary, ground_only: bool) -> Enemy:
 	var best: Enemy = null
 	var best_distance := INF
+	var strongest: bool = structure.def.attack.get("target", "first") == "strongest"
 	for covered in _cover(cell, structure):
 		if not by_cell.has(covered):
 			continue
 		for enemy: Enemy in by_cell[covered]:
 			if enemy.hp <= 0.0 or (ground_only and enemy.flying):
 				continue
-			var distance := enemy.pos.distance_to(Vector2(grid.keep)) if enemy.flying else flow.distance_to_keep(covered)
+			var distance := -enemy.hp if strongest else (enemy.pos.distance_to(Vector2(grid.keep)) if enemy.flying else flow.distance_to_keep(covered))
 			if distance < best_distance:
 				best_distance = distance
 				best = enemy
@@ -962,7 +1000,11 @@ func _pick_target(cell: Vector2i, structure: Dictionary, by_cell: Dictionary, gr
 func _on_structures_changed() -> void:
 	workforce.capacity = housing()
 	workforce.sync()
-	_refresh_flow()
+	_cover_version += 1
+	# Floor traps and rock-mounted pieces do not change where anyone can walk.
+	if grid.blocker_version != _seen_blockers:
+		_seen_blockers = grid.blocker_version
+		_refresh_flow()
 
 
 func _on_delivered(resource: String, amount: int) -> void:

@@ -186,6 +186,65 @@ func test_upgrade_changes_numbers_and_costs() -> void:
 	done()
 
 
+func test_upgrade_all_alike_and_ballista_aim() -> void:
+	var sim := more_sim(["##########", "#S......K#", "#........#", "#........#", "##########"], ["grunt x1"])
+	for x in [2, 3, 4]:
+		sim.try_place(Vector2i(x, 3), "spikes")
+	sim.try_place(Vector2i(6, 3), "wall")
+	sim.try_upgrade(Vector2i(4, 3))
+	sim.stock.iron = 3
+	check_eq(sim.upgrade_all_like(Vector2i(2, 3)), 1, "two alike at level 0, iron for one")
+	check_eq(sim.grid.structure_at(Vector2i(6, 3)).level, 0, "other types untouched")
+	check_eq(sim.grid.structure_at(Vector2i(4, 3)).level, 1, "other levels untouched")
+	check_eq(sim.upgrade_all_like(Vector2i(8, 3)), 0, "empty cell")
+	# A tower told to aim at the strongest picks the healthy enemy at the back.
+	var structures := MORE_STRUCTURES.duplicate(true)
+	structures.ballista.attack["target"] = "strongest"
+	structures.ballista.attack["cooldown"] = 60.0
+	var level := {"grid": make_grid(["##########", "#S......K#", "#........#", "##########"]), "gold": 100, "keep_health": 20, "wave_lines": ["grunt x2 every 0.4"]}
+	var aimed := Simulation.new(level, structures, MORE_ENEMIES)
+	aimed.start_wave()
+	while aimed.enemies.size() < 2:
+		aimed.step(STEP)
+	aimed.enemies[0].hp = 5.0
+	aimed.try_place(Vector2i(3, 2), "ballista")
+	for i in 12:
+		aimed.step(STEP)
+	check_eq(aimed.enemies[0].hp, 5.0, "weak enemy in front left alone")
+	check_eq(aimed.enemies[1].hp, 10.0, "bolt went to the strongest")
+	done()
+
+
+func test_wave_report_counts_kills_and_leaks() -> void:
+	var sim := more_sim(LANE, ["grunt x1, flyer x1 after 1"])
+	sim.try_place(Vector2i(4, 1), "spikes")
+	var reports: Array = []
+	sim.wave_ended.connect(func(report): reports.append(report))
+	sim.start_wave()
+	run_wave(sim)
+	check_eq(reports.size(), 1, "one report")
+	check_eq(reports[0].kills, 1, "grunt killed (two hits of 20)")
+	check_eq(reports[0].leaks, {"flyer": 1}, "the flyer got through")
+	check_eq(reports[0].keep_lost, 1, "Keep damage counted")
+	var spikes: Dictionary = sim.grid.structure_at(Vector2i(4, 1))
+	check_eq(spikes.kills, 1, "kill credited to the trap")
+	check(spikes.dealt >= 40.0, "damage credited: %.0f" % spikes.dealt)
+	done()
+
+
+func test_traps_do_not_recompute_paths() -> void:
+	var sim := more_sim(LANE, ["grunt x1"])
+	var refreshes := [0]
+	sim.routes_changed.connect(func(): refreshes[0] += 1)
+	sim.try_place(Vector2i(4, 1), "spikes")
+	sim.try_upgrade(Vector2i(4, 1))
+	sim.try_sell(Vector2i(4, 1))
+	check_eq(refreshes[0], 0, "floor trap placed, upgraded, sold: routes untouched")
+	sim.try_place(Vector2i(4, 1), "wall")
+	check_eq(refreshes[0], 1, "a wall recomputes")
+	done()
+
+
 func test_upgrade_needs_resources() -> void:
 	var sim := more_sim(LANE, ["grunt x1"])
 	sim.try_place(Vector2i(4, 1), "spikes")

@@ -16,8 +16,10 @@ signal group_chosen(group_name: String)
 signal trade_pressed(resource: String, buying: bool)
 
 const FLASH_SECONDS := 2.0
+const GATE_ACTIVE := Color("ff8a6a")
+const SEALED_COLOR := Color("ff5a4a")
 const MARGIN := 12.0
-const HELP_TEXT := "Left mouse: build (drag paints)    Right mouse: sell\nU: upgrade    F: repair    G: repair all\nTab: group    1-9: structure    Space: call wave\nP: pause    [ ]: speed    R: restart\nWASD / middle-drag: pan    Q/E: rotate    Wheel: zoom    Home: stronghold"
+const HELP_TEXT := "Left mouse: build (drag paints)    Right mouse: sell\nU: upgrade (Shift: all alike)    F: repair    G: repair all\nTab: group    1-9: structure    Space: call wave\nP: pause    [ ]: speed    R: restart\nWASD / middle-drag: pan    Q/E: rotate    Wheel: zoom    Home: stronghold"
 const PANEL_COLOR := Color(0.07, 0.08, 0.1, 0.9)
 const BORDER_COLOR := Color("6b5a3a")
 const ACCENT_COLOR := Color("3d8bff")
@@ -58,6 +60,7 @@ var _workers_label: Label
 var _hunger_icon: TextureRect
 var _stars: HBoxContainer
 var _info_panel: PanelContainer
+var _level_label: Label
 var _flash_left := 0.0
 var _menu_buttons: Dictionary = {}
 var _groups: Array[String] = []
@@ -92,15 +95,22 @@ func _init() -> void:
 	if _hunger_icon != null:
 		_hunger_icon.visible = false
 		facts.add_child(_hunger_icon)
-	_status = _make_label(15)
-	_status.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE)
-	_status.position = Vector2(MARGIN + 4.0, 108.0)
+	# Warnings, then the gate panel, stacked so neither covers the other.
+	var left := VBoxContainer.new()
+	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left.add_theme_constant_override("separation", 6)
+	left.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE)
+	left.position = Vector2(MARGIN, 108.0)
+	add_child(left)
+	_level_label = _make_label(14, facts)
+	_level_label.add_theme_color_override("font_color", DIM_TEXT)
+	_status = _make_label(15, left)
+	_status.add_theme_color_override("font_color", Color("ffcf6a"))
 	# Who comes through which gate, with portraits; sits under the status lines.
 	_wave_panel = _make_panel()
 	_wave_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_wave_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE)
-	_wave_panel.position = Vector2(MARGIN, 190.0)
-	add_child(_wave_panel)
+	_wave_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	left.add_child(_wave_panel)
 	_wave_rows = VBoxContainer.new()
 	_wave_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_wave_rows.add_theme_constant_override("separation", 2)
@@ -298,7 +308,8 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 		_keep_art_fill.modulate = Color(1.0, 0.35, 0.3) if share < 0.34 else Color.WHITE
 	_keep_value.text = "%d / %d" % [simulation.keep_health, simulation.max_keep_health]
 
-	var lines: Array[String] = [level_name]
+	var lines: Array[String] = []
+	_level_label.text = "   %s" % level_name
 	_speed_label.text = "paused" if paused else "%dx" % int(speed)
 	if _speed_icon != null:
 		_speed_icon.texture = Icons.find("ui_pause" if paused else ("ui_play" if speed <= 1.0 else "ui_fast"))
@@ -310,18 +321,15 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 	if workers > 0 or housing >= 0:
 		var idle: int = simulation.workforce.idle_count()
 		if idle > 0:
-			lines.append("  %d idle: no trees in reach" % idle)
+			lines.append("%d woodcutter%s idle: no trees in reach" % [idle, "" if idle == 1 else "s"])
 		if simulation.workforce.unstaffed > 0:
-			lines.append("  %d building%s without a worker: build houses" % [simulation.workforce.unstaffed, "" if simulation.workforce.unstaffed == 1 else "s"])
+			lines.append("%d building%s without a worker: build houses" % [simulation.workforce.unstaffed, "" if simulation.workforce.unstaffed == 1 else "s"])
 		if simulation.hungry:
-			lines.append("  HUNGRY: half speed, no tax. Build farms")
+			lines.append("Workers are hungry: half speed, no tax. Build farms")
 	var over := simulation.phase == Simulation.Phase.WON or simulation.phase == Simulation.Phase.LOST
 	_show_wave(simulation, routes, over)
-	if not over:
-		for i in routes.size():
-			if routes[i].sealed or not routes[i].reachable:
-				lines.append("%s gate: %s" % [simulation.gate_name(i), _describe_route(routes[i])])
 	_status.text = "\n".join(lines)
+	_status.visible = not lines.is_empty()
 	_start_button.visible = simulation.phase == Simulation.Phase.BUILD
 	if simulation.has_countdown():
 		_start_button.text = "Call wave now (Space)  +%d gold" % int(maxf(simulation.countdown, 0.0) * Simulation.EARLY_CALL_BONUS)
@@ -342,15 +350,17 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 		_banner.text = "THE KEEP HAS FALLEN\nPress R to try again"
 
 
-## Fills the wave panel: one row per gate the wave uses, a portrait and a count per enemy type.
+## Fills the gate panel: one row per gate with the length of its route (the
+## number to push up when building a maze) and, for gates the wave uses, a
+## badge and a count per enemy type. Gates that sit this wave out are dimmed.
 func _show_wave(simulation: Simulation, routes: Array, over: bool) -> void:
-	var active: Array[int] = []
-	for i in routes.size():
-		if routes[i].get("active", false):
-			active.append(i)
-	_wave_panel.visible = not over and not active.is_empty()
-	var key := "%d %d %s" % [simulation.wave_index, simulation.phase, str(active)]
-	if key == _wave_shown or not _wave_panel.visible:
+	_wave_panel.visible = not over and not routes.is_empty()
+	if not _wave_panel.visible:
+		return
+	var key := "%d %d" % [simulation.wave_index, simulation.phase]
+	for route in routes:
+		key += " %s %d %s %d" % [route.get("active", false), int(round(route.length)), route.sealed, route.breaches.size()]
+	if key == _wave_shown:
 		return
 	_wave_shown = key
 	for child in _wave_rows.get_children():
@@ -366,15 +376,26 @@ func _show_wave(simulation: Simulation, routes: Array, over: bool) -> void:
 	title.text = "Next wave" if simulation.phase == Simulation.Phase.BUILD else "This wave"
 	title.add_theme_color_override("font_color", DIM_TEXT)
 	title.add_theme_constant_override("outline_size", 0)
-	for i in active:
+	for i in routes.size():
+		var route: Dictionary = routes[i]
+		var active: bool = route.get("active", false)
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_theme_constant_override("separation", 4)
+		row.custom_minimum_size.y = 34.0
 		_wave_rows.add_child(row)
 		var gate := _make_label(15, row)
 		gate.text = simulation.gate_name(i)
 		gate.custom_minimum_size.x = 52.0
-		gate.add_theme_color_override("font_color", Color("ff8a6a"))
+		gate.add_theme_color_override("font_color", GATE_ACTIVE if active else DIM_TEXT)
+		var way := _make_label(13, row)
+		way.custom_minimum_size.x = 74.0
+		way.text = _describe_route(route)
+		way.add_theme_color_override("font_color", SEALED_COLOR if route.sealed or not route.reachable else (Color.WHITE if active else DIM_TEXT))
+		way.tooltip_text = "Length of the way from this gate to the Keep"
+		way.mouse_filter = Control.MOUSE_FILTER_PASS
+		if not active:
+			continue
 		for group in simulation.gate_groups(simulation.wave_index, i):
 			var portrait := Icons.make("enemy_%s" % group.type, 34.0)
 			if portrait != null:
@@ -639,20 +660,20 @@ func set_trade(simulation: Simulation) -> void:
 			_trade.add_child(button)
 
 
-func flash(message: String) -> void:
+func flash(message: String, seconds: float = FLASH_SECONDS) -> void:
 	_flash.text = message
-	_flash_left = FLASH_SECONDS
+	_flash_left = seconds
 	_flash.modulate.a = 1.0
 
 
 func _describe_route(route: Dictionary) -> String:
 	if not route.reachable:
-		return "no way to the Keep"
+		return "no way in"
 	var steps := int(round(route.length))
 	if route.sealed:
 		var count: int = route.breaches.size()
-		return "SEALED, enemies break %d structure%s (%d cells)" % [count, "" if count == 1 else "s", steps]
-	return "route %d cells" % steps
+		return "SEALED: breaks %d" % count
+	return "%d cells" % steps
 
 
 static func _thousands(value: int) -> String:

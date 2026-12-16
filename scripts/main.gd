@@ -19,6 +19,7 @@ const LEVEL_PATH := "res://data/levels/level_01.txt"
 const SIM_STEP := 1.0 / 60.0
 const SPEEDS: Array[float] = [1.0, 2.0, 4.0]
 const MAX_STEPS_PER_FRAME := 16
+const WAVE_REPORT_SECONDS := 8.0
 const CURSOR_OK := Color(0.4, 1.0, 0.5, 0.45)
 const CURSOR_BAD := Color(1.0, 0.3, 0.25, 0.45)
 const GATE_ACTIVE_COLOR := Color("ff5a3a")
@@ -105,6 +106,7 @@ func _ready() -> void:
 	_select(selected_type)
 
 	sim.routes_changed.connect(_on_routes_changed)
+	sim.wave_ended.connect(_on_wave_ended)
 	sim.state_changed.connect(func(): _hud_dirty = true)
 	sim.enemy_spawned.connect(func(_enemy): _hud_dirty = true)
 	sim.enemy_removed.connect(func(_enemy): _hud_dirty = true)
@@ -177,9 +179,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_U:
 				var cell := _mouse_cell()
 				var upgrade := sim.next_upgrade(cell)
-				var error := sim.try_upgrade(cell)
 				_hovered = Grid.INVALID_CELL
-				_hud.flash(error if error != "" else "Upgraded: %s" % upgrade.get("name", ""))
+				if event.shift_pressed:
+					# Shift+U: every structure of this type and level.
+					var error := sim.upgrade_error(cell)
+					var count := sim.upgrade_all_like(cell)
+					_hud.flash("Upgraded %d to %s" % [count, upgrade.get("name", "")] if count > 0 else error)
+				else:
+					var error := sim.try_upgrade(cell)
+					_hud.flash(error if error != "" else "Upgraded: %s" % upgrade.get("name", ""))
 			KEY_G:
 				var count := sim.repair_all()
 				_hud.flash("Repaired %d structure%s" % [count, "" if count == 1 else "s"] if count > 0 else "Nothing repaired")
@@ -222,6 +230,20 @@ func _select(type_id: String) -> void:
 func _start_wave() -> void:
 	if sim.call_wave_early():
 		paused = false
+
+
+## Sums up the wave that just ended: who got through, how many died, what it paid.
+func _on_wave_ended(report: Dictionary) -> void:
+	var text := "Wave %d beaten: %d killed, +%d gold" % [int(report.wave) + 1, int(report.kills), int(report.gold)]
+	var leaks: Dictionary = report.leaks
+	if leaks.is_empty():
+		text += "\nNothing got through"
+	else:
+		var parts: Array[String] = []
+		for type_id in leaks:
+			parts.append("%d %s" % [leaks[type_id], sim.enemy_defs.get(type_id, {}).get("name", type_id)])
+		text += "\nGot through: %s  (Keep -%d)" % [", ".join(parts), int(report.keep_lost)]
+	_hud.flash(text, WAVE_REPORT_SECONDS)
 
 
 func _trade(resource: String, buying: bool) -> void:
@@ -303,9 +325,11 @@ func _structure_info(cell: Vector2i) -> String:
 	var lines: Array[String] = ["%s%s   %d / %d health" % [structure.def.get("name", structure.type), "  (level %d)" % (level + 1) if level > 0 else "", int(ceil(structure.hp)), int(structure.max_hp)]]
 	var upgrade := sim.next_upgrade(cell)
 	if not upgrade.is_empty():
-		lines.append("U: upgrade to %s for %s" % [upgrade.get("name", ""), Hud.price_text(upgrade.get("cost", {}))])
+		lines.append("U: upgrade to %s for %s   (Shift+U: all like it)" % [upgrade.get("name", ""), Hud.price_text(upgrade.get("cost", {}))])
 	elif level > 0:
 		lines.append("Fully upgraded")
+	if structure.has("dealt"):
+		lines.append("%d kills, %d damage dealt" % [int(structure.get("kills", 0)), int(structure.dealt)])
 	if structure.hp < structure.max_hp:
 		lines.append("F: repair for %s" % Hud.price_text(sim.repair_cost(cell)))
 	lines.append("Right mouse: sell for %s" % Hud.price_text(sim.sell_value(cell)))

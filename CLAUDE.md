@@ -27,7 +27,7 @@ Top-down maze and trap defense game. Godot 4, GDScript. Milestones: setup, grid 
 - Screenshot of a staged scene: `godot --path . --script tests/screenshot.gd -- /absolute/out.png [sealed] [traps] [wave <number>]`
 - Regenerate level 1 after editing its layout: `python3 tools/make_level_01.py` (do not hand-edit `data/levels/level_01.txt`)
 - Timings for pathing and the last wave: `godot --headless --path . --script tests/benchmark.gd`
-- Scripted players on level 1, prints how each wave went (use for balance): `godot --headless --path . --script tests/playtest.gd -- [idle|economy|turtle|ring]`. Reference results (10 waves): idle loses in wave 2, turtle in wave 3, ring wins with 3 of 30 Keep left (loses 16 in wave 3, 11 to the warlord in wave 10, nothing in between). A full ring run takes about 6 minutes.
+- Scripted players on level 1, prints how each wave went (use for balance): `godot --headless --path . --script tests/playtest.gd -- [idle|economy|turtle|ring]`. Reference results (10 waves): idle loses in wave 2, turtle in wave 3, ring wins with 5 of 30 Keep left (loses 13 in wave 3, 12 in wave 10, nothing in between). A ring run takes about 2 minutes and also prints who got through each wave and kills and damage per structure type.
 - Where enemies make poor progress (corner and lane bugs): `godot --headless --path . --script tests/stall_check.gd -- [barricades]`. Healthy is well under 1% stalled samples and every wave cleared.
 - Mouse, drag, hotkeys and menu clicks through the real scene, no window: `godot --headless --path . --script tests/input_check.gd`
 - Prefer the headless tools while the owner is playing: `tests/screenshot.gd` opens a window and takes focus.

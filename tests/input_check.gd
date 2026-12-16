@@ -7,6 +7,8 @@ extends SceneTree
 var _frames := 0
 var _main: Node
 var _failures := 0
+var _count_before := 0
+var _wood_before := 0
 
 
 func _initialize() -> void:
@@ -33,6 +35,16 @@ func _button(cell: Vector2i, button: int, pressed: bool) -> void:
 	event.button_index = button
 	event.pressed = pressed
 	root.push_input(event, true)
+
+
+func _click_at(at: Vector2) -> void:
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = at
+		event.global_position = at
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = pressed
+		root.push_input(event, true)
 
 
 func _key(keycode: int) -> void:
@@ -124,7 +136,43 @@ func _process(_delta: float) -> bool:
 				if structure.type == "ballista":
 					count += 1
 			_check(count == 0, "clicking the menu builds nothing behind it")
+			# Upgrade with U: build a barricade, keep the pointer on it, press U.
+			_main._select("barricade")
+			_move(Vector2i(78, 45))
 		56:
+			_button(Vector2i(78, 45), MOUSE_BUTTON_LEFT, true)
+		58:
+			_button(Vector2i(78, 45), MOUSE_BUTTON_LEFT, false)
+		60:
+			_check(sim.grid.structure_at(Vector2i(78, 45)) != null, "barricade built during the wave")
+			_key(KEY_U)
+		62:
+			var upgraded = sim.grid.structure_at(Vector2i(78, 45))
+			_check(upgraded != null and upgraded.level == 1, "U upgrades the structure under the pointer")
+			_check(upgraded != null and upgraded.max_hp > 100.0, "upgrade raised its health to %d" % (int(upgraded.max_hp) if upgraded != null else 0))
+			# Minimap: a click moves the camera and builds nothing.
+			_count_before = sim.grid.structures.size()
+			_click_at(_main._hud.minimap.global_position + Vector2(20.5, 30.5) * 2.0)
+		66:
+			var look: Vector3 = _main._camera_rig.position
+			_check(absf(look.x - 20.5) < 1.0 and absf(look.z - 30.5) < 1.0, "minimap click moves the camera, now at %.1f, %.1f" % [look.x, look.z])
+			_check(sim.grid.structures.size() == _count_before, "minimap click builds nothing")
+			_key(KEY_HOME)
+		68:
+			_check(absf(_main._camera_rig.position.x - sim.grid.keep.x - 0.5) < 0.1, "Home returns to the stronghold")
+			# Market: trade buttons appear and buy a lot.
+			_check(not _main._hud._trade.visible, "no trade buttons without a market")
+			sim.stock.gold = 500
+			sim.stock.wood = 100
+			_check(sim.try_place(Vector2i(70, 45), "market") == "", "market placed")
+		74:
+			_check(_main._hud._trade.visible, "trade buttons show once a market stands")
+			_wood_before = sim.stock.wood
+			_click_at(_main._hud._trade.get_child(0).get_global_rect().get_center())
+		78:
+			_check(sim.stock.wood == _wood_before + sim.trade_lot(), "Buy wood button adds a lot, wood %d" % sim.stock.wood)
+			_check(sim.grid.structures.size() == _count_before + 1, "trade click builds nothing behind the button")
+		80:
 			print("%d failed" % _failures)
 			return true
 	return false
