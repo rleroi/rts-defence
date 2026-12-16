@@ -267,6 +267,8 @@ func _start_wave() -> void:
 ## Sums up the wave that just ended: who got through, how many died, what it paid.
 func _on_wave_ended(report: Dictionary) -> void:
 	var text := "Wave %d beaten: %d killed, +%d gold" % [int(report.wave) + 1, int(report.kills), int(report.gold)]
+	if int(report.get("combos", 0)) > 0:
+		text += "\n%d trap combos, +%d gold" % [int(report.combos), int(report.combo_gold)]
 	var leaks: Dictionary = report.leaks
 	if leaks.is_empty():
 		text += "\nNothing got through"

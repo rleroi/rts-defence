@@ -94,7 +94,8 @@
 					"cooldown": 1.2
 				}
 			}
-		]
+		],
+		"combo": true
 	},
 	"tar_pit": {
 		"name": "Tar pit",
@@ -131,7 +132,8 @@
 					"tarred_seconds": 8.0
 				}
 			}
-		]
+		],
+		"combo": true
 	},
 	"fire_vent": {
 		"name": "Fire vent",
@@ -174,7 +176,8 @@
 					"cooldown": 4.0
 				}
 			}
-		]
+		],
+		"combo": true
 	},
 	"snare": {
 		"name": "Snare",
@@ -210,7 +213,8 @@
 					"cooldown": 5.0
 				}
 			}
-		]
+		],
+		"combo": true
 	},
 	"arrow_slits": {
 		"name": "Arrow slits",
@@ -257,7 +261,8 @@
 					}
 				}
 			}
-		]
+		],
+		"combo": true
 	},
 	"swing_log": {
 		"name": "Swinging mace",
@@ -306,7 +311,8 @@
 					}
 				}
 			}
-		]
+		],
+		"combo": true
 	},
 	"archer_post": {
 		"name": "Archer post",

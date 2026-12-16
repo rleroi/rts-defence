@@ -20,6 +20,8 @@ const FIRE_COLOR := Color(1.0, 0.5, 0.1, 0.8)
 const FIRE_SECONDS := 0.4
 const SPIKE_COLOR := Color(0.85, 0.88, 0.95, 0.7)
 const SNARE_COLOR := Color(0.85, 0.75, 0.5, 0.7)
+const COMBO_COLOR := Color("ffd84a")
+const COMBO_SECONDS := 0.9
 const DUST_COLOR := Color(0.9, 0.85, 0.7, 0.55)
 
 var _sim: Simulation
@@ -29,6 +31,7 @@ func setup(simulation: Simulation) -> void:
 	_sim = simulation
 	simulation.shot_fired.connect(_on_shot)
 	simulation.trap_triggered.connect(_on_trap)
+	simulation.combo_scored.connect(_on_combo)
 
 
 func _on_shot(from_cell: Vector2i, enemy: Enemy) -> void:
@@ -75,6 +78,27 @@ func _on_trap(cell: Vector2i) -> void:
 			_burst(ground + Vector3(0.0, 0.2, 0.0), 0.5, DUST_COLOR, TRAP_SECONDS)
 		_:
 			_column(ground, 0.85, 0.5, TRAP_COLOR, TRAP_SECONDS)
+
+
+## Bonus gold rising from where the enemy fell.
+func _on_combo(enemy: Enemy, kinds: int, gold: int) -> void:
+	var label := Label3D.new()
+	label.text = "+%d%s" % [gold, " x%d" % kinds if kinds > 2 else ""]
+	label.modulate = COMBO_COLOR
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.fixed_size = true
+	label.pixel_size = 0.0011
+	label.font_size = 22
+	label.outline_size = 8
+	var at := enemy.position()
+	label.position = Vector3(at.x, 1.0, at.y)
+	add_child(label)
+	var tween := create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(label, "position:y", 2.2, COMBO_SECONDS)
+	tween.tween_property(label, "modulate:a", 0.0, COMBO_SECONDS).set_ease(Tween.EASE_IN)
+	tween.chain().tween_callback(label.queue_free)
 
 
 ## A ball that swells to the given radius while it fades.

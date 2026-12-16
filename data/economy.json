@@ -18,5 +18,9 @@
 			"iron": 60,
 			"food": 15
 		}
+	},
+	"combo": {
+		"min_kinds": 2,
+		"bonus_per_kind": 0.5
 	}
 }

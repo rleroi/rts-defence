@@ -19,6 +19,8 @@ signal trap_triggered(cell: Vector2i)
 signal state_changed
 ## Flow fields were recomputed; predicted routes may differ.
 signal routes_changed
+## An enemy died after several kinds of trap worked on it; `gold` is the bonus paid.
+signal combo_scored(enemy: Enemy, kinds: int, gold: int)
 ## Something the player did succeeded: place, sell, upgrade, repair, repair_all,
 ## trade, wave_start. For replay logs.
 signal player_action(kind: String, data: Dictionary)
@@ -109,7 +111,7 @@ var _seen_blockers := 0
 ## True while the player's own sale removes a structure (not an enemy).
 var selling := false
 ## Tally of the running wave, sent with wave_ended.
-var wave_report := {"wave": 0, "kills": 0, "gold": 0, "keep_lost": 0, "leaks": {}}
+var wave_report := {"wave": 0, "kills": 0, "gold": 0, "keep_lost": 0, "leaks": {}, "combos": 0, "combo_gold": 0}
 var _cover_version := 0
 var _food_owed := 0.0
 var _income: Dictionary = {}
@@ -555,7 +557,7 @@ func start_wave() -> bool:
 		return false
 	_pending = Waves.schedule(waves[wave_index])
 	_wave_time = 0.0
-	wave_report = {"wave": wave_index, "kills": 0, "gold": 0, "keep_lost": 0, "leaks": {}}
+	wave_report = {"wave": wave_index, "kills": 0, "gold": 0, "keep_lost": 0, "leaks": {}, "combos": 0, "combo_gold": 0}
 	phase = Phase.WAVE
 	state_changed.emit()
 	return true
@@ -697,6 +699,7 @@ func step(delta: float) -> void:
 			_earn("gold", int(enemy.def.get("reward", 0)))
 			wave_report.kills += 1
 			wave_report.gold += int(enemy.def.get("reward", 0))
+			_pay_combo(enemy)
 			enemies.remove_at(i)
 			enemy_removed.emit(enemy)
 			_spawn_brood(enemy)
@@ -760,6 +763,30 @@ func _heal_around(healer: Enemy) -> void:
 			other.hp = minf(other.hp + healer.heal_amount, other.max_hp)
 
 
+## Notes that a combo structure ("combo": true in its definition) worked on this enemy.
+func _touch(enemy: Enemy, structure: Dictionary) -> void:
+	if structure.def.get("combo", false):
+		enemy.touched[structure.type] = true
+
+
+## Bonus gold for a kill that several kinds of trap had a part in. Rules:
+## "combo": { "min_kinds", "bonus_per_kind" }; the bonus is the reward times
+## bonus_per_kind for each kind from min_kinds on.
+func _pay_combo(enemy: Enemy) -> void:
+	var combo: Dictionary = rules.get("combo", {})
+	var least := int(combo.get("min_kinds", 0))
+	var kinds := enemy.touched.size()
+	if least <= 0 or kinds < least:
+		return
+	var bonus := int(ceil(float(enemy.def.get("reward", 0)) * float(combo.get("bonus_per_kind", 0.0)) * (kinds - least + 1)))
+	if bonus <= 0:
+		return
+	_earn("gold", bonus)
+	wave_report.combos += 1
+	wave_report.combo_gold += bonus
+	combo_scored.emit(enemy, kinds, bonus)
+
+
 ## Damage from a hit. Armour takes its share off unless the hit pierces.
 ## `source` is the structure that dealt it; it keeps a tally in "dealt" and "kills".
 func _hurt(enemy: Enemy, amount: float, pierce: bool = false, source: Dictionary = {}) -> void:
@@ -768,6 +795,7 @@ func _hurt(enemy: Enemy, amount: float, pierce: bool = false, source: Dictionary
 	if not pierce:
 		amount = maxf(amount - enemy.armor, minf(amount, 1.0))
 	if not source.is_empty():
+		_touch(enemy, source)
 		source["dealt"] = float(source.get("dealt", 0.0)) + minf(amount, enemy.hp)
 		if amount >= enemy.hp:
 			source["kills"] = int(source.get("kills", 0)) + 1
@@ -835,6 +863,7 @@ func _step_enemy(enemy: Enemy, delta: float) -> bool:
 	if underfoot != null and underfoot.def.has("slow"):
 		pace *= float(underfoot.def.slow)
 		enemy.tar_time = float(underfoot.def.get("tarred_seconds", 0.0))
+		_touch(enemy, underfoot)
 	enemy.recover_time = maxf(enemy.recover_time - delta, 0.0)
 	enemy.watch_time += delta
 	if enemy.watch_time >= STALL_WATCH_SECONDS:
@@ -1067,6 +1096,7 @@ func _step_structures(delta: float) -> void:
 					enemy.burn_source = structure
 				if def.has("stun") and not enemy.stun_immune:
 					enemy.stun_time = float(def.stun)
+					_touch(enemy, structure)
 			structure["cooldown"] = float(def.get("cooldown", 1.0))
 			trap_triggered.emit(cell)
 			continue

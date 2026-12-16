@@ -17,6 +17,8 @@ var armor := 0.0
 ## Burning: damage per second for burn_time more seconds.
 var burn_time := 0.0
 var burn_dps := 0.0
+## Type ids of the combo structures (traps) that have hurt, tarred or held it.
+var touched: Dictionary = {}
 ## The structure whose fire this is, for its kill and damage tally.
 var burn_source: Dictionary = {}
 ## Covered in tar for this long: burns harder.

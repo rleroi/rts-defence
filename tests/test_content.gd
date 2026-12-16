@@ -404,6 +404,32 @@ func test_tower_on_a_stone_wall() -> void:
 	done()
 
 
+func test_trap_combo_pays_a_bonus() -> void:
+	var structures := MORE_STRUCTURES.duplicate(true)
+	for type_id in ["spikes", "tar", "snare"]:
+		structures[type_id]["combo"] = true
+	var rules := {"combo": {"min_kinds": 2, "bonus_per_kind": 0.5}}
+	var run := func(traps: Dictionary) -> Simulation:
+		var level := {"grid": make_grid(LANE), "gold": 100, "keep_health": 20, "wave_lines": ["grunt x1"]}
+		var sim := Simulation.new(level, structures, MORE_ENEMIES, 1, rules)
+		for cell: Vector2i in traps:
+			sim.try_place(cell, traps[cell])
+		sim.start_wave()
+		run_wave(sim)
+		return sim
+	var one: Simulation = run.call({Vector2i(5, 1): "spikes"})
+	check_eq(one.wave_report.kills, 1, "spikes alone kill the grunt")
+	check_eq(one.wave_report.combos, 0, "one kind of trap is no combo")
+	check_eq(one.gold, 100 - 10 + 5, "plain reward")
+	var two: Simulation = run.call({Vector2i(2, 1): "tar", Vector2i(5, 1): "spikes"})
+	check_eq(two.wave_report.combos, 1, "tar and spikes: a combo")
+	check_eq(two.wave_report.combo_gold, 3, "half the reward of 5, rounded up")
+	check_eq(two.gold, 100 - 1 - 10 + 5 + 3, "paid on top of the reward")
+	var three: Simulation = run.call({Vector2i(2, 1): "tar", Vector2i(3, 1): "snare", Vector2i(5, 1): "spikes"})
+	check_eq(three.wave_report.combo_gold, 5, "three kinds: the full reward again")
+	done()
+
+
 func test_upgrade_needs_resources() -> void:
 	var sim := more_sim(LANE, ["grunt x1"])
 	sim.try_place(Vector2i(4, 1), "spikes")
