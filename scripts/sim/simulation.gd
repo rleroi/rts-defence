@@ -109,6 +109,13 @@ var _wave_time := 0.0
 var clock := 0.0
 var _spawn_count := 0
 var _flow_dirty := false
+## The game scene sets this: path fields are then recomputed a slice per frame
+## through advance_paths() instead of all at once, so building does not stall a
+## frame. Enemies follow the old field for the few frames that takes.
+var async_paths := false
+var _paths_wanted := false
+var _job_flow: FlowField
+var _job_routes: Array[GateRoute] = []
 var _flow_timer := 0.0
 var _rng := RandomNumberGenerator.new()
 var _def_cache: Dictionary = {}
@@ -1230,8 +1237,43 @@ func _mark_flow_dirty() -> void:
 		_flow_timer = FLOW_REFRESH_SECONDS
 
 
+## Works for up to `budget_usec` on the pending path recompute, if there is
+## one, and puts the new fields in use when they are complete.
+func advance_paths(budget_usec: int) -> void:
+	var deadline := Time.get_ticks_usec() + budget_usec
+	if _job_flow == null:
+		if not _paths_wanted:
+			return
+		# Board changes from here on ask for another round after this one.
+		_paths_wanted = false
+		_job_flow = FlowField.new(grid, flow.breach_cost_per_hp, false)
+		_job_flow.begin_recompute()
+		_job_routes = []
+	if not _job_flow.continue_recompute(deadline):
+		return
+	while _job_routes.size() < gates.size():
+		if Time.get_ticks_usec() >= deadline:
+			return
+		var gate: Array = gates[_job_routes.size()]
+		_job_routes.append(GateRoute.new(grid, _job_flow, gate[gate.size() / 2]))
+	flow = _job_flow
+	gate_routes = _job_routes
+	_job_flow = null
+	_job_routes = []
+	_cover_version += 1
+	routes_changed.emit()
+
+
+## True while a path recompute is waiting or under way (async_paths only).
+func paths_pending() -> bool:
+	return _paths_wanted or _job_flow != null
+
+
 func _refresh_flow() -> void:
 	_flow_dirty = false
+	if async_paths:
+		_paths_wanted = true
+		return
 	_cover_version += 1
 	flow.recompute()
 	_rebuild_gate_routes()

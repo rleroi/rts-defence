@@ -15,6 +15,9 @@ const Grid = preload("res://scripts/core/grid.gd")
 const UNREACHABLE := 1.0e18
 const DIAGONAL_COST := 1.4142135623730951
 
+## A search with a deadline looks at the clock once per this many cells.
+const CLOCK_CHECK_EVERY := 128
+
 const WALL := 0
 const OPEN := 1
 const BLOCKER := 2
@@ -39,13 +42,26 @@ var _heap_cost := PackedFloat64Array()
 var _heap_index := PackedInt32Array()
 
 
-func _init(target_grid: Grid, cost_per_hp: float = 0.2) -> void:
+## `compute_now` false leaves the field empty until begin_recompute() and
+## continue_recompute() have filled it.
+func _init(target_grid: Grid, cost_per_hp: float = 0.2, compute_now: bool = true) -> void:
 	grid = target_grid
 	breach_cost_per_hp = cost_per_hp
-	recompute()
+	if compute_now:
+		recompute()
 
 
 func recompute() -> void:
+	begin_recompute()
+	continue_recompute(-1)
+
+
+## The same work as recompute() in two parts, so it can be spread over frames:
+## begin takes a snapshot of the board, continue_recompute works on it until the
+## clock (Time.get_ticks_usec) passes `deadline_usec` and returns true once the
+## field is ready. A negative deadline means no limit. Until then `solid` is
+## not valid; use it on a field nobody follows yet.
+func begin_recompute() -> void:
 	if _terrain_version != grid.terrain_version or _terrain_kind.is_empty():
 		_terrain_version = grid.terrain_version
 		_terrain_kind.resize(grid.width * grid.height)
@@ -60,8 +76,12 @@ func recompute() -> void:
 			var index := grid.index(cell)
 			_kind[index] = BLOCKER
 			_blocker_hp[index] = float(structure.hp)
-	solid = _dijkstra(false, 0.0)
 	_breach_fields.clear()
+	solid = _start_search()
+
+
+func continue_recompute(deadline_usec: int) -> bool:
+	return _search(solid, false, 0.0, deadline_usec)
 
 
 func has_solid_route(cell: Vector2i) -> bool:
@@ -162,19 +182,34 @@ func _breach_field(cost_per_hp: float) -> PackedFloat64Array:
 
 
 func _dijkstra(allow_breach: bool, cost_per_hp: float) -> PackedFloat64Array:
-	var width := grid.width
-	var height := grid.height
+	var dist := _start_search()
+	_search(dist, allow_breach, cost_per_hp, -1)
+	return dist
+
+
+## A distance field with only the Keep filled in, and the heap ready to grow it.
+func _start_search() -> PackedFloat64Array:
 	var dist := PackedFloat64Array()
-	dist.resize(width * height)
+	dist.resize(grid.width * grid.height)
 	dist.fill(UNREACHABLE)
-	if not grid.in_bounds(grid.keep):
-		return dist
 	_heap_cost.clear()
 	_heap_index.clear()
-	var keep_index := grid.index(grid.keep)
-	dist[keep_index] = 0.0
-	_heap_push(0.0, keep_index)
+	if grid.in_bounds(grid.keep):
+		var keep_index := grid.index(grid.keep)
+		dist[keep_index] = 0.0
+		_heap_push(0.0, keep_index)
+	return dist
+
+
+## Grows the field from the heap. Returns false when the deadline cut it short.
+func _search(dist: PackedFloat64Array, allow_breach: bool, cost_per_hp: float, deadline_usec: int) -> bool:
+	var width := grid.width
+	var height := grid.height
+	var pops := 0
 	while not _heap_cost.is_empty():
+		pops += 1
+		if deadline_usec >= 0 and pops % CLOCK_CHECK_EVERY == 0 and Time.get_ticks_usec() >= deadline_usec:
+			return false
 		var cost := _heap_cost[0]
 		var index := _heap_index[0]
 		_heap_pop()
@@ -203,7 +238,7 @@ func _dijkstra(allow_breach: bool, cost_per_hp: float) -> PackedFloat64Array:
 				if _kind[index + STEP_X[direction]] == OPEN and _kind[index + STEP_Y[direction] * width] == OPEN:
 					dist[neighbor] = diagonal
 					_heap_push(diagonal, neighbor)
-	return dist
+	return true
 
 
 func _heap_push(cost: float, index: int) -> void:

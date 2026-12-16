@@ -58,7 +58,7 @@ func test_first_level_loads() -> void:
 	check_eq(level.error, "", "level 1 loads")
 	if level.error != "":
 		return
-	check_eq(level.gold, 400, "starting gold")
+	check_eq(level.gold, 550, "starting gold")
 	check_eq(level.wood, 120, "starting wood")
 	check_eq(level.prep_seconds, 120.0, "countdown before each wave")
 	check_eq(level.grid.gates().size(), 4, "four spawn gates")

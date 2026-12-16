@@ -470,6 +470,39 @@ func test_endless_waves() -> void:
 	done()
 
 
+func test_paths_recomputed_over_frames() -> void:
+	var sim := more_sim(YARD, ["grunt x1"])
+	sim.async_paths = true
+	var before: Array = sim.routes()[0].cells.duplicate()
+	var changes := [0]
+	sim.routes_changed.connect(func(): changes[0] += 1)
+	# Wall off the straight way: (2..7, 1) is the road from S to K.
+	check_eq(sim.try_place(Vector2i(4, 1), "wall"), "", "wall placed on the road")
+	check(sim.paths_pending(), "recompute is waiting, not done on the spot")
+	check_eq(sim.routes()[0].cells, before, "old route still in use")
+	check_eq(changes[0], 0, "nobody told yet")
+	var rounds := 0
+	while sim.paths_pending() and rounds < 1000:
+		sim.advance_paths(200)
+		rounds += 1
+	check(not sim.paths_pending(), "finished after %d slices" % rounds)
+	check_eq(changes[0], 1, "listeners told once")
+	check(not sim.routes()[0].cells.has(Vector2i(4, 1)), "new route goes around the wall")
+	# A change while a round is under way is not lost.
+	sim.try_place(Vector2i(4, 2), "wall")
+	sim.advance_paths(0)
+	sim.try_place(Vector2i(4, 3), "wall")
+	rounds = 0
+	while sim.paths_pending() and rounds < 1000:
+		sim.advance_paths(200)
+		rounds += 1
+	check(not sim.routes()[0].cells.has(Vector2i(4, 3)), "the later wall is in the final route too")
+	sim.start_wave()
+	run_wave(sim)
+	check_eq(sim.keep_health, 19, "the enemy still finds its way")
+	done()
+
+
 func test_upgrade_needs_resources() -> void:
 	var sim := more_sim(LANE, ["grunt x1"])
 	sim.try_place(Vector2i(4, 1), "spikes")

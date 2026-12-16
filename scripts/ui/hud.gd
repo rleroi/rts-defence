@@ -396,7 +396,8 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 	_status.visible = not lines.is_empty()
 	_start_button.visible = simulation.phase == Simulation.Phase.BUILD
 	if simulation.has_countdown():
-		_start_button.text = "Call wave now (Space)  +%d gold" % simulation.early_call_bonus()
+		var bonus := simulation.early_call_bonus()
+		_start_button.text = "Call wave now (Space)" + ("  +%d gold" % bonus if bonus > 0 else "")
 	else:
 		_start_button.text = "Start the first wave (Space)" if simulation.wave_index == 0 else "Start wave (Space)"
 	if _trade != null:
@@ -704,17 +705,25 @@ func set_selected(type_id: String) -> void:
 
 ## Text about whatever is under the cursor, shown bottom right.
 func set_info(text: String) -> void:
-	_info.text = text
-	if _info_panel != null:
+	if _info.text != text:
+		_info.text = text
+	if _info_panel != null and _info_panel.visible != (text != ""):
 		_info_panel.visible = text != ""
 
 
 ## Buttons under the info text for the selected structure. Each entry:
 ## { id, text, tip, enabled }. An empty list hides the row.
 func set_actions(actions: Array) -> void:
-	_actions.visible = not actions.is_empty()
+	# Called several times a second: only touch what differs. Hiding and showing
+	# a button again would drop its hover and swallow a click in progress.
+	if _actions.visible == actions.is_empty():
+		_actions.visible = not actions.is_empty()
+	var wanted := {}
+	for action: Dictionary in actions:
+		wanted[action.id] = true
 	for id in _action_buttons:
-		_action_buttons[id].visible = false
+		if _action_buttons[id].visible != wanted.has(id):
+			_action_buttons[id].visible = wanted.has(id)
 	for action: Dictionary in actions:
 		if not _action_buttons.has(action.id):
 			var button := Button.new()
@@ -729,10 +738,12 @@ func set_actions(actions: Array) -> void:
 			_actions.add_child(button)
 			_action_buttons[id] = button
 		var shown: Button = _action_buttons[action.id]
-		shown.visible = true
-		shown.text = action.text
-		shown.tooltip_text = action.get("tip", "")
-		shown.disabled = not action.get("enabled", true)
+		if shown.text != action.text:
+			shown.text = action.text
+		if shown.tooltip_text != action.get("tip", ""):
+			shown.tooltip_text = action.get("tip", "")
+		if shown.disabled == action.get("enabled", true):
+			shown.disabled = not action.get("enabled", true)
 
 
 ## Minimap in the top right corner.

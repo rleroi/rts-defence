@@ -19,6 +19,8 @@ const Session = preload("res://scripts/session.gd")
 const Progress = preload("res://scripts/core/progress.gd")
 const SoundPlayer = preload("res://scripts/audio/sound_player.gd")
 const SIM_STEP := 1.0 / 60.0
+## Time per frame for recomputing enemy paths after the board changed.
+const PATH_BUDGET_USEC := 3000
 const SPEEDS: Array[float] = [1.0, 2.0, 4.0]
 const MAX_STEPS_PER_FRAME := 16
 const WAVE_REPORT_SECONDS := 8.0
@@ -87,6 +89,7 @@ func _ready() -> void:
 	sim = Simulation.new(level, structure_defs, enemy_defs, 1, Data.load_json("res://data/economy.json"))
 	for error in sim.errors:
 		push_error(error)
+	sim.async_paths = true
 	if Session.endless:
 		sim.endless = Data.load_json(Session.ENDLESS_PATH)
 	grid = sim.grid
@@ -163,6 +166,7 @@ func _process(delta: float) -> void:
 		return
 	var steps := 0
 	var started := Time.get_ticks_usec()
+	sim.advance_paths(PATH_BUDGET_USEC)
 	if not paused and not _hud.pause_menu_shown():
 		_time_bank += delta * speed
 		while _time_bank >= SIM_STEP and steps < MAX_STEPS_PER_FRAME:

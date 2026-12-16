@@ -56,6 +56,15 @@ func _click_at(at: Vector2) -> void:
 		root.push_input(event, true)
 
 
+func _press_at(at: Vector2, pressed: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = at
+	event.global_position = at
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = pressed
+	root.push_input(event, true)
+
+
 func _key(keycode: int) -> void:
 	for pressed in [true, false]:
 		var event := InputEventKey.new()
@@ -128,7 +137,7 @@ func _process(_delta: float) -> bool:
 			_key(KEY_SPACE)
 		50:
 			_check(sim.phase == 1, "Space starts the first wave")
-			_check(sim.gold == 400, "which pays no bonus, gold %d" % sim.gold)
+			_check(sim.gold == 550, "which pays no bonus, gold %d" % sim.gold)
 			# Click the menu: must select, and must not build through the button.
 			var button: Button = _main._hud._menu_buttons["ballista"]
 			var at: Vector2 = button.get_global_rect().get_center()
@@ -191,6 +200,8 @@ func _process(_delta: float) -> bool:
 					break
 			_check(sim.workforce.status(_vacant) == "housing", "farm beyond housing is vacant: %s" % sim.workforce.status(_vacant))
 		140:
+			# Signs refresh twice a second; headless frames can be quicker than that.
+			_main._vacancy_view._refresh()
 			_check(_main._vacancy_view.sign_reason(_vacant) == "housing", "warning sign over it: '%s'" % _main._vacancy_view.sign_reason(_vacant))
 			_check(_main._structure_info(_vacant).contains("VACANT: no free housing"), "hover text says why")
 			_check(_main._vacancy_view.sign_reason(Vector2i(70, 45)) == "", "no sign over the market")
@@ -208,7 +219,13 @@ func _process(_delta: float) -> bool:
 			_check(sim.grid.structures.size() == _count_before, "and builds nothing")
 			_check(_main._hud._actions.visible, "action buttons show")
 			_check(_main._hud._action_buttons["upgrade"].icon != null, "with their icons")
-			_click_at(_main._hud._action_buttons["upgrade"].get_global_rect().get_center())
+			# Press now, release frames later with the pointer still: the HUD refreshes in between.
+			_press_at(_main._hud._action_buttons["upgrade"].get_global_rect().get_center(), true)
+		151, 152, 153:
+			_main._hud_dirty = true
+		154:
+			_check(_main._hud._action_buttons["upgrade"].is_hovered(), "button stays lit under a still pointer")
+			_press_at(_main._hud._action_buttons["upgrade"].get_global_rect().get_center(), false)
 		156:
 			_check(sim.grid.structure_at(_pick).level == 1, "Upgrade button upgrades it")
 			_check(_main._hud._action_buttons["repair"].disabled, "Repair button is greyed out on an undamaged structure")

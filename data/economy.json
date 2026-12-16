@@ -24,7 +24,7 @@
 		"bonus_per_kind": 0.5
 	},
 	"early_call": {
-		"gold_per_second": 0.5,
+		"gold_per_second": 0.0,
 		"first_wave_waits": true
 	},
 	"build_while_paused": false

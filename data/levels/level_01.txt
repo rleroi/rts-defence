@@ -3,7 +3,7 @@
 ; Touching S cells form one gate. Gates are numbered in reading order (top-left first):
 ; 1 north, 2 west, 3 east, 4 south. The stronghold (K) sits in the middle of the map.
 name: The Four Passes
-gold: 400
+gold: 550
 wood: 120
 stone: 0
 iron: 0
