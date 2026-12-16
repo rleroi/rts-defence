@@ -163,7 +163,7 @@
 		"color": "5a3a22",
 		"radius": 0.42,
 		"height": 0.8,
-		"description": "Armoured siege engine. Goes straight through walls and cannot be snared."
+		"description": "Armoured siege engine. Goes straight through walls and cannot be snared. Armour takes 4 off every hit, so arrows barely scratch it: use ballistas (pierce armour, aim at the strongest), fire on tar, and tar to slow it."
 	},
 	"warlord": {
 		"name": "Warlord",
@@ -177,7 +177,7 @@
 		"color": "b01e2e",
 		"radius": 0.5,
 		"height": 1.5,
-		"description": "Boss. Huge health, armour, cannot be snared, smashes towers right beside its path.",
+		"description": "Boss. Huge health, armour, cannot be snared, smashes towers right beside its path. Ballistas and fire on tar hurt it; arrows hardly do.",
 		"hunts": {
 			"what": "tower",
 			"radius": 1.5
