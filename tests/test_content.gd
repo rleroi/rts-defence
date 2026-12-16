@@ -369,6 +369,41 @@ func test_replay_log_records_a_game() -> void:
 	done()
 
 
+func test_tower_on_a_stone_wall() -> void:
+	var structures := MORE_STRUCTURES.duplicate(true)
+	structures.tower["mount"] = {"on": "wall", "range_bonus": 1.0}
+	var enemies := MORE_ENEMIES.duplicate(true)
+	enemies["smasher"] = {"name": "Smasher", "speed": 2.0, "health": 100000, "structure_dps": 200, "keep_damage": 1, "reward": 5, "hunts": {"what": "tower", "radius": 2.5}}
+	var rows := ["##########", "#S......K#", "#........#", "#........#", "##########"]
+	var level := {"grid": make_grid(rows), "gold": 100, "stone": 100, "keep_health": 20, "wave_lines": ["smasher x1"]}
+	var sim := Simulation.new(level, structures, enemies)
+	sim.try_place(Vector2i(4, 2), "wall")
+	sim.try_place(Vector2i(6, 2), "spikes")
+	check_eq(sim.place_error(Vector2i(6, 2), "tower"), "Cell already occupied", "not on a trap")
+	check_eq(sim.place_error(Vector2i(4, 2), "ballista"), "Cell already occupied", "only types that say they mount")
+	check(sim.covered_cells(Vector2i(4, 2), "tower").size() > sim.covered_cells(Vector2i(5, 2), "tower").size(), "preview on the wall already shows the longer reach")
+	check_eq(sim.try_place(Vector2i(4, 2), "tower"), "", "tower goes on the wall")
+	var tower: Dictionary = sim.grid.structure_at(Vector2i(4, 2))
+	check_eq(tower.type, "tower", "the cell now holds the tower")
+	check_eq(tower.max_hp, 200.0, "health of wall and tower together")
+	check_eq(tower.def.attack.range, 3.5, "range 2.5 + 1")
+	check_eq(sim.place_error(Vector2i(4, 2), "tower"), "Cell already occupied", "one tower per wall")
+	sim.try_upgrade(Vector2i(4, 2))
+	check_eq(tower.def.attack.range, 5.5, "upgrade keeps the bonus: 4.5 + 1")
+	check_eq(tower.max_hp, 200.0, "upgrade keeps the wall's health in the total")
+	var gold_before := sim.gold
+	check(sim.try_sell(Vector2i(4, 2)), "sold")
+	check_eq(sim.grid.structure_at(Vector2i(4, 2)).type, "wall", "the wall stays")
+	check_eq(sim.grid.structure_at(Vector2i(4, 2)).hp, 100.0, "undamaged")
+	check_eq(sim.gold, gold_before + 2, "tower and its upgrade refunded, not the wall")
+	sim.try_place(Vector2i(4, 2), "tower")
+	sim.start_wave()
+	run_wave(sim)
+	check(sim.grid.structure_at(Vector2i(4, 2)) != null, "tower hunter cannot reach a tower on a wall")
+	check_eq(sim.keep_health, 19, "so it walks on to the Keep")
+	done()
+
+
 func test_upgrade_needs_resources() -> void:
 	var sim := more_sim(LANE, ["grunt x1"])
 	sim.try_place(Vector2i(4, 1), "spikes")

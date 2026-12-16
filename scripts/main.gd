@@ -235,7 +235,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.pressed:
 		var cell := _mouse_cell()
-		if wanted == Paint.PLACE and grid.in_bounds(cell) and grid.structure_at(cell) != null and sim.place_error(cell, selected_type) != "":
+		if wanted == Paint.PLACE and grid.in_bounds(cell) and grid.structure_at(cell) != null and not grid.can_mount(cell, structure_defs.get(selected_type, {})):
 			# A click on something already built selects it instead of building.
 			_select_cell(cell)
 			return
@@ -436,6 +436,8 @@ func _structure_info(cell: Vector2i) -> String:
 		lines.append("U: upgrade to %s for %s   (Shift+U: all like it)" % [upgrade.get("name", ""), Hud.price_text(upgrade.get("cost", {}))])
 	elif level > 0:
 		lines.append("Fully upgraded")
+	if structure.has("base"):
+		lines.append("On a %s: more range, out of reach of brutes" % str(structure.base.def.get("name", "wall")).to_lower())
 	if structure.def.has("gather"):
 		lines.append(WORK_STATUS.get(sim.workforce.status(cell), "Working") + (", workers are hungry (half speed)" if sim.hungry else ""))
 	if structure.has("dealt"):

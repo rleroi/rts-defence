@@ -209,7 +209,8 @@ func try_place(cell: Vector2i, type_id: String) -> String:
 	if error != "":
 		return error
 	_pay(cost_of(type_id))
-	grid.place(cell, type_id, structure_defs[type_id])
+	var def: Dictionary = structure_defs[type_id]
+	grid.place(cell, type_id, _mounted(def) if grid.can_mount(cell, def) else def)
 	state_changed.emit()
 	player_action.emit("place", {"cell": [cell.x, cell.y], "type": type_id})
 	return ""
@@ -239,7 +240,8 @@ func try_sell(cell: Vector2i) -> bool:
 		stock[resource] += value[resource]
 	var sold_type: String = grid.structure_at(cell).type
 	selling = true
-	grid.remove(cell)
+	if grid.unmount(cell) == null:
+		grid.remove(cell)
 	selling = false
 	state_changed.emit()
 	player_action.emit("sell", {"cell": [cell.x, cell.y], "type": sold_type, "value": value})
@@ -318,6 +320,14 @@ func def_at_level(type_id: String, level: int) -> Dictionary:
 	return _def_cache[key]
 
 
+## The definition as it works on top of a wall: "mount": { "on", "range_bonus" }.
+static func _mounted(def: Dictionary) -> Dictionary:
+	var bonus := float(def.get("mount", {}).get("range_bonus", 0.0))
+	if bonus == 0.0 or not def.has("attack"):
+		return def
+	return _merged(def, {"attack": {"range": float(def.attack.get("range", 1.0)) + bonus}})
+
+
 static func _merged(base: Dictionary, overrides: Dictionary) -> Dictionary:
 	var result := base.duplicate()
 	for key in overrides:
@@ -359,7 +369,8 @@ func try_upgrade(cell: Vector2i) -> String:
 		return error
 	var structure: Dictionary = grid.structure_at(cell)
 	_pay(next_upgrade(cell).get("cost", {}))
-	grid.upgrade(cell, def_at_level(structure.type, int(structure.get("level", 0)) + 1))
+	var next_def := def_at_level(structure.type, int(structure.get("level", 0)) + 1)
+	grid.upgrade(cell, _mounted(next_def) if structure.has("base") else next_def)
 	state_changed.emit()
 	player_action.emit("upgrade", {"cell": [cell.x, cell.y], "type": structure.type, "level": int(structure.level)})
 	return ""
@@ -499,7 +510,8 @@ func covered_cells(cell: Vector2i, type_id: String) -> Array[Vector2i]:
 	var existing = grid.structure_at(cell)
 	if existing != null and existing.type == type_id:
 		return _covered(cell, existing.def)
-	return _covered(cell, structure_defs.get(type_id, {}))
+	var def: Dictionary = structure_defs.get(type_id, {})
+	return _covered(cell, _mounted(def) if grid.can_mount(cell, def) else def)
 
 
 func _covered(cell: Vector2i, def: Dictionary) -> Array[Vector2i]:
@@ -908,7 +920,8 @@ func _is_prey(enemy: Enemy, cell: Vector2i) -> bool:
 		return false
 	var def: Dictionary = structure.def
 	if enemy.hunt_what == "tower":
-		return def.has("attack")
+		# A tower on a wall is out of reach.
+		return def.has("attack") and not structure.has("base")
 	return def.has("gather") or def.has("housing") or def.get("market", false)
 
 

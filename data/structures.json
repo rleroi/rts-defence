@@ -35,7 +35,7 @@
 		"width": 1.0,
 		"height": 1.0,
 		"group": "Walls",
-		"description": "Tough block. Sealed-in enemies prefer to break something weaker.",
+		"description": "Tough block. Sealed-in enemies prefer to break something weaker. Archer posts and ballistas can be built on top.",
 		"upgrades": [
 			{
 				"name": "Buttressed",
@@ -326,7 +326,7 @@
 		"width": 0.6,
 		"height": 1.3,
 		"group": "Towers",
-		"description": "Tower. Shoots the enemy closest to the stronghold within its radius, flyers included. Blocks the way like a barricade.",
+		"description": "Tower. Shoots the enemy closest to the stronghold within its radius, flyers included. Blocks the way like a barricade. Build it on a stone wall for more range and safety from brutes.",
 		"upgrades": [
 			{
 				"name": "Longbows",
@@ -356,7 +356,11 @@
 					"height": 1.5
 				}
 			}
-		]
+		],
+		"mount": {
+			"on": "stone_wall",
+			"range_bonus": 1.0
+		}
 	},
 	"ballista": {
 		"name": "Ballista",
@@ -379,7 +383,7 @@
 		"width": 0.75,
 		"height": 0.9,
 		"group": "Towers",
-		"description": "Tower. One heavy bolt at long range that ignores armour, always at the strongest enemy in reach. Slow to reload.",
+		"description": "Tower. One heavy bolt at long range that ignores armour, always at the strongest enemy in reach. Slow to reload. Can stand on a stone wall: more range, out of reach of brutes.",
 		"upgrades": [
 			{
 				"name": "Steel bolts",
@@ -406,7 +410,11 @@
 					}
 				}
 			}
-		]
+		],
+		"mount": {
+			"on": "stone_wall",
+			"range_bonus": 1.0
+		}
 	},
 	"mortar": {
 		"name": "Mortar",

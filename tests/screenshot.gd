@@ -48,6 +48,13 @@ func _process(_delta: float) -> bool:
 			for i in types.size():
 				var cell: Vector2i = _main.sim.grid.keep + Vector2i(-4 + (i % 5) * 2, 2 + (i / 5) * 2)
 				_main.sim.grid.place(cell, types[i], _main.sim.structure_defs[types[i]])
+			# A wall with an archer post on top, a bare wall beside it, the tower selected.
+			var mounted: Vector2i = _main.sim.grid.keep + Vector2i(-3, 8)
+			for dx in 3:
+				_main.sim.try_place(mounted + Vector2i(dx, 0), "stone_wall")
+			_main.sim.try_place(mounted, "archer_post")
+			_main.sim.try_place(mounted + Vector2i(2, 0), "ballista")
+			_main._select_cell(mounted)
 			_main._camera_rig.look_at_cell(_main.sim.grid.keep + Vector2i(0, 4))
 			_main._camera_rig.distance = 13.0
 			_main._camera_rig._apply()

@@ -94,7 +94,7 @@ func place_error(cell: Vector2i, def: Dictionary) -> String:
 	if not in_bounds(cell):
 		return "Outside the map"
 	if structures.has(cell):
-		return "Cell already occupied"
+		return "" if can_mount(cell, def) else "Cell already occupied"
 	var terrain := get_terrain(cell)
 	var placement: String = def.get("placement", "floor")
 	if placement == "wood":
@@ -129,10 +129,39 @@ func place_error(cell: Vector2i, def: Dictionary) -> String:
 			return "Only resource buildings fit here"
 
 
+## True when this definition may stand on top of the structure already in the
+## cell: its "mount" entry names that structure's type ({ "on": type id, ... })
+## and nothing is mounted there yet.
+func can_mount(cell: Vector2i, def: Dictionary) -> bool:
+	var below = structures.get(cell)
+	return below != null and not below.has("base") and def.get("mount", {}).get("on", "") == below.type
+
+
+## Takes a mounted structure off again and returns it; what it stood on stays,
+## with the same share of health left. Null when nothing is mounted here.
+func unmount(cell: Vector2i):
+	var structure = structures.get(cell)
+	if structure == null or not structure.has("base"):
+		return null
+	var base: Dictionary = structure.base
+	base.hp = base.max_hp * clampf(structure.hp / structure.max_hp, 0.0, 1.0)
+	structures[cell] = base
+	structure_changed.emit(cell)
+	changed.emit()
+	return structure
+
+
 func place(cell: Vector2i, type_id: String, def: Dictionary) -> bool:
 	if place_error(cell, def) != "":
 		return false
 	var health := float(def.get("health", 1.0))
+	var below = structures.get(cell)
+	if below != null:
+		# Mounted: one structure with the health of both; the lower one is kept in "base".
+		structures[cell] = {"type": type_id, "def": def, "level": 0, "hp": health + below.hp, "max_hp": health + below.max_hp, "base": below}
+		structure_changed.emit(cell)
+		changed.emit()
+		return true
 	structures[cell] = {"type": type_id, "def": def, "level": 0, "hp": health, "max_hp": health}
 	if def.get("blocks_path", false):
 		blocker_version += 1
@@ -148,6 +177,8 @@ func upgrade(cell: Vector2i, def: Dictionary) -> bool:
 	if structure == null:
 		return false
 	var health := float(def.get("health", 1.0))
+	if structure.has("base"):
+		health += float(structure.base.max_hp)
 	structure.hp += maxf(health - structure.max_hp, 0.0)
 	structure.max_hp = health
 	structure.hp = minf(structure.hp, health)

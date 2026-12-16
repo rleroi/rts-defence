@@ -35,6 +35,7 @@ func start(simulation: Simulation, level_name: String, folder: String = FOLDER) 
 	_sim.wave_ended.connect(_on_wave_ended)
 	_sim.state_changed.connect(_on_state_changed)
 	_sim.grid.structure_added.connect(func(cell): _types[cell] = _sim.grid.structures[cell].type)
+	_sim.grid.structure_changed.connect(func(cell): _types[cell] = _sim.grid.structures[cell].type)
 	_sim.grid.structure_removed.connect(_on_removed)
 	return true
 

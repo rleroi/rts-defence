@@ -643,7 +643,6 @@ func set_actions(actions: Array) -> void:
 			button.focus_mode = Control.FOCUS_NONE
 			button.add_theme_font_size_override("font_size", 15)
 			button.icon = Icons.find("ui_%s" % action.id)
-			button.expand_icon = true
 			button.custom_minimum_size = Vector2(0.0, 38.0)
 			button.add_theme_constant_override("icon_max_width", 26)
 			_style_button(button)

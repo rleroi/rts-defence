@@ -201,6 +201,7 @@ func _process(_delta: float) -> bool:
 			_check(_main._selected == _pick, "left click on a structure selects it")
 			_check(sim.grid.structures.size() == _count_before, "and builds nothing")
 			_check(_main._hud._actions.visible, "action buttons show")
+			_check(_main._hud._action_buttons["upgrade"].icon != null, "with their icons")
 			_click_at(_main._hud._action_buttons["upgrade"].get_global_rect().get_center())
 		156:
 			_check(sim.grid.structure_at(_pick).level == 1, "Upgrade button upgrades it")

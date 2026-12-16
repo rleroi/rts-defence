@@ -18,6 +18,8 @@ const IRON_COLOR := Color("b0623a")
 const LEVEL_PIP_COLOR := Color("ffd84a")
 const TREE_HEIGHT := 1.5
 const ROCK_HEIGHT := 1.3
+## A mounted tower sits this far down between the merlons of its wall.
+const MOUNT_SINK := 0.2
 const HEALTH_FULL := Color("4fd65a")
 const HEALTH_LOW := Color("e0392b")
 
@@ -187,6 +189,23 @@ func _on_structure_added(cell: Vector2i) -> void:
 	# Height of the model's top above the node's origin, for the bar and the pips.
 	var top := height * 0.5
 	var model := Models.find(structure.type)
+	var below: MeshInstance3D = null
+	if structure.has("base"):
+		# Mounted: what it stands on is drawn underneath and lifts it up.
+		var base_model := Models.find(structure.base.type)
+		var base_height := float(structure.base.def.get("height", 1.0))
+		below = MeshInstance3D.new()
+		if base_model != null:
+			below.mesh = base_model
+			base_height = base_model.get_aabb().end.y - MOUNT_SINK
+		else:
+			var block := BoxMesh.new()
+			block.size = Vector3(1.0, base_height, 1.0)
+			block.material = _flat(Color(str(structure.base.def.get("color", "cfc6ac"))))
+			below.mesh = block
+			below.position.y = base_height * 0.5
+		below.position.y -= base_y + base_height if model != null else base_y + base_height + height * 0.5
+		base_y += base_height
 	if model != null:
 		node.mesh = model
 		node.position = Grid.cell_to_world(cell) + Vector3(0.0, base_y, 0.0)
@@ -200,6 +219,8 @@ func _on_structure_added(cell: Vector2i) -> void:
 		node.mesh = mesh
 		node.position = Grid.cell_to_world(cell) + Vector3(0.0, base_y + height * 0.5, 0.0)
 	add_child(node)
+	if below != null:
+		node.add_child(below)
 	_structure_nodes[cell] = node
 	# Health bar, hidden until the structure takes damage.
 	var bar_material := StandardMaterial3D.new()
