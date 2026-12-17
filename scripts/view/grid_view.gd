@@ -22,6 +22,9 @@ const ROCK_HEIGHT := 1.3
 const MOUNT_SINK := 0.2
 ## Under the trees the same grass, darker.
 const FOREST_TINT := Color(0.62, 0.68, 0.6)
+## Water surface under ground level, and how many cells the edge mask reaches.
+const WATER_LEVEL := -0.03
+const MASK_REACH := 2
 const GRASS_DARK := Color("34462a")
 const GRASS_LIGHT := Color("485a30")
 ## How dark the cell borders are drawn with a build tool in hand, and how fast they come and go.
@@ -82,7 +85,7 @@ func _build_terrain() -> void:
 	_add_ground(by_terrain.get(Grid.Terrain.RESOURCE_WOOD, []), _ground(WOOD_COLOR, WOOD_COLOR.darkened(0.2), 2.0))
 	_add_ground(by_terrain.get(Grid.Terrain.RESOURCE_STONE, []), _ground(STONE_COLOR.darkened(0.25), STONE_COLOR.darkened(0.45), 1.5))
 	_add_ground(by_terrain.get(Grid.Terrain.RESOURCE_IRON, []), _ground(IRON_COLOR.darkened(0.35), Color("5a4c44"), 1.5))
-	var rock := Models.terrain("rock")
+	var rock := Models.terrain("rock", {"height": ROCK_HEIGHT})
 	if rock != null and Models.texture("rock") != null and Models.texture("cliff") != null:
 		rock.set_shader_parameter("textured", true)
 		rock.set_shader_parameter("top_texture", Models.texture("rock"))
@@ -102,7 +105,16 @@ func _build_terrain() -> void:
 	_add_layer(edge, Vector3(1.0, ROCK_HEIGHT, 1.0), ROCK_HEIGHT * 0.5, rock_material)
 	_add_ground(inside, rock_material, ROCK_HEIGHT)
 	var water := Models.terrain("water")
-	_add_layer(by_terrain.get(Grid.Terrain.WATER, []), Vector3(1.0, 0.1, 1.0), -0.2, water if water != null else _flat(WATER_COLOR))
+	# Water lies just under the ground: its own shader draws the bank.
+	_add_ground(by_terrain.get(Grid.Terrain.WATER, []), water if water != null else _flat(WATER_COLOR), WATER_LEVEL)
+	var mask := _terrain_mask()
+	var edged: Array = _grid_materials.duplicate()
+	edged.append_array([rock, water])
+	for material: ShaderMaterial in edged:
+		if material != null:
+			material.set_shader_parameter("terrain_mask", mask)
+			material.set_shader_parameter("map_size", Vector2(grid.width, grid.height))
+			material.set_shader_parameter("mask_reach", float(MASK_REACH))
 	# Pits: a sunken, near-black floor with dark walls down to it.
 	var chasm := Models.terrain("ground", {"color_a": PIT_COLOR, "color_b": Color("1c1a22"), "patch_size": 1.5, "grid_lines": 0.0, "speckle": 0.3})
 	_add_layer(by_terrain.get(Grid.Terrain.PIT, []), Vector3(1.0, 1.0, 1.0), -0.85, chasm if chasm != null else _flat(PIT_COLOR))
@@ -112,6 +124,62 @@ func _build_terrain() -> void:
 	_add_layer(by_terrain.get(Grid.Terrain.RESOURCE_WOOD, []), Vector3(0.3, 0.5, 0.3), 0.25, _flat(WOOD_COLOR.darkened(0.3)))
 	_add_landmarks(by_terrain.get(Grid.Terrain.RESOURCE_STONE, []), "site_stone", Vector3(0.45, 0.3, 0.45), STONE_COLOR.darkened(0.3))
 	_add_landmarks(by_terrain.get(Grid.Terrain.RESOURCE_IRON, []), "site_iron", Vector3(0.4, 0.35, 0.4), IRON_COLOR.darkened(0.35))
+
+
+## One pixel per cell: how far it is to the edge of water (red) and of rock
+## (green), counted in cells up to MASK_REACH, 0.5 on the edge and more inside.
+## The terrain shaders read it smoothed, to draw banks, foam and worn rims.
+func _terrain_mask() -> ImageTexture:
+	var image := Image.create(grid.width, grid.height, false, Image.FORMAT_RG8)
+	var water := _edge_distances(Grid.Terrain.WATER)
+	var rock := _edge_distances(Grid.Terrain.ROCK)
+	for y in grid.height:
+		for x in grid.width:
+			var i := y * grid.width + x
+			image.set_pixel(x, y, Color(0.5 + water[i] / (2.0 * MASK_REACH), 0.5 + rock[i] / (2.0 * MASK_REACH), 0.0))
+	return ImageTexture.create_from_image(image)
+
+
+## Per cell, the distance from its middle to the nearest edge of this terrain:
+## positive inside it, negative outside, no further than MASK_REACH.
+func _edge_distances(terrain: int) -> PackedFloat32Array:
+	var size := grid.width * grid.height
+	var inside := PackedByteArray()
+	inside.resize(size)
+	for y in grid.height:
+		for x in grid.width:
+			inside[y * grid.width + x] = 1 if grid.get_terrain(Vector2i(x, y)) == terrain else 0
+	var steps := PackedInt32Array()
+	steps.resize(size)
+	steps.fill(-1)
+	var frontier: Array[Vector2i] = []
+	var around: Array[Vector2i] = []
+	around.append_array(Grid.NEIGHBORS)
+	around.append_array(Grid.DIAGONALS)
+	# Cells that touch the other kind are half a cell from the edge.
+	for y in grid.height:
+		for x in grid.width:
+			for offset in around:
+				var beside := Vector2i(x, y) + offset
+				if grid.in_bounds(beside) and inside[beside.y * grid.width + beside.x] != inside[y * grid.width + x]:
+					steps[y * grid.width + x] = 0
+					frontier.append(Vector2i(x, y))
+					break
+	for step in range(1, MASK_REACH):
+		var next: Array[Vector2i] = []
+		for cell in frontier:
+			for offset in around:
+				var beside := cell + offset
+				if grid.in_bounds(beside) and steps[beside.y * grid.width + beside.x] < 0:
+					steps[beside.y * grid.width + beside.x] = step
+					next.append(beside)
+		frontier = next
+	var distances := PackedFloat32Array()
+	distances.resize(size)
+	for i in size:
+		var far := float(MASK_REACH) if steps[i] < 0 else minf(steps[i] + 0.5, MASK_REACH)
+		distances[i] = far if inside[i] == 1 else -far
+	return distances
 
 
 func _flat(color: Color) -> StandardMaterial3D:

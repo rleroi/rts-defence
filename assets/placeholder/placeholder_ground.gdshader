@@ -18,6 +18,12 @@ uniform sampler2D grass_texture : source_color, filter_linear_mipmap_anisotropic
 uniform sampler2D earth_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec2 strip_cells = vec2(4.0, 20.0);
 uniform vec3 tint : source_color = vec3(1.0);
+// Where water and rock lie (grid_view._terrain_mask): red water, green rock, each
+// a distance to the edge in cells, 0.5 on the edge, more inside, +-mask_reach cells.
+uniform sampler2D terrain_mask : filter_linear, repeat_disable;
+uniform vec2 map_size = vec2(0.0);
+uniform float mask_reach = 2.0;
+uniform vec3 color_sand : source_color = vec3(0.6, 0.53, 0.36);
 
 varying vec3 world_pos;
 
@@ -30,6 +36,22 @@ float noise(vec2 p) {
 	vec2 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+// Signed distance in cells to the water edge (x) and rock edge (y), inside
+// positive, with a wobble so no edge runs straight along the cells. The same
+// in every terrain shader, so the materials meet without a step.
+vec2 edge_distance(vec2 p) {
+	if (map_size.x <= 0.0) {
+		return vec2(-9.0);
+	}
+	vec2 mask = texture(terrain_mask, p / map_size).rg;
+	float wobble = (noise(p * 1.3 + 40.0) - 0.5) * 0.5 + (noise(p * 4.5 + 9.0) - 0.5) * 0.16;
+	return (mask - 0.5) * 2.0 * mask_reach + wobble;
+}
+
+vec3 sand(vec2 p) {
+	return color_sand * (0.9 + noise(p * 3.0) * 0.2);
 }
 
 // Mirrored repeat of a strip that covers `cells` board cells.
@@ -55,6 +77,10 @@ void fragment() {
 	vec3 earth = textured ? texture(earth_texture, strip_uv(p + vec2(1.1, 6.3), strip_cells)).rgb * tint : color_earth;
 	color = mix(color, earth, smoothstep(0.62, 0.78, bare) * earth_amount);
 	color *= 1.0 + (hash(floor(p * 7.0)) - 0.5) * speckle * 2.0;
+	// Bare earth at the foot of rock, a sandy bank along water.
+	vec2 edge = edge_distance(p);
+	color = mix(color, earth * 0.7, smoothstep(-0.75, -0.05, edge.y) * 0.85);
+	color = mix(color, sand(p), smoothstep(-1.0, -0.25, edge.x));
 	vec2 in_cell = abs(fract(p) - 0.5);
 	color *= 1.0 - smoothstep(0.44, 0.5, max(in_cell.x, in_cell.y)) * grid_lines;
 	ALBEDO = color;

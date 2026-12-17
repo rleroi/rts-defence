@@ -11,6 +11,13 @@ uniform bool textured = false;
 uniform sampler2D top_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D side_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec2 strip_cells = vec2(4.0, 20.0);
+uniform float height = 1.3;
+// Where water and rock lie (grid_view._terrain_mask): red water, green rock, each
+// a distance to the edge in cells, 0.5 on the edge, more inside, +-mask_reach cells.
+uniform sampler2D terrain_mask : filter_linear, repeat_disable;
+uniform vec2 map_size = vec2(0.0);
+uniform float mask_reach = 2.0;
+uniform vec3 color_sand : source_color = vec3(0.6, 0.53, 0.36);
 
 varying vec3 world_pos;
 varying vec3 world_normal;
@@ -24,6 +31,22 @@ float noise(vec2 p) {
 	vec2 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+// Signed distance in cells to the water edge (x) and rock edge (y), inside
+// positive, with a wobble so no edge runs straight along the cells. The same
+// in every terrain shader, so the materials meet without a step.
+vec2 edge_distance(vec2 p) {
+	if (map_size.x <= 0.0) {
+		return vec2(-9.0);
+	}
+	vec2 mask = texture(terrain_mask, p / map_size).rg;
+	float wobble = (noise(p * 1.3 + 40.0) - 0.5) * 0.5 + (noise(p * 4.5 + 9.0) - 0.5) * 0.16;
+	return (mask - 0.5) * 2.0 * mask_reach + wobble;
+}
+
+vec3 sand(vec2 p) {
+	return color_sand * (0.9 + noise(p * 3.0) * 0.2);
 }
 
 vec2 strip_uv(vec2 p, vec2 cells) {
@@ -52,6 +75,9 @@ void fragment() {
 		// The cliff strip stands upright on the sides, one strip width per rock height.
 		side = texture(side_texture, strip_uv(vec2(world_pos.y * 2.0, along), vec2(4.0, 12.0))).rgb * 0.8;
 	}
+	// Worn, lighter rim along the top edge; sides darker toward the foot.
+	top *= 1.0 + (1.0 - smoothstep(0.0, 0.4, edge_distance(p).y)) * 0.22;
+	side *= mix(0.5, 1.0, smoothstep(0.0, height, world_pos.y));
 	ALBEDO = mix(side, top, step(0.5, world_normal.y));
 	ROUGHNESS = 0.9;
 }
