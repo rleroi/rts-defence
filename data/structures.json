@@ -712,7 +712,7 @@
 			"gold": 70,
 			"iron": 12
 		},
-		"damage": 9,
+		"damage": 16,
 		"cooldown": 0.5,
 		"reach": 0,
 		"width": 0.9,
@@ -731,7 +731,7 @@
 					"iron": 10
 				},
 				"set": {
-					"damage": 11
+					"damage": 22
 				}
 			},
 			{
