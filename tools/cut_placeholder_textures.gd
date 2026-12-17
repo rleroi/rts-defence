@@ -9,6 +9,8 @@ extends SceneTree
 const SOURCE := "res://assets/placeholder/source/placeholder_texture_sheet_a.jpeg"
 const TARGET := "res://assets/placeholder/placeholder_texture_%s.png"
 ## [left, right] in sheet pixels, clear of the white lines between the strips.
+## Whole square images taken as they are: name -> source file.
+const WHOLE := {"masonry": "res://assets/placeholder/source/placeholder_texture_masonry.jpeg"}
 const STRIPS := {"grass": [4, 200], "dirt": [212, 404], "road": [416, 608], "rock": [622, 814], "cliff": [828, 1020]}
 const TOP := 4
 const BOTTOM := 1020
@@ -22,4 +24,9 @@ func _init() -> void:
 		var image := sheet.get_region(Rect2i(span[0], TOP, span[1] - span[0], BOTTOM - TOP))
 		image.save_png(TARGET % strip_name)
 		print("%s  %dx%d" % [TARGET % strip_name, image.get_width(), image.get_height()])
+	for whole_name: String in WHOLE:
+		var image := Image.new()
+		image.load_jpg_from_buffer(FileAccess.get_file_as_bytes(WHOLE[whole_name]))
+		image.save_png(TARGET % whole_name)
+		print("%s  %dx%d" % [TARGET % whole_name, image.get_width(), image.get_height()])
 	quit()

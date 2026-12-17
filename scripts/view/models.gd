@@ -7,6 +7,8 @@ const PATH := "res://assets/placeholder/placeholder_model_%s.glb"
 
 static var _cache: Dictionary = {}
 static var _paint: StandardMaterial3D
+static var _built: Material
+const PLAIN_PREFIXES := ["enemy_", "worker", "tree", "stump", "scatter_", "site_"]
 
 
 ## The mesh for a structure type id (or "keep"), origin on the ground at the cell centre.
@@ -27,9 +29,31 @@ static func find(model_name: String) -> Mesh:
 		# Every model is one surface coloured through its vertex colours, so they
 		# all share one material and a MultiMesh can tint each instance.
 		for surface in mesh.get_surface_count():
-			mesh.surface_set_material(surface, paint())
+			mesh.surface_set_material(surface, paint() if _is_plain(model_name) else built())
 	_cache[model_name] = mesh
 	return mesh
+
+
+## Living things and things of the land keep the plain paint; what is built gets stonework.
+static func _is_plain(model_name: String) -> bool:
+	for prefix: String in PLAIN_PREFIXES:
+		if model_name.begins_with(prefix):
+			return true
+	return false
+
+
+## Shared material for built things: vertex colours with stonework in the
+## stone-coloured parts. Plain paint when the shader or its texture is missing.
+static func built() -> Material:
+	if _built == null:
+		var material := terrain("built")
+		var masonry := texture("masonry")
+		if material == null or masonry == null:
+			_built = paint()
+		else:
+			material.set_shader_parameter("masonry_texture", masonry)
+			_built = material
+	return _built
 
 
 static func paint() -> StandardMaterial3D:
