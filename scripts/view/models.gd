@@ -52,6 +52,9 @@ static func built() -> Material:
 			_built = paint()
 		else:
 			material.set_shader_parameter("masonry_texture", masonry)
+			if texture("roof") != null:
+				material.set_shader_parameter("roof_texture", texture("roof"))
+				material.set_shader_parameter("has_roof", true)
 			_built = material
 	return _built
 

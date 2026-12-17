@@ -1,7 +1,7 @@
 shader_type spatial;
 // Placeholder material for everything built: the model's vertex colours, with
 // stonework drawn into the parts painted in stone colours (warm, pale, hardly
-// any hue). The texture is laid from three sides in the model's own space, so
+// any hue), and roof tiles into sloping parts painted red. The textures are laid from three sides in the model's own space, so
 // the models need no texture coordinates and stay one surface each.
 
 uniform sampler2D masonry_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -10,6 +10,13 @@ uniform float masonry_size = 2.2;
 uniform float masonry_strength = 0.9;
 // Average brightness of the texture: what counts as "no change".
 uniform float masonry_level = 0.31;
+
+// Roof tiles: rows run level, the tiles hang down the slope.
+uniform sampler2D roof_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool has_roof = false;
+uniform float roof_size = 1.3;
+uniform float roof_strength = 0.9;
+uniform float roof_level = 0.17;
 
 varying vec3 model_pos;
 varying vec3 model_normal;
@@ -36,6 +43,19 @@ void fragment() {
 		weight /= weight.x + weight.y + weight.z;
 		float laid = brightness(model_pos.zy) * weight.x + brightness(model_pos.xz) * weight.y + brightness(model_pos.xy) * weight.z;
 		color *= mix(1.0, laid / masonry_level, stone * masonry_strength);
+	}
+	if (has_roof) {
+		// Red (not wood brown, not flame bright) and neither upright nor flat.
+		vec3 facing = normalize(model_normal);
+		float red = smoothstep(1.6, 1.75, seen.r / max(seen.g, 0.001)) * (1.0 - smoothstep(0.75, 0.85, high));
+		float sloping = smoothstep(0.12, 0.25, facing.y) * (1.0 - smoothstep(0.93, 0.98, facing.y));
+		float tiled = red * sloping;
+		if (tiled > 0.0) {
+			vec2 level_way = normalize(vec2(-facing.z, facing.x) + vec2(0.0001));
+			vec2 at = vec2(dot(model_pos.xz, level_way), -model_pos.y / max(sqrt(1.0 - facing.y * facing.y), 0.2));
+			float laid = dot(texture(roof_texture, at / roof_size).rgb, vec3(0.3, 0.55, 0.15));
+			color *= mix(1.0, laid / roof_level, tiled * roof_strength);
+		}
 	}
 	ALBEDO = color;
 	ROUGHNESS = 0.85;

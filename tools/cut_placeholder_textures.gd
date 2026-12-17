@@ -10,7 +10,10 @@ const SOURCE := "res://assets/placeholder/source/placeholder_texture_sheet_a.jpe
 const TARGET := "res://assets/placeholder/placeholder_texture_%s.png"
 ## [left, right] in sheet pixels, clear of the white lines between the strips.
 ## Whole square images taken as they are: name -> source file.
-const WHOLE := {"masonry": "res://assets/placeholder/source/placeholder_texture_masonry.jpeg"}
+const WHOLE := {
+	"masonry": "res://assets/placeholder/source/placeholder_texture_masonry.jpeg",
+	"roof": "res://assets/placeholder/source/placeholder_texture_roof.jpeg",
+}
 const STRIPS := {"grass": [4, 200], "dirt": [212, 404], "road": [416, 608], "rock": [622, 814], "cliff": [828, 1020]}
 const TOP := 4
 const BOTTOM := 1020
