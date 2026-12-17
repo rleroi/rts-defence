@@ -380,7 +380,8 @@ def ballista_base(m):
 
 # The crossbow itself turns toward its target in game; it points along -Y.
 def ballista_part(m):
-    tilt = math.radians(12)
+    # Nose up: the stock rises toward -Y, so the bolt and its head lie on it.
+    tilt = math.radians(-12)
     m.box((0.16, 0.96, 0.12), (0, 0, 0.62), "a3713a", rot=(tilt, 0, 0))
     for sx in (-1, 1):
         m.box((0.5, 0.07, 0.08), (sx * 0.27, -0.26, 0.7), WOOD_LIGHT, rot=(tilt, 0, sx * -0.35))

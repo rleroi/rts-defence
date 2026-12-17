@@ -114,7 +114,7 @@ func _ready() -> void:
 	# Moving parts: spikes jump, maces swing, ballistas turn to their target.
 	sim.trap_triggered.connect(_grid_view.strike)
 	sim.area_struck.connect(func(cell: Vector2i, _hit: Array) -> void: _grid_view.strike(cell))
-	sim.shot_fired.connect(func(cell: Vector2i, enemy) -> void: _grid_view.aim(cell, Vector3(enemy.pos.x, 0.0, enemy.pos.y)))
+	sim.shot_fired.connect(_grid_view.aim)
 	var enemies_view := EnemiesView.new()
 	add_child(enemies_view)
 	enemies_view.setup(sim)

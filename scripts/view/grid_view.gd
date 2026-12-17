@@ -722,14 +722,22 @@ func strike(cell: Vector2i) -> void:
 		moving.left = MOVE_SECONDS
 
 
-## The tower at this cell shot at this point: its moving part turns there and kicks back.
-func aim(cell: Vector2i, at: Vector3) -> void:
+## The tower at this cell shot at this enemy (anything with `pos` in cells and
+## `hp`): its moving part faces it at once, so the shot leaves the way it
+## points, kicks back, and keeps following that enemy until the next shot.
+func aim(cell: Vector2i, enemy) -> void:
 	var moving = _moving.get(grid.origin(cell))
 	if moving == null or moving.kind != "aim":
 		return
-	var from: Vector3 = moving.part.global_position
-	moving.yaw = atan2(at.x - from.x, at.z - from.z)
+	moving["target"] = enemy
+	moving.yaw = _yaw_to(moving.part, enemy)
+	moving.part.rotation.y = moving.yaw
 	moving.left = MOVE_SECONDS
+
+
+func _yaw_to(part: MeshInstance3D, enemy) -> float:
+	var from: Vector3 = part.global_position
+	return atan2(enemy.pos.x - from.x, enemy.pos.y - from.z)
 
 
 func _process(delta: float) -> void:
@@ -740,6 +748,9 @@ func _process(delta: float) -> void:
 		elif moving.left > 0.0 or moving.kind == "aim":
 			moving.left = maxf(moving.left - delta, 0.0)
 			if moving.kind == "aim":
+				var target = moving.get("target")
+				if target != null and target.hp > 0.0:
+					moving.yaw = _yaw_to(moving.part, target)
 				moving.part.rotation.y = lerp_angle(moving.part.rotation.y, moving.yaw, minf(1.0, AIM_TURN * delta))
 			_pose(moving)
 
