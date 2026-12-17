@@ -186,7 +186,8 @@ func _process(delta: float) -> void:
 	var steps := 0
 	var started := Time.get_ticks_usec()
 	sim.advance_paths(PATH_BUDGET_USEC)
-	if not paused and not _hud.pause_menu_shown():
+	# Time stands still while the opening panel or the pause menu is up.
+	if not paused and not _hud.pause_menu_shown() and not _hud.intro_shown():
 		_time_bank += delta * speed
 		while _time_bank >= SIM_STEP and steps < MAX_STEPS_PER_FRAME:
 			sim.step(SIM_STEP)
