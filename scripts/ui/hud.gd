@@ -547,7 +547,8 @@ func set_build_menu(structure_defs: Dictionary) -> void:
 		_group_rows[group_name].add_child(card)
 		_menu_buttons[type_id] = card
 	if not _groups.is_empty():
-		show_group(_groups[0])
+		# A level opens with nothing in hand and no group open.
+		show_group("")
 
 
 ## Card face: hotkey number, the structure's icon (or a block in its colour), name, price.
@@ -749,7 +750,7 @@ func show_intro(title: String, sections: Array) -> void:
 			text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			text.custom_minimum_size.x = INTRO_WIDTH
 			words.add_child(text)
-	intro_button = UiSkin.make_button("To the walls", 18)
+	intro_button = UiSkin.make_button("Start", 18)
 	intro_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	intro_button.pressed.connect(hide_intro)
 	box.add_child(intro_button)

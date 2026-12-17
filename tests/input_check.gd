@@ -86,6 +86,10 @@ func _process(_delta: float) -> bool:
 	var sim = _main.sim
 	var a := Vector2i(80, 47)
 	match _frames:
+		8:
+			_check(_main.selected_type == "" and _main._hud.active_group == "", "a level opens with no tool in hand and no group open")
+			_main._select_group("Walls")
+			_main._select("barricade")
 		10:
 			_move(a)
 		12:

@@ -70,8 +70,8 @@
 			"gold": 25,
 			"wood": 10
 		},
-		"damage": 20,
-		"cooldown": 3.0,
+		"damage": 24,
+		"cooldown": 2.5,
 		"color": "a9adb5",
 		"width": 0.8,
 		"height": 0.08,
@@ -151,7 +151,7 @@
 			"iron": 5
 		},
 		"burn": {
-			"dps": 10,
+			"dps": 14,
 			"seconds": 4.0,
 			"tar_bonus": 2.0
 		},
@@ -170,7 +170,7 @@
 				},
 				"set": {
 					"burn": {
-						"dps": 16
+						"dps": 20
 					}
 				}
 			},

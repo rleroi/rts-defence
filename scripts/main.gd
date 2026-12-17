@@ -52,7 +52,7 @@ var structure_defs: Dictionary = {}
 var level_name := ""
 ## Dev tools switch the opening panel (new enemies, new structures) off.
 var show_intro := true
-var selected_type := "barricade"
+var selected_type := ""
 var speed := 1.0
 var paused := false
 
