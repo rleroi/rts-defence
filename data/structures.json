@@ -411,7 +411,7 @@
 		"attack": {
 			"pattern": "radius",
 			"range": 5.5,
-			"damage": 80,
+			"damage": 70,
 			"cooldown": 4.0,
 			"pierce": true,
 			"target": "strongest"
@@ -430,7 +430,7 @@
 				},
 				"set": {
 					"attack": {
-						"damage": 110
+						"damage": 95
 					}
 				}
 			},
