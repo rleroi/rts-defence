@@ -93,7 +93,7 @@ waves:
 grunt x16 every 0.8 gate 2
 grunt x18 every 0.7 gate 3, flyer x3 every 2 after 10 gate 1
 grunt x26 every 0.6, flyer x5 every 1.5 after 10 gate 2, raider x2 every 3 after 8 gate 3
-grunt x30 every 0.5, runner x14 every 0.4 after 6, shieldbearer x6 every 1.5 after 8 gate 1, flyer x8 every 1.2 after 12, raider x3 every 2 after 8 gate 2
-grunt x40 every 0.45, scuttler x30 every 0.2 after 12, brute x3 every 5 after 10, flyer x10 every 1.0 after 12, raider x4 every 2 after 6
-grunt x50 every 0.4, shieldbearer x12 every 1.2 after 6, sapper x4 every 3 after 12, flyer x14 every 0.9 after 14, raider x5 every 2 after 6
-grunt x64 every 0.35, runner x26 every 0.3 after 6, brute x6 every 4 after 10, shieldbearer x14 every 1.0 after 8, flyer x18 every 0.8 after 14, raider x6 every 1.5 after 6, sapper x5 every 3 after 12
+grunt x36 every 0.5, runner x18 every 0.4 after 6, shieldbearer x8 every 1.5 after 8 gate 1, flyer x10 every 1.2 after 12, raider x3 every 2 after 8 gate 2, sapper x2 every 4 after 12 gate 3
+grunt x52 every 0.45, scuttler x40 every 0.2 after 12, brute x4 every 5 after 10, flyer x13 every 1.0 after 12, raider x5 every 2 after 6, sapper x4 every 3 after 12
+grunt x68 every 0.4, shieldbearer x16 every 1.2 after 6, sapper x7 every 3 after 12, flyer x18 every 0.9 after 14, raider x7 every 2 after 6, brute x4 every 4 after 16
+grunt x88 every 0.35, runner x36 every 0.3 after 6, brute x9 every 4 after 10, shieldbearer x20 every 1.0 after 8, flyer x24 every 0.8 after 14, raider x8 every 1.5 after 6, sapper x9 every 3 after 12

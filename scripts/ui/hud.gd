@@ -29,6 +29,13 @@ const GATE_ACTIVE := Color("ff8a6a")
 const SEALED_COLOR := Color("ff5a4a")
 const MARGIN := 12.0
 const RESULT_BUTTONS_DROP := 130.0
+## The damage chart under the result buttons.
+const SUMMARY_DROP := 175.0
+const SUMMARY_ROWS := 10
+const SUMMARY_BAR := Vector2(220.0, 12.0)
+const SUMMARY_BAR_COLOR := Color("d9b23c")
+const SUMMARY_NAME_WIDTH := 130.0
+const SUMMARY_NUMBER_WIDTH := 150.0
 const INTRO_TITLE := Color("e8d9a8")
 const INTRO_ICON := 44.0
 const INTRO_WIDTH := 520.0
@@ -65,6 +72,7 @@ var volume_slider: HSlider
 var mute_box: CheckBox
 var fullscreen_box: CheckBox
 var _result_buttons: HBoxContainer
+var _summary_panel: PanelContainer
 var _next_button: Button
 var _pause_panel: PanelContainer
 var _intro_panel: PanelContainer
@@ -420,6 +428,9 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 		_trade.visible = simulation.has_market()
 	_banner.visible = over
 	_result_buttons.visible = over
+	if over and _summary_panel == null:
+		show_group("")
+		_show_summary(simulation.damage_summary())
 	_next_button.visible = has_next_level and simulation.phase == Simulation.Phase.WON
 	if simulation.phase == Simulation.Phase.WON:
 		var stars := simulation.stars()
@@ -433,6 +444,45 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 			_banner.text = "VICTORY\n%s%s\n" % ["★".repeat(stars), "☆".repeat(3 - stars)]
 	elif simulation.phase == Simulation.Phase.LOST:
 		_banner.text = "THE KEEP HAS FALLEN\n%s\n" % ("" if simulation.endless.is_empty() else "%d waves survived" % simulation.wave_index)
+
+
+## What worked: one bar per weapon type built this game, by damage dealt, with
+## how many were built and their kills. Shown once, when the level ends.
+func _show_summary(rows: Array) -> void:
+	_summary_panel = _make_panel()
+	_summary_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_summary_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_summary_panel.grow_vertical = Control.GROW_DIRECTION_END
+	_summary_panel.position.y += SUMMARY_DROP
+	_summary_panel.visible = not rows.is_empty()
+	add_child(_summary_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 3)
+	_summary_panel.add_child(box)
+	box.add_child(UiSkin.make_label("Damage dealt by your structures", 14, UiSkin.DIM_TEXT))
+	var most := 1
+	for row: Dictionary in rows:
+		most = maxi(most, int(row.dealt))
+	for row: Dictionary in rows.slice(0, SUMMARY_ROWS):
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 8)
+		box.add_child(line)
+		if Icons.find(row.type) != null:
+			line.add_child(Icons.make(row.type, 20.0))
+		var title := UiSkin.make_label("%s x%d" % [row.name, row.built], 14)
+		title.custom_minimum_size.x = SUMMARY_NAME_WIDTH
+		line.add_child(title)
+		var track := Control.new()
+		track.custom_minimum_size = SUMMARY_BAR
+		track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		line.add_child(track)
+		var bar := ColorRect.new()
+		bar.color = SUMMARY_BAR_COLOR
+		bar.size = Vector2(maxf(SUMMARY_BAR.x * float(row.dealt) / float(most), 2.0), SUMMARY_BAR.y)
+		track.add_child(bar)
+		var numbers := UiSkin.make_label("%d damage, %d kills" % [row.dealt, row.kills], 14, UiSkin.DIM_TEXT)
+		numbers.custom_minimum_size.x = SUMMARY_NUMBER_WIDTH
+		line.add_child(numbers)
 
 
 ## Fills the gate panel: one row per gate with the length of its route (the

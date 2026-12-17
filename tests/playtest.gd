@@ -19,8 +19,8 @@ const STEP := 1.0 / 60.0
 ## Economy build order: [type, cell]. Built strictly in this order.
 const ECONOMY := [
 	["woodcutter", Vector2i(63, 38)], ["woodcutter", Vector2i(88, 59)], ["farm", Vector2i(68, 35)], ["quarry", Vector2i(95, 34)],
-	["house", Vector2i(80, 34)], ["market", Vector2i(77, 34)], ["iron_mine", Vector2i(90, 36)], ["woodcutter", Vector2i(59, 59)], ["woodcutter", Vector2i(62, 36)],
-	["house", Vector2i(82, 34)], ["farm", Vector2i(70, 35)], ["iron_mine", Vector2i(60, 42)], ["quarry", Vector2i(62, 62)],
+	["house", Vector2i(80, 34)], ["iron_mine", Vector2i(90, 36)], ["woodcutter", Vector2i(59, 59)], ["woodcutter", Vector2i(62, 36)],
+	["house", Vector2i(82, 34)], ["market", Vector2i(77, 34)], ["farm", Vector2i(70, 35)], ["iron_mine", Vector2i(60, 42)], ["quarry", Vector2i(62, 62)],
 	["house", Vector2i(84, 34)], ["woodcutter", Vector2i(30, 28)], ["woodcutter", Vector2i(33, 28)], ["farm", Vector2i(72, 35)],
 	["house", Vector2i(86, 34)], ["woodcutter", Vector2i(29, 35)], ["woodcutter", Vector2i(26, 27)],
 	["farm", Vector2i(74, 33)], ["house", Vector2i(80, 32)], ["woodcutter", Vector2i(36, 27)], ["woodcutter", Vector2i(23, 27)],

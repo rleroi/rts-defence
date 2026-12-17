@@ -410,9 +410,9 @@
 		"blocks_path": true,
 		"attack": {
 			"pattern": "radius",
-			"range": 6.5,
+			"range": 5.5,
 			"damage": 80,
-			"cooldown": 3.0,
+			"cooldown": 4.0,
 			"pierce": true,
 			"target": "strongest"
 		},
@@ -443,7 +443,7 @@
 				},
 				"set": {
 					"attack": {
-						"cooldown": 1.9
+						"cooldown": 2.8
 					}
 				}
 			}

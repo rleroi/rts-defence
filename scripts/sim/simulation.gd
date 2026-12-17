@@ -129,6 +129,9 @@ var _seen_blockers := 0
 ## True while the player's own sale removes a structure (not an enemy).
 var selling := false
 ## Tally of the running wave, sent with wave_ended.
+## What each structure type did over the whole game, kept when the structure is
+## sold or destroyed: type id -> { built, dealt, kills }. See damage_summary().
+var tally := {}
 var wave_report := {"wave": 0, "kills": 0, "gold": 0, "keep_lost": 0, "leaks": {}, "combos": 0, "combo_gold": 0}
 var _cover_version := 0
 var _food_owed := 0.0
@@ -152,6 +155,7 @@ func _init(level: Dictionary, structures: Dictionary, enemy_types: Dictionary, r
 	keep_health = max_keep_health
 	_rng.seed = rng_seed
 	gates = grid.gates()
+	grid.structure_added.connect(func(cell: Vector2i) -> void: _tally_of(grid.structures[cell].type).built += 1)
 	for line in level.get("wave_lines", []):
 		var parsed := Waves.parse_line(line)
 		if parsed.error != "":
@@ -490,6 +494,26 @@ func trade_advice() -> String:
 	if has_market():
 		return "%d gold unspent, %d upgrades wait for %s: buy %s at the market (buttons on the right)" % [int(stock.gold), waiting[worst], worst, worst]
 	return "%d gold unspent, %d upgrades wait for %s: build a market (Economy) to buy %s with gold" % [int(stock.gold), waiting[worst], worst, worst]
+
+
+func _tally_of(type_id: String) -> Dictionary:
+	if not tally.has(type_id):
+		tally[type_id] = {"built": 0, "dealt": 0.0, "kills": 0}
+	return tally[type_id]
+
+
+## Every weapon the player built this game with what it did, best first:
+## [{ type, name, built, dealt, kills }]. Shown when the level ends.
+func damage_summary() -> Array:
+	var rows: Array = []
+	for type_id: String in tally:
+		var def: Dictionary = structure_defs.get(type_id, {})
+		var entry: Dictionary = tally[type_id]
+		if entry.dealt <= 0.0 and not (def.has("attack") or def.has("damage") or def.has("burn")):
+			continue
+		rows.append({"type": type_id, "name": def.get("name", type_id), "built": maxi(int(entry.built), 1), "dealt": int(entry.dealt), "kills": int(entry.kills)})
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.dealt > b.dealt)
+	return rows
 
 
 ## Everything paid for a structure: its build price plus the upgrades it has.
@@ -959,8 +983,11 @@ func _hurt(enemy: Enemy, amount: float, pierce: bool = false, source: Dictionary
 	if not source.is_empty():
 		_touch(enemy, source)
 		source["dealt"] = float(source.get("dealt", 0.0)) + minf(amount, enemy.hp)
+		var entry: Dictionary = _tally_of(source.type)
+		entry.dealt += minf(amount, enemy.hp)
 		if amount >= enemy.hp:
 			source["kills"] = int(source.get("kills", 0)) + 1
+			entry.kills += 1
 	enemy.hp -= amount
 
 

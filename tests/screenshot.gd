@@ -99,6 +99,16 @@ func _process(_delta: float) -> bool:
 			# The trap cards open, one picked: the build menu as the player sees it.
 			_main._select_group("Traps")
 			_main._select("tar_pit")
+		if args.has("result"):
+			# The end of a level: banner, buttons and the damage chart.
+			_main.sim.tally = {"ballista": {"built": 5, "dealt": 36098.0, "kills": 210}, "mortar": {"built": 3, "dealt": 9945.0, "kills": 160},
+					"archer_post": {"built": 15, "dealt": 8694.0, "kills": 240}, "spike_trap": {"built": 6, "dealt": 6167.0, "kills": 130},
+					"fire_vent": {"built": 2, "dealt": 4167.0, "kills": 90}, "blade_wheel": {"built": 2, "dealt": 3055.0, "kills": 70},
+					"boulder": {"built": 1, "dealt": 924.0, "kills": 12}, "push_plate": {"built": 2, "dealt": 185.0, "kills": 3},
+					"trapdoor": {"built": 1, "dealt": 122.0, "kills": 14}, "swing_log": {"built": 1, "dealt": 49.0, "kills": 0}, "arrow_slits": {"built": 1, "dealt": 37.0, "kills": 1}}
+			_main.sim.keep_health = 0
+			_main.sim.phase = 2 if args.has("won") else 3
+			_main.sim.state_changed.emit()
 		if args.has("paused"):
 			# The pause menu, with the list of controls at its foot.
 			_main._hud.show_pause_menu(true)
