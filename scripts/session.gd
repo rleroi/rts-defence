@@ -33,7 +33,9 @@ static func level_file(id: String) -> String:
 static func set_fullscreen(on: bool) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if on else DisplayServer.WINDOW_MODE_WINDOWED)
+	# Exclusive: in plain full screen macOS slides its menu bar and dock in when the
+	# pointer touches an edge, which is exactly where edge scrolling sends it.
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN if on else DisplayServer.WINDOW_MODE_WINDOWED)
 
 
 ## A level id from what a dev tool was given: an id, or its number in play order.
