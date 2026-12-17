@@ -25,6 +25,9 @@ const FOREST_TINT := Color(0.62, 0.68, 0.6)
 ## Water surface under ground level, and how many cells the edge mask reaches.
 const WATER_LEVEL := -0.03
 const MASK_REACH := 2
+## Cells one copy of the square grass image covers.
+const GRASS_CELLS := 14.0
+const GRASS_LIFT := Color(0.95, 1.14, 0.82)
 ## Roads worn along the enemy routes: half their width in cells.
 const ROAD_HALF_WIDTH := 1.1
 ## An instance put out of sight.
@@ -315,6 +318,16 @@ func _paint(material: Material, tint: Color) -> void:
 		material.set_shader_parameter("grass_texture", Models.texture("grass"))
 		material.set_shader_parameter("earth_texture", Models.texture("dirt"))
 		material.set_shader_parameter("tint", tint)
+		var grass := Models.texture("grass")
+		# A square grass image covers a square of cells; the old strip a strip.
+		if grass.get_width() * 2 > grass.get_height():
+			material.set_shader_parameter("grass_cells", Vector2(GRASS_CELLS, GRASS_CELLS))
+			# That image has bare patches of its own and is on the dull side.
+			material.set_shader_parameter("earth_amount", 0.15)
+			material.set_shader_parameter("grass_tint", GRASS_LIFT)
+		if Models.texture("grass_normal") != null:
+			material.set_shader_parameter("grass_relief", true)
+			material.set_shader_parameter("grass_normal", Models.texture("grass_normal"))
 
 
 func _ground(color_a: Color, color_b: Color, patch_size: float = 7.0) -> Material:
