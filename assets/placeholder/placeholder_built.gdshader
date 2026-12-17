@@ -18,6 +18,13 @@ uniform float roof_size = 1.3;
 uniform float roof_strength = 0.9;
 uniform float roof_level = 0.17;
 
+// Planks, on parts painted in wood browns.
+uniform sampler2D wood_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool has_wood = false;
+uniform float wood_size = 1.3;
+uniform float wood_strength = 0.85;
+uniform float wood_level = 0.115;
+
 varying vec3 model_pos;
 varying vec3 model_normal;
 
@@ -43,6 +50,21 @@ void fragment() {
 		weight /= weight.x + weight.y + weight.z;
 		float laid = brightness(model_pos.zy) * weight.x + brightness(model_pos.xz) * weight.y + brightness(model_pos.xy) * weight.z;
 		color *= mix(1.0, laid / masonry_level, stone * masonry_strength);
+	}
+	if (has_wood) {
+		// Brown: redder than green, greener than blue, not as red as a roof, not as bright as gold cloth.
+		float ratio = seen.r / max(seen.g, 0.001);
+		float wood = smoothstep(1.12, 1.22, ratio) * (1.0 - smoothstep(1.6, 1.75, ratio)) * smoothstep(0.3, 0.4, hue_strength)
+				* step(seen.b, seen.g) * (1.0 - smoothstep(0.74, 0.8, high));
+		if (wood > 0.0) {
+			vec3 weight = pow(abs(normalize(model_normal)), vec3(4.0));
+			weight /= weight.x + weight.y + weight.z;
+			vec3 lum = vec3(0.3, 0.55, 0.15);
+			float laid = dot(texture(wood_texture, model_pos.zy / wood_size).rgb, lum) * weight.x
+					+ dot(texture(wood_texture, model_pos.xz / wood_size).rgb, lum) * weight.y
+					+ dot(texture(wood_texture, model_pos.xy / wood_size).rgb, lum) * weight.z;
+			color *= mix(1.0, laid / wood_level, wood * wood_strength);
+		}
 	}
 	if (has_roof) {
 		// Red (not wood brown, not flame bright) and neither upright nor flat.
