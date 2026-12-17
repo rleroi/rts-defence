@@ -158,11 +158,10 @@ func _ready() -> void:
 	_sounds.muted = bool(saved.setting("muted", false))
 	_hud.add_sound_settings(_sounds.volume, _sounds.muted)
 	_hud.sound_changed.connect(_on_sound_changed)
-	_camera_rig.edge_scroll = bool(saved.setting("edge_scroll", false))
-	_hud.add_edge_scroll_setting(_camera_rig.edge_scroll)
-	_hud.edge_scroll_changed.connect(func(on: bool):
-		_camera_rig.edge_scroll = on
-		Progress.open(Session.progress_path).set_setting("edge_scroll", on))
+	_hud.add_fullscreen_setting(bool(saved.setting("fullscreen", false)))
+	_hud.fullscreen_changed.connect(func(on: bool):
+		Session.set_fullscreen(on)
+		Progress.open(Session.progress_path).set_setting("fullscreen", on))
 	_hud.flashed.connect(func(is_error: bool): _sounds.play("error" if is_error else "click"))
 	# Games played in a window are logged for later study; headless runs are not.
 	if DisplayServer.get_name() != "headless" and ReplayLog.enabled:
@@ -238,6 +237,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and not event.pressed and event.physical_keycode == KEY_X and _paint == Paint.SELL:
 		_paint = Paint.NONE
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_F11:
+			_hud.fullscreen_box.button_pressed = not _hud.fullscreen_box.button_pressed
+			return
 		if event.physical_keycode in [KEY_X, KEY_DELETE, KEY_BACKSPACE]:
 			# Sell the selected structure, or else the one under the pointer.
 			# Holding X and moving on sells whatever the pointer crosses.

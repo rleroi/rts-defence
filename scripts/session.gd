@@ -29,6 +29,13 @@ static func level_file(id: String) -> String:
 	return ""
 
 
+## Full screen or back to a window. Does nothing without a display (headless).
+static func set_fullscreen(on: bool) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if on else DisplayServer.WINDOW_MODE_WINDOWED)
+
+
 ## A level id from what a dev tool was given: an id, or its number in play order.
 static func resolve(text: String) -> String:
 	var all := levels()

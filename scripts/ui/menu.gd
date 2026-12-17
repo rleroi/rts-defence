@@ -27,6 +27,8 @@ var _progress: Progress
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_progress = Progress.open(Session.progress_path)
+	if bool(_progress.setting("fullscreen", false)):
+		Session.set_fullscreen(true)
 	var gradient := Gradient.new()
 	gradient.set_color(0, BACKGROUND_TOP)
 	gradient.set_color(1, BACKGROUND_BOTTOM)

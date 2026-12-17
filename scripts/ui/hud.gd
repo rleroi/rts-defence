@@ -22,7 +22,7 @@ signal menu_action(action: String)
 ## A notice was shown because something the player tried is not possible.
 signal flashed(is_error: bool)
 signal sound_changed(volume: float, muted: bool)
-signal edge_scroll_changed(on: bool)
+signal fullscreen_changed(on: bool)
 
 const FLASH_SECONDS := 2.0
 const GATE_ACTIVE := Color("ff8a6a")
@@ -61,7 +61,7 @@ var _card_panel: PanelContainer
 var pause_box: VBoxContainer
 var volume_slider: HSlider
 var mute_box: CheckBox
-var edge_box: CheckBox
+var fullscreen_box: CheckBox
 var _result_buttons: HBoxContainer
 var _next_button: Button
 var _pause_panel: PanelContainer
@@ -711,13 +711,15 @@ func add_sound_settings(volume: float, muted: bool) -> void:
 
 
 ## Check box in the pause menu for panning at the window edge.
-func add_edge_scroll_setting(on: bool) -> void:
-	edge_box = CheckBox.new()
-	edge_box.text = "Edge scrolling"
-	edge_box.button_pressed = on
-	edge_box.focus_mode = Control.FOCUS_NONE
-	edge_box.toggled.connect(func(pressed: bool): edge_scroll_changed.emit(pressed))
-	pause_box.add_child(edge_box)
+## Full screen also turns edge scrolling on: in a window the pointer at the
+## edge is on its way to something else.
+func add_fullscreen_setting(on: bool) -> void:
+	fullscreen_box = CheckBox.new()
+	fullscreen_box.text = "Full screen (F11): pointer at the edge scrolls"
+	fullscreen_box.button_pressed = on
+	fullscreen_box.focus_mode = Control.FOCUS_NONE
+	fullscreen_box.toggled.connect(func(pressed: bool): fullscreen_changed.emit(pressed))
+	pause_box.add_child(fullscreen_box)
 
 
 ## What a level brings for the first time: a panel in the middle of the screen

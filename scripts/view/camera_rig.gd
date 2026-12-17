@@ -8,15 +8,13 @@ const PAN_SPEED := 0.9  # board cells per second, per unit of camera distance
 const ROTATE_SPEED := 1.8
 const DRAG_SPEED := 0.0012  # board cells per pixel, per unit of camera distance
 const MIN_DISTANCE := 6.0
-## With edge_scroll on, the pointer this close to the window edge pans the view.
+## In full screen, the pointer this close to the window edge pans the view.
 const EDGE_PIXELS := 6.0
 const MAX_DISTANCE := 130.0
 const START_DISTANCE := 48.0
 
 var camera: Camera3D
 var distance := 24.0
-## Pan when the pointer touches the window edge. A setting, off by default.
-var edge_scroll := false
 var bounds := Rect2(0.0, 0.0, 1.0, 1.0)
 
 
@@ -35,6 +33,11 @@ func frame_board(width: int, height: int, focus: Vector2i) -> void:
 	_apply()
 
 
+## Edge scrolling is on exactly when the game fills the screen.
+func edge_scroll() -> bool:
+	return get_window().mode == Window.MODE_FULLSCREEN or get_window().mode == Window.MODE_EXCLUSIVE_FULLSCREEN
+
+
 func _process(delta: float) -> void:
 	var pan := Vector3.ZERO
 	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
@@ -45,7 +48,7 @@ func _process(delta: float) -> void:
 		pan.x -= 1.0
 	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
 		pan.x += 1.0
-	if edge_scroll and get_window().has_focus():
+	if edge_scroll() and get_window().has_focus():
 		var mouse := get_viewport().get_mouse_position()
 		var size := get_viewport().get_visible_rect().size
 		if Rect2(Vector2.ZERO, size).has_point(mouse):
