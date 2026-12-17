@@ -96,6 +96,7 @@ func _ready() -> void:
 	var level := LevelLoader.load_level(Session.level_file(Session.level_id))
 	if level.error != "":
 		push_error(level.error)
+		_show_load_error(level.error)
 		return
 	sim = Simulation.new(level, structure_defs, enemy_defs, 1, Data.load_json("res://data/economy.json"))
 	for error in sim.errors:
@@ -235,7 +236,24 @@ func _input(event: InputEvent) -> void:
 		_mouse_seen = true
 
 
+## A level that cannot be read says so, never a blank screen.
+func _show_load_error(text: String) -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var label := Label.new()
+	label.text = "This level could not be loaded:\n%s\n\nPress any key to go back to the menu." % text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(label)
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if sim == null:
+		# The level did not load: any key or click goes back to the menu.
+		if (event is InputEventKey or event is InputEventMouseButton) and event.pressed:
+			get_tree().change_scene_to_file(Session.MENU_SCENE)
+		return
 	if _halted():
 		_paint = Paint.NONE
 		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ESCAPE, KEY_ENTER, KEY_SPACE]:
