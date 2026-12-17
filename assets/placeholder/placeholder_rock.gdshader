@@ -2,10 +2,10 @@ shader_type spatial;
 // Placeholder rock: mottled top, layered sides. Dark and cold, so level
 // terrain never looks like something the player built.
 
-uniform vec3 color_top : source_color = vec3(0.27, 0.29, 0.33);
-uniform vec3 color_top_light : source_color = vec3(0.36, 0.38, 0.42);
-uniform vec3 color_side : source_color = vec3(0.15, 0.16, 0.19);
-uniform vec3 color_side_light : source_color = vec3(0.24, 0.25, 0.29);
+uniform vec3 color_top : source_color = vec3(0.42, 0.43, 0.44);
+uniform vec3 color_top_light : source_color = vec3(0.54, 0.55, 0.55);
+uniform vec3 color_side : source_color = vec3(0.24, 0.25, 0.27);
+uniform vec3 color_side_light : source_color = vec3(0.34, 0.35, 0.37);
 
 varying vec3 world_pos;
 varying vec3 world_normal;

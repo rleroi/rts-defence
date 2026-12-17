@@ -594,4 +594,48 @@ def render_badge(name):
 for badge in BADGES:
     render_badge(badge)
 
+
+# ---- HUD icons of structures that have no drawn icon: the model from above ----
+
+TILES = ["blade_wheel", "trapdoor"]
+TILE_SIZE = 128
+
+
+def render_tile(name):
+    """Three-quarter view from above on a clear background, written as
+    placeholder_icon_<name>.png. Uses a scene of its own, removed afterwards."""
+    source = bpy.data.objects["placeholder_model_" + name]
+    scene = bpy.data.scenes.new("placeholder_tile")
+    figure = bpy.data.objects.new("tile_figure", source.data)
+    scene.collection.objects.link(figure)
+    camera_data = bpy.data.cameras.new("tile_camera")
+    camera_data.type = 'ORTHO'
+    camera_data.ortho_scale = 1.75
+    camera = bpy.data.objects.new("tile_camera", camera_data)
+    camera.location = (2.0, -2.0, 2.4)
+    camera.rotation_euler = (Vector((0, 0, 0.1)) - Vector(camera.location)).to_track_quat('-Z', 'Y').to_euler()
+    scene.collection.objects.link(camera)
+    scene.camera = camera
+    scene.render.engine = 'BLENDER_WORKBENCH'
+    scene.display.shading.light = 'STUDIO'
+    scene.display.shading.show_cavity = True
+    scene.view_settings.view_transform = 'Standard'
+    scene.display.shading.color_type = 'VERTEX'
+    scene.render.film_transparent = True
+    scene.render.resolution_x = TILE_SIZE
+    scene.render.resolution_y = TILE_SIZE
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = 'PNG'
+    scene.render.image_settings.color_mode = 'RGBA'
+    scene.render.filepath = os.path.join(OUT, "placeholder_icon_%s.png" % name)
+    bpy.ops.render.render(write_still=True, scene=scene.name)
+    bpy.data.objects.remove(figure)
+    bpy.data.objects.remove(camera)
+    bpy.data.cameras.remove(camera_data)
+    bpy.data.scenes.remove(scene)
+
+
+for tile in TILES:
+    render_tile(tile)
+
 print("wrote %d models to %s" % (len(exported), OUT))

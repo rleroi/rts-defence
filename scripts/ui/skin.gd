@@ -1,35 +1,71 @@
 extends RefCounted
-## Shared look of panels, buttons and labels, for the HUD and the menu. Uses the
-## frame art from scripts/ui/icons.gd and falls back to flat boxes without it.
+## Shared look of panels, buttons and labels, for the HUD and the menu: drawn in
+## code (flat style boxes), so it stays sharp at any size.
 
 const Icons = preload("res://scripts/ui/icons.gd")
 
-const PANEL_COLOR := Color(0.07, 0.08, 0.1, 0.9)
-const BORDER_COLOR := Color("6b5a3a")
+## Palette after the owner's second mockup (assets/placeholder/source/placeholder_ui_mockup_2.jpeg):
+## dark slate panels, thin bronze edges, a cyan glow on what is chosen, sand lettering.
+const SLATE := Color(0.075, 0.105, 0.14, 0.95)
+const SLATE_LIGHT := Color(0.11, 0.155, 0.2, 0.97)
+const SLATE_LIT := Color(0.12, 0.22, 0.3, 0.98)
+const BRONZE := Color("7d6442")
+const BRONZE_LIGHT := Color("b3945f")
+const BRONZE_DARK := Color("4a3b28")
+const CYAN := Color("58c6f2")
+const SAND := Color("dccba3")
+const PARCHMENT := Color("d3bf97")
+const INK := Color("33261a")
+const INK_DIM := Color("75634a")
+const INK_ALERT := Color("a3271a")
 const DIM_TEXT := Color("9aa3ad")
 
 
-## Nine-slice style from frame art. `grow` lets a glow spill outside the control.
-static func texture_style(texture: Texture2D, slice: int, content: int, grow: int, tint: Color) -> StyleBoxTexture:
-	var style := StyleBoxTexture.new()
-	style.texture = texture
-	style.set_texture_margin_all(slice)
+## Slate panel with a thin bronze edge; `glow` adds a soft halo outside it.
+static func flat_style(fill: Color, border: Color, content: int = 8, glow: Color = Color(0, 0, 0, 0)) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = border
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(5)
 	style.set_content_margin_all(content)
-	style.set_expand_margin_all(grow)
-	style.modulate_color = tint
+	if glow.a > 0.0:
+		style.shadow_color = glow
+		style.shadow_size = 7
 	return style
 
 
-## Dresses an ordinary button in the wide button art, if there is any.
+static func panel_style() -> StyleBoxFlat:
+	return flat_style(SLATE, BRONZE, 10)
+
+
+## Old paper, for the wave list. Text on it wants INK, not white.
+static func parchment_style() -> StyleBoxFlat:
+	return flat_style(PARCHMENT, BRONZE_DARK, 10)
+
+
+## A button that toggles (tabs, build cards): lit with a cyan rim when chosen.
+static func style_toggle(button: Button) -> void:
+	button.add_theme_stylebox_override("normal", flat_style(SLATE_LIGHT, BRONZE_DARK, 6))
+	button.add_theme_stylebox_override("hover", flat_style(SLATE_LIGHT.lightened(0.08), BRONZE, 6))
+	button.add_theme_stylebox_override("disabled", flat_style(SLATE, BRONZE_DARK, 6))
+	for state in ["pressed", "hover_pressed"]:
+		button.add_theme_stylebox_override(state, flat_style(SLATE_LIT, CYAN, 6, Color(CYAN, 0.45)))
+	button.add_theme_color_override("font_color", SAND)
+	button.add_theme_color_override("font_hover_color", Color.WHITE)
+	button.add_theme_color_override("font_pressed_color", Color.WHITE)
+	button.add_theme_color_override("font_hover_pressed_color", Color.WHITE)
+
+
+## Dresses an ordinary button.
 static func style_button(button: Button) -> void:
-	var plain := Icons.frame("wide")
-	if plain == null:
-		return
-	button.add_theme_stylebox_override("normal", texture_style(plain, 12, 9, 0, Color.WHITE))
-	button.add_theme_stylebox_override("disabled", texture_style(plain, 12, 9, 0, Color(0.55, 0.55, 0.55)))
-	for state in ["hover", "pressed"]:
-		var art := Icons.frame("wide_%s" % state)
-		button.add_theme_stylebox_override(state, texture_style(art if art != null else plain, 12, 9, 0, Color.WHITE))
+	button.add_theme_stylebox_override("normal", flat_style(SLATE_LIGHT, BRONZE, 9))
+	button.add_theme_stylebox_override("hover", flat_style(SLATE_LIGHT.lightened(0.1), BRONZE_LIGHT, 9))
+	button.add_theme_stylebox_override("pressed", flat_style(SLATE_LIT, CYAN, 9))
+	button.add_theme_stylebox_override("disabled", flat_style(SLATE, BRONZE_DARK, 9))
+	button.add_theme_color_override("font_color", SAND)
+	button.add_theme_color_override("font_hover_color", Color.WHITE)
+	button.add_theme_color_override("font_disabled_color", Color(SAND, 0.4))
 
 
 static func make_button(text: String, font_size: int = 18) -> Button:
@@ -43,17 +79,7 @@ static func make_button(text: String, font_size: int = 18) -> Button:
 
 static func make_panel() -> PanelContainer:
 	var panel := PanelContainer.new()
-	var art := Icons.frame("panel")
-	if art != null:
-		panel.add_theme_stylebox_override("panel", texture_style(art, 22, 12, 0, Color(1.0, 1.0, 1.0, 0.96)))
-		return panel
-	var style := StyleBoxFlat.new()
-	style.bg_color = PANEL_COLOR
-	style.border_color = BORDER_COLOR
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(6)
-	style.set_content_margin_all(8)
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", panel_style())
 	return panel
 
 

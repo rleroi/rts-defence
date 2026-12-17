@@ -81,6 +81,10 @@ func _process(_delta: float) -> bool:
 			_main._camera_rig.look_at_cell(_main.sim.grid.keep + Vector2i(0, 4))
 			_main._camera_rig.distance = 13.0
 			_main._camera_rig._apply()
+		if args.has("cards"):
+			# The trap cards open, one picked: the build menu as the player sees it.
+			_main._select_group("Traps")
+			_main._select("tar_pit")
 		if args.has("vacant"):
 			# More farms than beds, so the last ones show a vacancy sign.
 			for x in range(74, 86):

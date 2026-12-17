@@ -32,6 +32,8 @@ const RESULT_BUTTONS_DROP := 130.0
 const INTRO_TITLE := Color("e8d9a8")
 const INTRO_ICON := 44.0
 const INTRO_WIDTH := 520.0
+## Cards wrap after this many, so the row never runs under the panels bottom right.
+const CARDS_PER_ROW := 6
 const HELP_TEXT := "Left mouse: build (drag paints) / select    Right mouse or Esc: cancel
 X or Delete: sell (hold X and move: sell a row)    U: upgrade (Shift: all alike)
 F: repair    G: repair all    Tab: group    1-9: structure    Space: call wave
@@ -140,6 +142,7 @@ func _init() -> void:
 	_status.add_theme_color_override("font_color", Color("ffcf6a"))
 	# Who comes through which gate, with portraits; sits under the status lines.
 	_wave_panel = _make_panel()
+	_wave_panel.add_theme_stylebox_override("panel", UiSkin.parchment_style())
 	_wave_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_wave_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	left.add_child(_wave_panel)
@@ -198,14 +201,12 @@ func _init() -> void:
 	corner.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	corner.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	add_child(corner)
-	var tooltip_art := Icons.frame("tooltip")
-	if tooltip_art != null:
-		_info_panel = PanelContainer.new()
-		_info_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_info_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
-		_info_panel.add_theme_stylebox_override("panel", _texture_style(tooltip_art, 8, 10, 0, Color.WHITE))
-		_info_panel.visible = false
-		corner.add_child(_info_panel)
+	_info_panel = PanelContainer.new()
+	_info_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_info_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_info_panel.add_theme_stylebox_override("panel", UiSkin.panel_style())
+	_info_panel.visible = false
+	corner.add_child(_info_panel)
 	var info_box := VBoxContainer.new()
 	info_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info_box.add_theme_constant_override("separation", 8)
@@ -290,37 +291,15 @@ func _build_centre() -> void:
 	_wave_value = _big_value(wave)
 	var keep := _boxed(row, 190.0)
 	_small_title(keep, "Keep health")
-	var frame_art := Icons.frame("health_frame")
-	var fill_art := Icons.frame("health_fill")
-	if frame_art != null and fill_art != null:
-		var art := TextureRect.new()
-		art.texture = frame_art
-		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		art.stretch_mode = TextureRect.STRETCH_SCALE
-		art.custom_minimum_size = Vector2(KEEP_ART_WIDTH, KEEP_ART_WIDTH * frame_art.get_height() / frame_art.get_width())
-		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		keep.add_child(art)
-		_keep_art_fill = TextureRect.new()
-		_keep_art_fill.texture = fill_art
-		_keep_art_fill.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		_keep_art_fill.stretch_mode = TextureRect.STRETCH_SCALE
-		_keep_art_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_keep_art_fill.anchor_left = KEEP_TROUGH.position.x
-		_keep_art_fill.anchor_top = KEEP_TROUGH.position.y
-		_keep_art_fill.anchor_bottom = KEEP_TROUGH.end.y
-		_keep_art_fill.anchor_right = KEEP_TROUGH.end.x
-		art.add_child(_keep_art_fill)
-		_keep_value = _make_label(14, art)
-		_keep_value.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		_keep_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_keep_value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_keep_bar = ProgressBar.new()
 	_keep_bar.visible = _keep_art_fill == null
 	_keep_bar.show_percentage = false
-	_keep_bar.custom_minimum_size = Vector2(150.0, 24.0)
+	_keep_bar.custom_minimum_size = Vector2(170.0, 24.0)
 	_keep_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var back := StyleBoxFlat.new()
 	back.bg_color = Color(0.0, 0.0, 0.0, 0.6)
+	back.border_color = UiSkin.BRONZE
+	back.set_border_width_all(2)
 	back.set_corner_radius_all(4)
 	_keep_fill = StyleBoxFlat.new()
 	_keep_fill.bg_color = KEEP_FULL
@@ -461,7 +440,8 @@ func _show_wave(simulation: Simulation, routes: Array, over: bool) -> void:
 		heading.add_child(alarm)
 	var title := _make_label(13, heading)
 	title.text = "Next wave" if simulation.phase == Simulation.Phase.BUILD else "This wave"
-	title.add_theme_color_override("font_color", DIM_TEXT)
+	title.uppercase = true
+	title.add_theme_color_override("font_color", UiSkin.INK)
 	title.add_theme_constant_override("outline_size", 0)
 	for i in routes.size():
 		var route: Dictionary = routes[i]
@@ -474,11 +454,13 @@ func _show_wave(simulation: Simulation, routes: Array, over: bool) -> void:
 		var gate := _make_label(15, row)
 		gate.text = simulation.gate_name(i)
 		gate.custom_minimum_size.x = 52.0
-		gate.add_theme_color_override("font_color", GATE_ACTIVE if active else DIM_TEXT)
+		gate.add_theme_color_override("font_color", UiSkin.INK_ALERT if active else UiSkin.INK_DIM)
+		gate.add_theme_constant_override("outline_size", 0)
 		var way := _make_label(13, row)
 		way.custom_minimum_size.x = 74.0
 		way.text = _describe_route(route)
-		way.add_theme_color_override("font_color", SEALED_COLOR if route.sealed or not route.reachable else (Color.WHITE if active else DIM_TEXT))
+		way.add_theme_color_override("font_color", UiSkin.INK_ALERT if route.sealed or not route.reachable else (UiSkin.INK if active else UiSkin.INK_DIM))
+		way.add_theme_constant_override("outline_size", 0)
 		way.tooltip_text = "Length of the way from this gate to the Keep"
 		way.mouse_filter = Control.MOUSE_FILTER_PASS
 		if not active:
@@ -493,6 +475,8 @@ func _show_wave(simulation: Simulation, routes: Array, over: bool) -> void:
 			var count := _make_label(15, row)
 			count.text = ("%d" if portrait != null else "%d " + str(simulation.enemy_defs.get(group.type, {}).get("name", group.type))) % group.count
 			count.custom_minimum_size.x = 30.0
+			count.add_theme_color_override("font_color", UiSkin.INK)
+			count.add_theme_constant_override("outline_size", 0)
 
 
 ## Build menu, bottom left: a column of group tabs ("group" in the structure
@@ -521,12 +505,14 @@ func set_build_menu(structure_defs: Dictionary) -> void:
 		var group_name: String = def.get("group", "Build")
 		if not _group_rows.has(group_name):
 			_groups.append(group_name)
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 6)
+			var row := GridContainer.new()
+			row.columns = CARDS_PER_ROW
+			row.add_theme_constant_override("h_separation", 6)
+			row.add_theme_constant_override("v_separation", 6)
 			rows.add_child(row)
 			_group_rows[group_name] = row
 			_group_types[group_name] = []
-			var tab := _menu_button(group_name, tab_group, 18)
+			var tab := _menu_button(group_name.to_upper(), tab_group, 17)
 			tab.custom_minimum_size = Vector2(150.0, 44.0)
 			tab.icon = Icons.find("tab_%s" % group_name.to_lower())
 			tab.expand_icon = true
@@ -540,7 +526,7 @@ func set_build_menu(structure_defs: Dictionary) -> void:
 		_type_group[type_id] = group_name
 		var number: int = _group_types[group_name].size()
 		var card := _menu_button("", type_group, 14)
-		card.custom_minimum_size = Vector2(122.0, 158.0)
+		card.custom_minimum_size = Vector2(118.0, 152.0)
 		card.pressed.connect(func(): structure_selected.emit(type_id))
 		card.tooltip_text = _tooltip(def)
 		_fill_card(card, number, type_id, def)
@@ -651,30 +637,12 @@ func _menu_button(text: String, group: ButtonGroup, font_size: int) -> Button:
 	button.button_group = group
 	button.focus_mode = Control.FOCUS_NONE
 	button.add_theme_font_size_override("font_size", font_size)
-	var plain := Icons.frame("button")
-	var selected := Icons.frame("button_selected")
-	if plain != null and selected != null:
-		button.add_theme_stylebox_override("normal", _texture_style(plain, 16, 6, 0, Color(0.8, 0.8, 0.8)))
-		button.add_theme_stylebox_override("hover", _texture_style(plain, 16, 6, 0, Color(1.25, 1.25, 1.25)))
-		for state in ["pressed", "hover_pressed"]:
-			button.add_theme_stylebox_override(state, _texture_style(selected, 20, 6, 4, Color.WHITE))
-		return button
-	var chosen := StyleBoxFlat.new()
-	chosen.bg_color = Color(ACCENT_COLOR, 0.35)
-	chosen.border_color = ACCENT_COLOR
-	chosen.set_border_width_all(2)
-	chosen.set_corner_radius_all(5)
-	chosen.set_content_margin_all(6)
-	button.add_theme_stylebox_override("pressed", chosen)
+	UiSkin.style_toggle(button)
 	return button
 
 
 func _style_button(button: Button) -> void:
 	UiSkin.style_button(button)
-
-
-func _texture_style(texture: Texture2D, slice: int, content: int, grow: int, tint: Color) -> StyleBoxTexture:
-	return UiSkin.texture_style(texture, slice, content, grow, tint)
 
 
 ## A button that reports itself through menu_action.
@@ -842,19 +810,18 @@ func add_minimap(simulation: Simulation, camera_rig: Node3D) -> void:
 	minimap.setup(simulation, camera_rig)
 	minimap.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, int(MARGIN))
 	minimap.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	var art := Icons.frame("minimap_wide")
-	if art != null:
-		var border := NinePatchRect.new()
-		border.texture = art
-		border.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
-			border.set_patch_margin(side, 24)
-		border.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		border.offset_left = -9.0
-		border.offset_top = -9.0
-		border.offset_right = 9.0
-		border.offset_bottom = 9.0
-		minimap.add_child(border)
+	# A bronze rim around the map; the middle stays clear.
+	var border := Panel.new()
+	border.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var rim := UiSkin.flat_style(Color(0, 0, 0, 0), UiSkin.BRONZE, 0)
+	rim.set_border_width_all(3)
+	border.add_theme_stylebox_override("panel", rim)
+	border.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	border.offset_left = -3.0
+	border.offset_top = -3.0
+	border.offset_right = 3.0
+	border.offset_bottom = 3.0
+	minimap.add_child(border)
 
 
 ## Market buttons, on the right under the minimap: buy and sell one lot per click.
@@ -931,7 +898,8 @@ func _small_title(parent: Control, text: String) -> Label:
 	var label := _make_label(13, parent)
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_color_override("font_color", DIM_TEXT)
+	label.uppercase = true
+	label.add_theme_color_override("font_color", UiSkin.SAND)
 	label.add_theme_constant_override("outline_size", 0)
 	return label
 

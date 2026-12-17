@@ -20,6 +20,7 @@ const ICONS := {
 	"house": ["a", 602, 622, 748, 748],
 	"farm": ["b", 972, 318, 1078, 420],
 	"tab_walls": ["b", 586, 78, 720, 214], "tab_traps": ["b", 734, 78, 868, 214], "tab_towers": ["b", 880, 78, 1014, 214], "tab_economy": ["b", 1028, 78, 1162, 214],
+	"push_plate": ["g", 636, 36, 744, 124], "boulder": ["g", 746, 30, 850, 126],
 	"hourglass": ["a", 770, 124, 848, 234], "swords": ["a", 866, 126, 974, 232], "skull": ["a", 978, 118, 1092, 234],
 }
 ## Frames: [sheet, left, top, right, bottom, scale]. Boxes are generous; the cut is trimmed.

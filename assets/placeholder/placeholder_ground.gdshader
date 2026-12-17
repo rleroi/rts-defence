@@ -1,12 +1,16 @@
 shader_type spatial;
-// Placeholder ground: two colours mixed in soft patches, a little speckle, and
+// Placeholder ground: two greens mixed in soft patches, worn earth showing
+// through here and there, a little speckle, and
 // a faint dark line on every cell border so the build grid stays readable.
 
-uniform vec3 color_a : source_color = vec3(0.3, 0.36, 0.22);
-uniform vec3 color_b : source_color = vec3(0.38, 0.4, 0.26);
+uniform vec3 color_a : source_color = vec3(0.25, 0.37, 0.17);
+uniform vec3 color_b : source_color = vec3(0.34, 0.45, 0.2);
+uniform vec3 color_earth : source_color = vec3(0.43, 0.38, 0.25);
+uniform float earth_size = 11.0;
+uniform float earth_amount = 0.5;
 uniform float patch_size = 7.0;
 uniform float speckle = 0.07;
-uniform float grid_lines = 0.16;
+uniform float grid_lines = 0.12;
 
 varying vec3 world_pos;
 
@@ -29,6 +33,8 @@ void fragment() {
 	vec2 p = world_pos.xz;
 	float n = noise(p / patch_size) * 0.6 + noise(p / (patch_size * 0.3)) * 0.3 + noise(p * 2.5) * 0.1;
 	vec3 color = mix(color_a, color_b, smoothstep(0.3, 0.7, n));
+	float bare = noise(p / earth_size + vec2(31.0, 17.0)) * 0.7 + noise(p / (earth_size * 0.25)) * 0.3;
+	color = mix(color, color_earth, smoothstep(0.66, 0.8, bare) * earth_amount);
 	color *= 1.0 + (hash(floor(p * 7.0)) - 0.5) * speckle * 2.0;
 	vec2 in_cell = abs(fract(p) - 0.5);
 	color *= 1.0 - smoothstep(0.44, 0.5, max(in_cell.x, in_cell.y)) * grid_lines;
