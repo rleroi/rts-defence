@@ -14,6 +14,7 @@ const WHOLE := {
 	"masonry": "res://assets/placeholder/source/placeholder_texture_masonry.jpeg",
 	"roof": "res://assets/placeholder/source/placeholder_texture_roof.jpeg",
 	"wood": "res://assets/placeholder/source/placeholder_texture_wood.jpeg",
+	"iron": "res://assets/placeholder/source/placeholder_texture_iron.jpeg",
 }
 const STRIPS := {"grass": [4, 200], "dirt": [212, 404], "road": [416, 608], "rock": [622, 814], "cliff": [828, 1020]}
 const TOP := 4

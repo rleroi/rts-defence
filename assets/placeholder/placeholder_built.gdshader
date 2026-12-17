@@ -25,6 +25,13 @@ uniform float wood_size = 1.3;
 uniform float wood_strength = 0.85;
 uniform float wood_level = 0.115;
 
+// Riveted plate, on parts painted dark and nearly grey. Bright steel stays smooth but shines.
+uniform sampler2D iron_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool has_iron = false;
+uniform float iron_size = 0.9;
+uniform float iron_strength = 0.85;
+uniform float iron_level = 0.045;
+
 varying vec3 model_pos;
 varying vec3 model_normal;
 
@@ -66,6 +73,24 @@ void fragment() {
 			color *= mix(1.0, laid / wood_level, wood * wood_strength);
 		}
 	}
+	float metal = 0.0;
+	float polish = 0.0;
+	if (has_iron) {
+		float grey = 1.0 - smoothstep(0.2, 0.28, hue_strength);
+		float iron = grey * smoothstep(0.1, 0.14, high) * (1.0 - smoothstep(0.3, 0.38, high));
+		if (iron > 0.0) {
+			vec3 weight = pow(abs(normalize(model_normal)), vec3(4.0));
+			weight /= weight.x + weight.y + weight.z;
+			vec3 lum = vec3(0.3, 0.55, 0.15);
+			float laid = dot(texture(iron_texture, model_pos.zy / iron_size).rgb, lum) * weight.x
+					+ dot(texture(iron_texture, model_pos.xz / iron_size).rgb, lum) * weight.y
+					+ dot(texture(iron_texture, model_pos.xy / iron_size).rgb, lum) * weight.z;
+			color *= mix(1.0, laid / iron_level, iron * iron_strength);
+		}
+		// Steel: bright, cool grey.
+		polish = grey * smoothstep(0.62, 0.72, high) * step(seen.r, seen.b);
+		metal = max(iron * 0.35, polish * 0.45);
+	}
 	if (has_roof) {
 		// Red (not wood brown, not flame bright) and neither upright nor flat.
 		vec3 facing = normalize(model_normal);
@@ -80,5 +105,6 @@ void fragment() {
 		}
 	}
 	ALBEDO = color;
-	ROUGHNESS = 0.85;
+	ROUGHNESS = mix(0.85, 0.35, max(polish, metal * 0.6));
+	METALLIC = metal;
 }

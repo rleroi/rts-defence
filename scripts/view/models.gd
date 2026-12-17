@@ -8,7 +8,7 @@ const PATH := "res://assets/placeholder/placeholder_model_%s.glb"
 static var _cache: Dictionary = {}
 static var _paint: StandardMaterial3D
 static var _built: Material
-const PLAIN_PREFIXES := ["enemy_", "worker", "tree", "stump", "scatter_", "site_"]
+const PLAIN_PREFIXES := ["enemy_", "worker", "tree", "stump", "scatter_", "site_", "gate_"]
 
 
 ## The mesh for a structure type id (or "keep"), origin on the ground at the cell centre.
@@ -55,6 +55,9 @@ static func built() -> Material:
 			if texture("wood") != null:
 				material.set_shader_parameter("wood_texture", texture("wood"))
 				material.set_shader_parameter("has_wood", true)
+			if texture("iron") != null:
+				material.set_shader_parameter("iron_texture", texture("iron"))
+				material.set_shader_parameter("has_iron", true)
 			if texture("roof") != null:
 				material.set_shader_parameter("roof_texture", texture("roof"))
 				material.set_shader_parameter("has_roof", true)
