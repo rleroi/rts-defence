@@ -1,5 +1,7 @@
 # Bulwark
 
+![Bulwark](docs/cover/cover_title_630x500.jpg)
+
 Top-down maze and trap defense game with a real-time economy. Build walls, traps and towers around your Keep, put woodcutters, quarries and farms to work, and hold out against hordes coming through the mountain passes.
 
 Early alpha. All art and sound are placeholders.
