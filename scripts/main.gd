@@ -171,6 +171,7 @@ func _ready() -> void:
 	_hud.add_sound_settings(_sounds.volume, _sounds.muted)
 	_hud.sound_changed.connect(_on_sound_changed)
 	_hud.add_fullscreen_setting(bool(saved.setting("fullscreen", false)))
+	_hud.add_controls_help()
 	_hud.fullscreen_changed.connect(func(on: bool):
 		Session.set_fullscreen(on)
 		Progress.open(Session.progress_path).set_setting("fullscreen", on))

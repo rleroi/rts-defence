@@ -201,14 +201,12 @@ func _init() -> void:
 	corner.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	corner.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	add_child(corner)
-	var tooltip_art := Icons.frame("tooltip")
-	if tooltip_art != null:
-		_info_panel = PanelContainer.new()
-		_info_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_info_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
-		_info_panel.add_theme_stylebox_override("panel", _texture_style(tooltip_art, 8, 10, 0, Color.WHITE))
-		_info_panel.visible = false
-		corner.add_child(_info_panel)
+	# Same frame as the rest of the HUD.
+	_info_panel = _make_panel()
+	_info_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_info_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_info_panel.visible = false
+	corner.add_child(_info_panel)
 	var info_box := VBoxContainer.new()
 	info_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info_box.add_theme_constant_override("separation", 8)
@@ -221,12 +219,6 @@ func _init() -> void:
 	_actions.add_theme_constant_override("separation", 8)
 	_actions.visible = false
 	info_box.add_child(_actions)
-	var help_panel := _make_panel()
-	corner.add_child(help_panel)
-	var help := _make_label(13, help_panel)
-	help.text = HELP_TEXT
-	help.add_theme_color_override("font_color", DIM_TEXT)
-	help.add_theme_constant_override("outline_size", 0)
 
 
 func _process(delta: float) -> void:
@@ -730,6 +722,14 @@ func add_fullscreen_setting(on: bool) -> void:
 	fullscreen_box.focus_mode = Control.FOCUS_NONE
 	fullscreen_box.toggled.connect(func(pressed: bool): fullscreen_changed.emit(pressed))
 	pause_box.add_child(fullscreen_box)
+
+
+## The list of keys and mouse controls, at the foot of the pause menu.
+func add_controls_help() -> void:
+	var help := _make_label(13, pause_box)
+	help.text = HELP_TEXT
+	help.add_theme_color_override("font_color", DIM_TEXT)
+	help.add_theme_constant_override("outline_size", 0)
 
 
 ## What a level brings for the first time: a panel in the middle of the screen

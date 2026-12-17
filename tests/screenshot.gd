@@ -99,6 +99,9 @@ func _process(_delta: float) -> bool:
 			# The trap cards open, one picked: the build menu as the player sees it.
 			_main._select_group("Traps")
 			_main._select("tar_pit")
+		if args.has("paused"):
+			# The pause menu, with the list of controls at its foot.
+			_main._hud.show_pause_menu(true)
 		if args.has("vacant"):
 			# More farms than beds, so the last ones show a vacancy sign.
 			for x in range(74, 86):
