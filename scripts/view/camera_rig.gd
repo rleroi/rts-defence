@@ -49,10 +49,12 @@ func _process(delta: float) -> void:
 	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
 		pan.x += 1.0
 	if edge_scroll() and get_window().has_focus():
-		var mouse := get_viewport().get_mouse_position()
-		var size := get_viewport().get_visible_rect().size
-		if Rect2(Vector2.ZERO, size).has_point(mouse):
-			pan += edge_pan(mouse, size)
+		# The pointer as the screen sees it, not the window: on a display with a
+		# camera notch the window ends below the top bar, and a pointer pushed
+		# up into that bar has left the window but still means "scroll up".
+		var window := get_window()
+		var mouse := Vector2(DisplayServer.mouse_get_position() - window.position)
+		pan += edge_pan(mouse, Vector2(window.size))
 	if pan != Vector3.ZERO:
 		position += basis * pan.normalized() * PAN_SPEED * distance * delta
 		position.x = clampf(position.x, bounds.position.x, bounds.end.x)
