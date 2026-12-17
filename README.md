@@ -16,7 +16,13 @@ Download a build for Linux (x86-64), Windows (x86-64) or macOS (Apple silicon) f
 
 - **Windows**: unzip, run `Bulwark.exe`. Windows may warn about an unknown publisher: "More info", then "Run anyway".
 - **Linux**: unzip, `chmod +x Bulwark.x86_64`, run it.
-- **macOS**: unzip, then right click `Bulwark.app` and choose Open (the build is not notarized). If macOS still refuses: `xattr -dr com.apple.quarantine Bulwark.app`.
+- **macOS** (Apple silicon): paste this into Terminal. It downloads the newest build into `~/Applications` and starts it:
+
+  ```
+  curl -fsSL https://raw.githubusercontent.com/rleroi/rts-defence/main/install-macos.sh | bash
+  ```
+
+  The build is not notarized by Apple, so a copy downloaded with a browser is blocked ("damaged" or "cannot be opened"). If you downloaded the zip yourself: unzip it and run `xattr -dr com.apple.quarantine Bulwark.app`, or try to open it once and then allow it under System Settings, Privacy & Security, "Open Anyway".
 
 Controls are listed at the foot of the pause menu (Esc).
 
