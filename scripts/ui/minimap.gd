@@ -100,9 +100,35 @@ func _draw() -> void:
 		var look := Vector2(_rig.position.x, _rig.position.z) * CELL_PIXELS
 		# Roughly what the camera sees: wider than deep, growing with zoom distance.
 		var view := Vector2(1.1, 0.6) * clampf(float(_rig.get("distance")), 6.0, 120.0) * CELL_PIXELS
-		draw_set_transform(look, _rig.rotation.y * -1.0)
-		draw_rect(Rect2(-view * 0.5, view), CAMERA_COLOR, false, 1.5)
-		draw_set_transform(Vector2.ZERO, 0.0)
+		# Drawn side by side, each cut off at the rim of the map.
+		var turn := Transform2D(_rig.rotation.y * -1.0, look)
+		var corners: Array[Vector2] = []
+		for corner in [Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5)]:
+			corners.append(turn * (corner * view))
+		for i in 4:
+			var side := _clipped(corners[i], corners[(i + 1) % 4], Rect2(Vector2.ZERO, size))
+			if not side.is_empty():
+				draw_line(side[0], side[1], CAMERA_COLOR, 1.5)
+
+
+## The part of the line from `from` to `to` that lies inside `rect`: two points, or none.
+static func _clipped(from: Vector2, to: Vector2, rect: Rect2) -> Array[Vector2]:
+	var step := to - from
+	var enter := 0.0
+	var leave := 1.0
+	for bound in [[-step.x, from.x - rect.position.x], [step.x, rect.end.x - from.x], [-step.y, from.y - rect.position.y], [step.y, rect.end.y - from.y]]:
+		var along: float = bound[0]
+		var room: float = bound[1]
+		if is_zero_approx(along):
+			if room < 0.0:
+				return []
+		elif along < 0.0:
+			enter = maxf(enter, room / along)
+		else:
+			leave = minf(leave, room / along)
+	if enter > leave:
+		return []
+	return [from + step * enter, from + step * leave]
 
 
 func _gui_input(event: InputEvent) -> void:
