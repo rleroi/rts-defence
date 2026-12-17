@@ -545,6 +545,7 @@
 		]
 	},
 	"quarry": {
+		"footprint": [2, 2],
 		"name": "Quarry",
 		"cost": {
 			"gold": 50,
@@ -580,6 +581,7 @@
 		]
 	},
 	"iron_mine": {
+		"footprint": [2, 2],
 		"name": "Iron mine",
 		"cost": {
 			"gold": 60,
@@ -616,6 +618,7 @@
 		]
 	},
 	"farm": {
+		"footprint": [2, 2],
 		"name": "Farm",
 		"cost": {
 			"wood": 30
@@ -677,6 +680,7 @@
 		]
 	},
 	"market": {
+		"footprint": [2, 2],
 		"name": "Market",
 		"cost": {
 			"gold": 80,
@@ -703,20 +707,21 @@
 		]
 	},
 	"blade_wheel": {
+		"footprint": [2, 2],
 		"name": "Blade wheel",
 		"cost": {
 			"gold": 70,
 			"iron": 12
 		},
-		"damage": 7,
+		"damage": 9,
 		"cooldown": 0.5,
-		"reach": 1,
+		"reach": 0,
 		"width": 0.9,
 		"height": 0.25,
 		"color": "9aa4b0",
 		"group": "Traps",
 		"combo": true,
-		"description": "Floor trap. Whirling blades cut every walking enemy on its cell and the eight around it, without pause.",
+		"description": "Floor trap, two cells by two. Whirling blades cut every walking enemy on it, without pause.",
 		"good_against": "Crowds squeezing through a gap; anything held by tar or snares",
 		"poor_against": "Armoured enemies (many small cuts), flyers",
 		"upgrades": [

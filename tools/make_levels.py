@@ -17,6 +17,10 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 WALKABLE = ".SKsi"
 
 
+# Quarries and mines cover this many cells each way ("footprint" in data/structures.json).
+SITE_SIZE = 2
+
+
 def load(path):
     spec = importlib.util.spec_from_file_location(os.path.basename(path)[:-3], path)
     module = importlib.util.module_from_spec(spec)
@@ -32,11 +36,18 @@ def build(level):
             for y in range(top, bottom + 1):
                 for x in range(left, right + 1):
                     grid[y][x] = symbol
-    for x, y in level.STONE:
-        grid[y][x] = "s"
-    for x, y in level.IRON:
-        assert grid[y][x] == ".", ("iron site not on floor", x, y, grid[y][x])
-        grid[y][x] = "i"
+    # A site is a block of SITE_SIZE x SITE_SIZE cells that contains the cell the
+    # module names: grown right and down when there is room, otherwise the other way.
+    for name, symbol in (("STONE", "s"), ("IRON", "i")):
+        for x, y in getattr(level, name):
+            for left, top in ((x, y), (x - SITE_SIZE + 1, y), (x, y - SITE_SIZE + 1), (x - SITE_SIZE + 1, y - SITE_SIZE + 1)):
+                block = [(left + dx, top + dy) for dy in range(SITE_SIZE) for dx in range(SITE_SIZE)]
+                if all(grid[by][bx] == "." or (bx, by) == (x, y) for bx, by in block):
+                    break
+            else:
+                raise AssertionError((name.lower() + " site has no room", x, y))
+            for bx, by in block:
+                grid[by][bx] = symbol
     grid[level.KEEP[1]][level.KEEP[0]] = "K"
     return grid
 

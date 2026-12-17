@@ -34,6 +34,7 @@ const WORK_STATUS := {
 const ReplayLog = preload("res://scripts/replay_log.gd")
 const VacancyView = preload("res://scripts/view/vacancy_view.gd")
 const UpgradeView = preload("res://scripts/view/upgrade_view.gd")
+const PlacementView = preload("res://scripts/view/placement_view.gd")
 const Models = preload("res://scripts/view/models.gd")
 const CURSOR_OK := Color(0.4, 1.0, 0.5, 0.45)
 const GHOST_OK := Color(0.6, 1.0, 0.65, 0.55)
@@ -71,6 +72,7 @@ var _cursor_material: StandardMaterial3D
 var _ghost: MeshInstance3D
 var _grid_view: GridView
 var _upgrade_view: UpgradeView
+var _placement_view: PlacementView
 var _ghost_material: StandardMaterial3D
 var _paint: int = Paint.NONE
 var _last_painted := Grid.INVALID_CELL
@@ -117,6 +119,9 @@ func _ready() -> void:
 	_upgrade_view = UpgradeView.new()
 	add_child(_upgrade_view)
 	_upgrade_view.setup(sim)
+	_placement_view = PlacementView.new()
+	add_child(_placement_view)
+	_placement_view.setup(sim)
 	_vacancy_view = VacancyView.new()
 	add_child(_vacancy_view)
 	_vacancy_view.setup(sim)
@@ -412,6 +417,7 @@ func _select(type_id: String) -> void:
 	_hud.set_selected(type_id)
 	# The build grid is only of use with something to build.
 	_grid_view.show_grid(type_id != "")
+	_placement_view.show_for(type_id)
 
 
 ## Tells the player what this level brings for the first time.
@@ -510,7 +516,9 @@ func _mouse_cell() -> Vector2i:
 	var distance := -origin.y / direction.y
 	if distance < 0.0:
 		return Grid.INVALID_CELL
-	return Grid.world_to_cell(origin + direction * distance)
+	var cell := Grid.world_to_cell(origin + direction * distance)
+	# Anywhere on a large building counts as the cell it is stored under.
+	return grid.origin(cell) if grid.in_bounds(cell) else cell
 
 
 func _update_cursor(cell: Vector2i) -> void:
@@ -521,6 +529,10 @@ func _update_cursor(cell: Vector2i) -> void:
 		_hovered = Grid.INVALID_CELL
 		return
 	var ok := sim.place_error(cell, selected_type) == ""
+	# The outline covers what is about to be built, or what stands under the pointer.
+	var tool_def: Dictionary = structure_defs.get(selected_type, {})
+	var under_pointer = grid.structure_at(cell)
+	var outlined: Dictionary = tool_def if selected_type != "" else (under_pointer.def if under_pointer != null else {})
 	_cursor_material.albedo_color = CURSOR_IDLE if selected_type == "" else (CURSOR_OK if ok else CURSOR_BAD)
 	var model := Models.find(selected_type) if selected_type != "" else null
 	_ghost.visible = model != null and (grid.structure_at(cell) == null or ok)
@@ -533,9 +545,11 @@ func _update_cursor(cell: Vector2i) -> void:
 			# Mounting: the ghost stands on the wall, as the real thing will.
 			var wall := Models.find(under.type)
 			base += (wall.get_aabb().end.y - GridView.MOUNT_SINK) if wall != null else float(under.def.get("height", 1.0))
-		_ghost.position = Grid.cell_to_world(cell) + Vector3(0.0, base, 0.0)
+		_ghost.position = Grid.center_of(cell, tool_def) + Vector3(0.0, base, 0.0)
+		_ghost.scale = GridView.model_scale(tool_def)
 	var lift := GridView.ROCK_HEIGHT if grid.get_terrain(cell) == Grid.Terrain.ROCK else 0.0
-	_cursor.position = Grid.cell_to_world(cell) + Vector3(0.0, lift + 0.08, 0.0)
+	_cursor.position = Grid.center_of(cell, outlined) + Vector3(0.0, lift + 0.08, 0.0)
+	_cursor.scale = Vector3(Grid.footprint(outlined).x, 1.0, Grid.footprint(outlined).y)
 	if cell != _hovered:
 		_hovered = cell
 		# Reach of the structure under the cursor, or of the one about to be built.
@@ -570,7 +584,9 @@ func _show_details(hovered: Vector2i) -> void:
 		_hud.set_actions([])
 		return
 	var lift := GridView.ROCK_HEIGHT if grid.get_terrain(_selected) == Grid.Terrain.ROCK else 0.0
-	_selection_marker.position = Grid.cell_to_world(_selected) + Vector3(0.0, lift + 0.1, 0.0)
+	var selected_def: Dictionary = grid.structure_at(_selected).def
+	_selection_marker.position = Grid.center_of(_selected, selected_def) + Vector3(0.0, lift + 0.1, 0.0)
+	_selection_marker.scale = Vector3(Grid.footprint(selected_def).x, 1.0, Grid.footprint(selected_def).y)
 	_hud.set_info(_structure_info(_selected))
 	var upgrade := sim.next_upgrade(_selected)
 	var upgrade_error := sim.upgrade_error(_selected)

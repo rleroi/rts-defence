@@ -26,6 +26,10 @@ var keep := INVALID_CELL
 ## Vector2i -> { "type": String, "def": Dictionary, "level": int, "hp": float, "max_hp": float }
 ## def is the definition at the structure's level (upgrades already applied).
 var structures: Dictionary = {}
+## Structures larger than one cell ("footprint": [wide, deep] in their
+## definition) are stored once, under their top-left cell; every other cell
+## they cover is listed here: cell -> that top-left cell.
+var parts: Dictionary = {}
 ## Goes up every time terrain changes, so caches can tell they are stale.
 var terrain_version := 0
 ## Goes up every time a path-blocking structure is placed, removed or upgraded.
@@ -77,13 +81,39 @@ func is_walkable(cell: Vector2i) -> bool:
 	return terrain != Terrain.ROCK and terrain != Terrain.WATER and terrain != Terrain.PIT and terrain != Terrain.TREE
 
 
+## The cell a structure is stored under, given any cell it covers (or the cell itself).
+func origin(cell: Vector2i) -> Vector2i:
+	return parts.get(cell, cell)
+
+
+static func footprint(def: Dictionary) -> Vector2i:
+	var size: Array = def.get("footprint", [1, 1])
+	return Vector2i(int(size[0]), int(size[1]))
+
+
+## Every cell a structure with this definition covers when stored under `cell`.
+static func cells_of(cell: Vector2i, def: Dictionary) -> Array[Vector2i]:
+	var size := footprint(def)
+	var cells: Array[Vector2i] = []
+	for dy in size.y:
+		for dx in size.x:
+			cells.append(cell + Vector2i(dx, dy))
+	return cells
+
+
+## Middle of that footprint in the world.
+static func center_of(cell: Vector2i, def: Dictionary) -> Vector3:
+	var size := footprint(def)
+	return Vector3(cell.x + size.x * 0.5, 0.0, cell.y + size.y * 0.5)
+
+
 func structure_at(cell: Vector2i):
-	return structures.get(cell)
+	return structures.get(parts.get(cell, cell))
 
 
 ## The path-blocking structure in this cell, or null.
 func blocker_at(cell: Vector2i):
-	var structure = structures.get(cell)
+	var structure = structures.get(parts.get(cell, cell))
 	if structure != null and structure.def.get("blocks_path", false):
 		return structure
 	return null
@@ -91,8 +121,23 @@ func blocker_at(cell: Vector2i):
 
 ## Empty string when the structure may be placed, otherwise the reason it may not.
 func place_error(cell: Vector2i, def: Dictionary) -> String:
+	if footprint(def) == Vector2i.ONE:
+		return _cell_error(cell, def)
+	# Larger than a cell: every cell it covers must take it, and none may be built on.
+	for covered in cells_of(cell, def):
+		if in_bounds(covered) and (structures.has(covered) or parts.has(covered)):
+			return "Cell already occupied"
+		var error := _cell_error(covered, def)
+		if error != "":
+			return error
+	return ""
+
+
+func _cell_error(cell: Vector2i, def: Dictionary) -> String:
 	if not in_bounds(cell):
 		return "Outside the map"
+	if parts.has(cell):
+		return "Cell already occupied"
 	if structures.has(cell):
 		return "" if can_mount(cell, def) else "Cell already occupied"
 	var terrain := get_terrain(cell)
@@ -134,12 +179,13 @@ func place_error(cell: Vector2i, def: Dictionary) -> String:
 ## and nothing is mounted there yet.
 func can_mount(cell: Vector2i, def: Dictionary) -> bool:
 	var below = structures.get(cell)
-	return below != null and not below.has("base") and def.get("mount", {}).get("on", "") == below.type
+	return below != null and not below.has("base") and def.get("mount", {}).get("on", "") == below.type and footprint(def) == Vector2i.ONE
 
 
 ## Takes a mounted structure off again and returns it; what it stood on stays,
 ## with the same share of health left. Null when nothing is mounted here.
 func unmount(cell: Vector2i):
+	cell = origin(cell)
 	var structure = structures.get(cell)
 	if structure == null or not structure.has("base"):
 		return null
@@ -163,6 +209,9 @@ func place(cell: Vector2i, type_id: String, def: Dictionary) -> bool:
 		changed.emit()
 		return true
 	structures[cell] = {"type": type_id, "def": def, "level": 0, "hp": health, "max_hp": health}
+	for covered in cells_of(cell, def):
+		if covered != cell:
+			parts[covered] = cell
 	if def.get("blocks_path", false):
 		blocker_version += 1
 	structure_added.emit(cell)
@@ -173,6 +222,7 @@ func place(cell: Vector2i, type_id: String, def: Dictionary) -> bool:
 ## Swaps in the definition of the next level. Extra health is added on top of
 ## what the structure has now.
 func upgrade(cell: Vector2i, def: Dictionary) -> bool:
+	cell = origin(cell)
 	var structure = structures.get(cell)
 	if structure == null:
 		return false
@@ -193,10 +243,13 @@ func upgrade(cell: Vector2i, def: Dictionary) -> bool:
 
 ## Removes and returns the structure in this cell, or null when the cell is empty.
 func remove(cell: Vector2i):
+	cell = origin(cell)
 	var structure = structures.get(cell)
 	if structure == null:
 		return null
 	structures.erase(cell)
+	for covered in cells_of(cell, structure.def):
+		parts.erase(covered)
 	if structure.def.get("blocks_path", false):
 		blocker_version += 1
 	structure_removed.emit(cell)
@@ -206,6 +259,7 @@ func remove(cell: Vector2i):
 
 ## Hurts the structure in this cell. Returns true when that destroyed it.
 func damage(cell: Vector2i, amount: float) -> bool:
+	cell = origin(cell)
 	var structure = structures.get(cell)
 	if structure == null:
 		return false
@@ -247,6 +301,7 @@ func gates() -> Array[Array]:
 
 ## Restores the structure in this cell to full health.
 func repair(cell: Vector2i) -> void:
+	cell = origin(cell)
 	var structure = structures.get(cell)
 	if structure != null:
 		structure.hp = structure.max_hp

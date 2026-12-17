@@ -574,10 +574,11 @@ func _covered(cell: Vector2i, def: Dictionary) -> Array[Vector2i]:
 	var attack: Dictionary = def.get("attack", {})
 	if attack.is_empty():
 		if def.has("reach"):
-			# Floor trap that also catches the cells around it.
+			# Floor trap that also catches the cells around it (around all of it, when it covers several).
 			var around := int(def.reach)
-			for dy in range(-around, around + 1):
-				for dx in range(-around, around + 1):
+			var size := Grid.footprint(def)
+			for dy in range(-around, size.y + around):
+				for dx in range(-around, size.x + around):
 					if grid.is_walkable(cell + Vector2i(dx, dy)):
 						cells.append(cell + Vector2i(dx, dy))
 			return cells
@@ -1054,7 +1055,8 @@ func _find_prey(enemy: Enemy, cell: Vector2i) -> Vector2i:
 	for dy in range(-span, span + 1):
 		for dx in range(-span, span + 1):
 			var other := cell + Vector2i(dx, dy)
-			if not grid.structures.has(other) or not _is_prey(enemy, other):
+			# Any cell of a building will do: a large one is hit where it is nearest.
+			if grid.structure_at(other) == null or not _is_prey(enemy, other):
 				continue
 			var distance := enemy.pos.distance_to(Vector2(other) + Vector2(0.5, 0.5))
 			if distance < best_distance and _clear_run(enemy.pos, other):
@@ -1081,7 +1083,7 @@ func _clear_run(from: Vector2, target: Vector2i) -> bool:
 	for i in range(1, steps):
 		var point := from.lerp(to, float(i) / steps)
 		var at := Vector2i(floori(point.x), floori(point.y))
-		if at != target and not grid.is_open(at):
+		if at != target and not grid.is_open(at) and grid.origin(at) != grid.origin(target):
 			return false
 	return true
 

@@ -204,7 +204,8 @@ func _process(_delta: float) -> bool:
 			_check(sim.grid.structures.size() == _count_before + 1, "trade click builds nothing behind the button")
 			# Vacant building: more farms than beds, the last one gets a sign.
 			sim.stock.wood = 5000
-			for x in range(60, 75):
+			# Farms cover two cells each way.
+			for x in range(60, 90, 2):
 				sim.try_place(Vector2i(x, 52), "farm")
 				if sim.workforce.unstaffed > 0:
 					_vacant = Vector2i(x, 52)

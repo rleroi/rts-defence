@@ -73,9 +73,10 @@ func begin_recompute() -> void:
 	for cell: Vector2i in grid.structures:
 		var structure: Dictionary = grid.structures[cell]
 		if structure.def.get("blocks_path", false):
-			var index := grid.index(cell)
-			_kind[index] = BLOCKER
-			_blocker_hp[index] = float(structure.hp)
+			for covered in Grid.cells_of(cell, structure.def):
+				var index := grid.index(covered)
+				_kind[index] = BLOCKER
+				_blocker_hp[index] = float(structure.hp)
 	_breach_fields.clear()
 	solid = _start_search()
 

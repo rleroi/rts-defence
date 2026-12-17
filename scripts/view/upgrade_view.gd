@@ -83,7 +83,7 @@ func _place() -> void:
 		if _sim.grid.get_terrain(cell) == Grid.Terrain.ROCK:
 			lift += ROCK_LIFT
 		lift += sin(_time * 3.0 + cell.x * 0.7 + cell.y * 0.3) * 0.06
-		_marks.set_instance_transform(i, Transform3D(Basis.IDENTITY, Grid.cell_to_world(cell) + Vector3(0.0, lift, 0.0)))
+		_marks.set_instance_transform(i, Transform3D(Basis.IDENTITY, Grid.center_of(cell, structure.get("def", {})) + Vector3(0.0, lift, 0.0)))
 
 
 ## White double chevron pointing up, dark rim, drawn here so it needs no file.

@@ -89,3 +89,32 @@ func test_first_level_loads() -> void:
 		check_eq(cell, level.grid.keep, "walk from gate cell %s ends at the stronghold" % str(start))
 	check(north != south, "every enemy from the east gate passes the lake on the same side")
 	done()
+
+
+func test_large_footprint() -> void:
+	var grid = make_grid([
+		"########",
+		"#S....K#",
+		"#..ss..#",
+		"#..ss..#",
+		"########",
+	])
+	var big := {"footprint": [2, 2], "blocks_path": true, "health": 80.0}
+	var quarry := {"footprint": [2, 2], "placement": "stone", "blocks_path": true, "health": 80.0}
+	check_eq(grid.place_error(Vector2i(3, 2), quarry), "", "quarry fits on a site of four cells")
+	check(grid.place_error(Vector2i(2, 2), quarry) != "", "not half on the site")
+	check(grid.place_error(Vector2i(5, 2), big) == "", "four open cells take a large building")
+	check(grid.place_error(Vector2i(5, 1), big) != "", "not over the Keep")
+	check(grid.place(Vector2i(1, 2), "big", big), "placed")
+	check_eq(grid.structures.size(), 1, "stored once")
+	for cell in [Vector2i(1, 2), Vector2i(2, 2), Vector2i(1, 3), Vector2i(2, 3)]:
+		check(grid.blocker_at(cell) != null, "blocks at %s" % str(cell))
+		check_eq(grid.origin(cell), Vector2i(1, 2), "every cell leads to the top-left one")
+		check(grid.place_error(cell, BARRICADE) != "", "nothing fits on %s" % str(cell))
+	check(grid.place_error(Vector2i(2, 1), big) != "", "large buildings may not overlap")
+	check(not grid.damage(Vector2i(2, 3), 30.0), "hit on a far corner hurts the building")
+	check_eq(grid.structure_at(Vector2i(1, 2)).hp, 50.0, "one pool of health")
+	check(grid.damage(Vector2i(2, 2), 60.0), "and destroys it")
+	for cell in [Vector2i(1, 2), Vector2i(2, 2), Vector2i(1, 3), Vector2i(2, 3)]:
+		check(grid.structure_at(cell) == null and grid.is_open(cell), "%s is free again" % str(cell))
+	done()

@@ -62,7 +62,7 @@ func _refresh() -> void:
 			label.font_size = 56
 			label.outline_size = 16
 			label.text = "!"
-			label.position = Grid.cell_to_world(cell) + Vector3(0.0, HEIGHT, 0.0)
+			label.position = Grid.center_of(cell, _sim.grid.structures[cell].def) + Vector3(0.0, HEIGHT, 0.0)
 			add_child(label)
 			_signs[cell] = label
 		_signs[cell].set_meta("reason", wanted[cell])

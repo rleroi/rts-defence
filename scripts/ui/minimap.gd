@@ -79,7 +79,8 @@ func _draw() -> void:
 	draw_texture_rect(_texture, Rect2(Vector2.ZERO, size), false)
 	var dot := Vector2(CELL_PIXELS, CELL_PIXELS)
 	for cell: Vector2i in _sim.grid.structures:
-		draw_rect(Rect2(Vector2(cell) * CELL_PIXELS, dot), Color(str(_sim.grid.structures[cell].def.get("color", "b5803c"))))
+		var def: Dictionary = _sim.grid.structures[cell].def
+		draw_rect(Rect2(Vector2(cell) * CELL_PIXELS, dot * Vector2(Grid.footprint(def))), Color(str(def.get("color", "b5803c"))))
 	for worker in _sim.workforce.workers:
 		draw_rect(Rect2(worker.pos * CELL_PIXELS - dot * 0.5, dot), WORKER_COLOR)
 	for enemy in _sim.enemies:

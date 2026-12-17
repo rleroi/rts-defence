@@ -25,6 +25,11 @@ const FOREST_TINT := Color(0.62, 0.68, 0.6)
 ## Water surface under ground level, and how many cells the edge mask reaches.
 const WATER_LEVEL := -0.03
 const MASK_REACH := 2
+## Models are made for one cell. On more cells they are stretched: this share of the
+## width, and this share of that in height so they do not tower.
+const LARGE_FILL := 0.95
+const LARGE_RISE := 0.7
+const SITE_FILL := 0.9
 ## Roads worn along the enemy routes: half their width in cells.
 const ROAD_HALF_WIDTH := 1.1
 ## An instance put out of sight.
@@ -55,6 +60,7 @@ var _grid_materials: Array[ShaderMaterial] = []
 var _grid_shown := false
 var _routes: Array = []
 var _stumps: MultiMesh
+var _site_index: Dictionary = {}  # top-left cell of a site -> [MultiMesh, instance, transform]
 var _stump_index: Dictionary = {}  # cell -> instance in _stumps
 var _felled := 0
 var _scatter_index: Dictionary = {}  # cell -> [MultiMesh, instance]
@@ -349,18 +355,49 @@ func _add_landmarks(cells: Array, model_name: String, size: Vector3, color: Colo
 	if model == null:
 		_add_layer(cells, size, size.y * 0.5, _flat(color))
 		return
-	if cells.is_empty():
+	# A site is a block of cells; one model stands on the whole block, as large as it.
+	var terrain: int = grid.get_terrain(cells[0]) if not cells.is_empty() else -1
+	var blocks: Array = []
+	for cell: Vector2i in cells:
+		if _same_terrain(cell + Vector2i(-1, 0), terrain) or _same_terrain(cell + Vector2i(0, -1), terrain):
+			continue
+		var wide := 1
+		while _same_terrain(cell + Vector2i(wide, 0), terrain):
+			wide += 1
+		var deep := 1
+		while _same_terrain(cell + Vector2i(0, deep), terrain):
+			deep += 1
+		blocks.append([cell, Vector2i(wide, deep)])
+	if blocks.is_empty():
 		return
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.mesh = model
-	multimesh.instance_count = cells.size()
-	for i in cells.size():
-		var turn := _scatter(cells[i]) * TAU
-		multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, turn), Grid.cell_to_world(cells[i])))
+	multimesh.instance_count = blocks.size()
+	for i in blocks.size():
+		var cell: Vector2i = blocks[i][0]
+		var span: Vector2i = blocks[i][1]
+		# Quarter turns only: the block is square to the grid.
+		var turn := floorf(_scatter(cell) * 4.0) * PI * 0.5
+		var grown := Basis(Vector3.UP, turn).scaled(Vector3(span.x, (span.x + span.y) * 0.5, span.y) * SITE_FILL)
+		var placed := Transform3D(grown, Vector3(cell.x + span.x * 0.5, 0.0, cell.y + span.y * 0.5))
+		multimesh.set_instance_transform(i, placed)
+		_site_index[cell] = [multimesh, i, placed]
 	var instance := MultiMeshInstance3D.new()
 	instance.multimesh = multimesh
 	add_child(instance)
+
+
+func _same_terrain(cell: Vector2i, terrain: int) -> bool:
+	return grid.in_bounds(cell) and grid.get_terrain(cell) == terrain
+
+
+## How a one-cell model is stretched for a structure that covers more cells.
+static func model_scale(def: Dictionary) -> Vector3:
+	var size := Grid.footprint(def)
+	if size == Vector2i.ONE:
+		return Vector3.ONE
+	return Vector3(size.x * LARGE_FILL, (size.x + size.y) * 0.5 * LARGE_RISE, size.y * LARGE_FILL)
 
 
 ## A fixed pseudo-random number from 0 to 1 for a cell.
@@ -483,14 +520,16 @@ func _on_structure_added(cell: Vector2i) -> void:
 	var structure = grid.structure_at(cell)
 	if structure == null:
 		return
-	# Whatever lay or stood there makes way.
-	for cleared in [_scatter_index, _stump_index]:
-		if cleared.has(cell):
-			if cleared == _scatter_index:
-				cleared[cell][0].set_instance_transform(cleared[cell][1], GONE)
-			else:
-				_stumps.set_instance_transform(cleared[cell], GONE)
-			cleared.erase(cell)
+	# Whatever lay or stood there makes way; a deposit is covered by its quarry or mine.
+	for covered in Grid.cells_of(cell, structure.def):
+		if _scatter_index.has(covered):
+			_scatter_index[covered][0].set_instance_transform(_scatter_index[covered][1], GONE)
+			_scatter_index.erase(covered)
+		if _stump_index.has(covered):
+			_stumps.set_instance_transform(_stump_index[covered], GONE)
+			_stump_index.erase(covered)
+		if _site_index.has(covered):
+			_site_index[covered][0].set_instance_transform(_site_index[covered][1], GONE)
 	var def: Dictionary = structure.def
 	var height := float(def.get("height", 0.7))
 	var width := float(def.get("width", 0.9))
@@ -519,7 +558,8 @@ func _on_structure_added(cell: Vector2i) -> void:
 		base_y += base_height
 	if model != null:
 		node.mesh = model
-		node.position = Grid.cell_to_world(cell) + Vector3(0.0, base_y, 0.0)
+		node.position = Grid.center_of(cell, def) + Vector3(0.0, base_y, 0.0)
+		node.scale = model_scale(def)
 		top = model.get_aabb().end.y
 	else:
 		var material := StandardMaterial3D.new()
@@ -528,7 +568,8 @@ func _on_structure_added(cell: Vector2i) -> void:
 		mesh.size = Vector3(width, height, width)
 		mesh.material = material
 		node.mesh = mesh
-		node.position = Grid.cell_to_world(cell) + Vector3(0.0, base_y + height * 0.5, 0.0)
+		node.position = Grid.center_of(cell, def) + Vector3(0.0, base_y + height * 0.5, 0.0)
+		node.scale = Vector3(Grid.footprint(def).x, 1.0, Grid.footprint(def).y)
 	add_child(node)
 	if below != null:
 		node.add_child(below)
@@ -574,6 +615,10 @@ func _on_structure_changed(cell: Vector2i) -> void:
 
 
 func _on_structure_removed(cell: Vector2i) -> void:
+	# A deposit shows again once nothing stands on it.
+	for at in [cell, cell + Vector2i(1, 0), cell + Vector2i(0, 1), cell + Vector2i(1, 1)]:
+		if _site_index.has(at) and grid.structure_at(at) == null:
+			_site_index[at][0].set_instance_transform(_site_index[at][1], _site_index[at][2])
 	var node = _structure_nodes.get(cell)
 	if node != null:
 		node.queue_free()
