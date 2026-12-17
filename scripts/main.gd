@@ -202,6 +202,8 @@ func _process(delta: float) -> void:
 	var steps := 0
 	var started := Time.get_ticks_usec()
 	sim.advance_paths(PATH_BUDGET_USEC)
+	# Moving parts keep the pace of the game: faster at 4x, still when paused.
+	_grid_view.time_scale = 0.0 if paused or _halted() else speed
 	if not paused and not _halted():
 		_time_bank += delta * speed
 		while _time_bank >= SIM_STEP and steps < MAX_STEPS_PER_FRAME:

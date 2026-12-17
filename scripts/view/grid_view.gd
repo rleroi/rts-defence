@@ -57,7 +57,7 @@ const PART_NAME := "Part"
 ## Structures with a part that moves, from the models "<type>_base" and
 ## "<type>_part" (tools/make_placeholder_models.py, moving()). pivot: where the
 ## part sits in the model. kind:
-##   spin    turns without pause (speed in turns of a radian per second)
+##   spin    turns while the trap is cutting and runs down after (speed in radians per second)
 ##   aim     turns toward what it shoots at and kicks back (the part points along +Z)
 ##   pop     lies "by" lower and jumps up when the trap goes off
 ##   drop    falls "by" when the trap goes off, then comes back
@@ -65,7 +65,7 @@ const PART_NAME := "Part"
 ##   thrust  grows sideways by "by" when it strikes
 ##   launch  vanishes when it strikes and grows back
 const MOVING := {
-	"blade_wheel": {"kind": "spin", "speed": 7.0},
+	"blade_wheel": {"kind": "spin", "speed": 10.0},
 	"ballista": {"kind": "aim", "pivot": Vector3(0.0, 0.55, 0.0), "kick": 0.12},
 	"mortar": {"kind": "aim", "pivot": Vector3(0.0, 0.34, 0.0), "kick": 0.08},
 	"spike_trap": {"kind": "pop", "by": 0.2},
@@ -97,6 +97,8 @@ var _stump_index: Dictionary = {}  # cell -> instance in _stumps
 var _felled := 0
 var _scatter_index: Dictionary = {}  # cell -> [MultiMesh, instance]
 var _grid_tween: Tween
+## Game speed, set by the game scene: 0 while paused.
+var time_scale := 1.0
 var _moving: Dictionary = {}  # cell -> { part, kind, rule, left, yaw }
 
 ## `routes`: the enemy routes of the untouched level (sim.routes()), worn into the ground as roads.
@@ -741,10 +743,16 @@ func _yaw_to(part: MeshInstance3D, enemy) -> float:
 
 
 func _process(delta: float) -> void:
+	delta *= time_scale
+	if delta <= 0.0:
+		return
 	for cell in _moving:
 		var moving: Dictionary = _moving[cell]
 		if moving.kind == "spin":
-			moving.part.rotate_y(float(moving.rule.speed) * delta)
+			# Only while enemies are on it; each cut keeps it going, then it runs down.
+			if moving.left > 0.0:
+				moving.part.rotate_y(float(moving.rule.speed) * minf(1.0, moving.left / MOVE_SECONDS * 2.0) * delta)
+				moving.left = maxf(moving.left - delta, 0.0)
 		elif moving.left > 0.0 or moving.kind == "aim":
 			moving.left = maxf(moving.left - delta, 0.0)
 			if moving.kind == "aim":
