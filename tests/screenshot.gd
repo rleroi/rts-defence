@@ -50,6 +50,36 @@ func _process(_delta: float) -> bool:
 			_main.sim.try_place(Vector2i(99, 51), "arrow_slits")
 			_main.sim.try_place(Vector2i(51, 43), "arrow_slits")
 			_main.sim.try_place(Vector2i(95, 48), "archer_post")
+		if args.has("battle"):
+			# A kill lane on the south road: walls with towers on top, traps between them, a wave walking in.
+			var sim = _main.sim
+			for y in range(51, 60):
+				for x in [73, 77]:
+					sim.try_place(Vector2i(x, y), "stone_wall")
+			for x in range(67, 73):
+				sim.try_place(Vector2i(x, 59), "barricade")
+				sim.try_place(Vector2i(150 - x, 59), "barricade")
+			for cell in [Vector2i(73, 53), Vector2i(77, 53), Vector2i(73, 57), Vector2i(77, 57)]:
+				sim.try_place(cell, "ballista")
+			for cell in [Vector2i(73, 51), Vector2i(77, 51), Vector2i(73, 55), Vector2i(77, 55), Vector2i(73, 59), Vector2i(77, 59)]:
+				sim.try_place(cell, "archer_post")
+			for x in range(74, 77):
+				sim.try_place(Vector2i(x, 59), "tar_pit")
+				sim.try_place(Vector2i(x, 58), "fire_vent")
+				sim.try_place(Vector2i(x, 57), "spike_trap")
+				sim.try_place(Vector2i(x, 52), "snare")
+			sim.try_place(Vector2i(74, 54), "blade_wheel")
+			sim.try_place(Vector2i(76, 54), "spike_trap")
+			sim.try_place(Vector2i(76, 55), "spike_trap")
+			sim.try_place(Vector2i(71, 53), "mortar")
+			sim.try_place(Vector2i(79, 53), "mortar")
+			for cell in [Vector2i(73, 53), Vector2i(77, 53), Vector2i(73, 55), Vector2i(77, 55), Vector2i(74, 54), Vector2i(71, 53)]:
+				sim.try_upgrade(cell)
+				sim.try_upgrade(cell)
+			sim.stock = {"gold": 35, "wood": 215, "stone": 120, "iron": 46, "food": 180}
+			_main._camera_rig.look_at_cell(Vector2i(75, 56))
+			_main._camera_rig.distance = 17.0
+			_main._camera_rig._apply()
 		if args.has("economy"):
 			_main.sim.try_place(Vector2i(63, 38), "woodcutter")
 			_main.sim.try_place(Vector2i(80, 44), "market")
@@ -123,6 +153,16 @@ func _process(_delta: float) -> bool:
 			_main.speed = 4.0
 			_main.sim.wave_index = int(args[args.find("wave") + 1]) - 1 if args.size() > args.find("wave") + 1 else 0
 			_main._start_wave()
+	if args.has("battle") and args.has("frames") and _frames == int(args[args.find("frames") + 1]) - 50:
+		# A crowd put straight into the lane and its approach, so the picture has the fight in it.
+		var kinds := ["grunt", "grunt", "grunt", "runner", "shieldbearer", "grunt", "brute", "scuttler", "scuttler", "sapper"]
+		for i in 70:
+			var along := float(i) / 70.0
+			var at := Vector2(74.3 + fmod(i * 0.618, 1.0) * 2.4, 54.5 + along * 12.0)
+			if at.y > 60.0:
+				at.x += (at.y - 60.0) * 0.35
+			_main.sim._add_enemy(kinds[i % kinds.size()], 3, at)
+		_main.speed = 1.0
 	if args.has("enemies") and _frames == 330 and not _main.sim.enemies.is_empty():
 		# Close-up of the crowd, with one enemy each burning, stunned and tarred.
 		var crowd: Array = _main.sim.enemies
@@ -137,7 +177,7 @@ func _process(_delta: float) -> bool:
 				1: crowd[i].burn_time = 5.0
 				2: crowd[i].stun_time = 5.0
 				3: crowd[i].tar_time = 5.0
-	if _frames == (360 if args.has("wave") or args.has("economy") else 30):
+	if _frames == (int(args[args.find("frames") + 1]) if args.has("frames") else 360 if args.has("wave") or args.has("economy") else 30):
 		var path: String = args[0] if args.size() > 0 else "user://screenshot.png"
 		root.get_texture().get_image().save_png(path)
 		print("saved ", path)

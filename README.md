@@ -4,9 +4,9 @@ Top-down maze and trap defense game with a real-time economy. Build walls, traps
 
 Early alpha. All art and sound are placeholders.
 
-![Keep, walls, traps and economy buildings](docs/screenshots/buildings.jpg)
+![A wave walking into a kill lane: tar, fire, spikes and a blade wheel between walls topped with archer posts and ballistas](docs/screenshots/battle.jpg)
 
-![Raiders' Ford: three gates, a river, the Keep in the middle](docs/screenshots/raiders_ford.jpg)
+![Keep, walls, traps and economy buildings](docs/screenshots/buildings.jpg)
 
 ![Level menu](docs/screenshots/menu.jpg)
 
