@@ -278,7 +278,14 @@ func _process(_delta: float) -> bool:
 			_key(KEY_ESCAPE)
 		174:
 			_check(_main._hud.pause_menu_shown(), "Esc with nothing in hand opens the menu")
+			_count_before = sim.grid.structures.size()
 			_clock_before = sim.clock
+			_key(KEY_1)
+			_button(Vector2i(84, 53), MOUSE_BUTTON_LEFT, true)
+		177:
+			_button(Vector2i(84, 53), MOUSE_BUTTON_LEFT, false)
+			_check(_main.selected_type == "" and sim.grid.structures.size() == _count_before, "the map takes no keys or clicks while the menu is up")
+			_check(_main._hud._speed_label.text == "paused", "the HUD says paused: %s" % _main._hud._speed_label.text)
 		180:
 			_check(sim.clock == _clock_before, "the game stands still behind the menu")
 			var resume: Button = _main._hud.pause_box.get_child(1)

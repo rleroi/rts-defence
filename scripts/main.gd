@@ -186,8 +186,7 @@ func _process(delta: float) -> void:
 	var steps := 0
 	var started := Time.get_ticks_usec()
 	sim.advance_paths(PATH_BUDGET_USEC)
-	# Time stands still while the opening panel or the pause menu is up.
-	if not paused and not _hud.pause_menu_shown() and not _hud.intro_shown():
+	if not paused and not _halted():
 		_time_bank += delta * speed
 		while _time_bank >= SIM_STEP and steps < MAX_STEPS_PER_FRAME:
 			sim.step(SIM_STEP)
@@ -214,7 +213,7 @@ func _process(delta: float) -> void:
 		_hud_dirty = false
 		if _shown_wave != sim.wave_index:
 			_on_routes_changed()
-		_hud.set_status(level_name, sim, _routes, speed, paused)
+		_hud.set_status(level_name, sim, _routes, speed, paused or _halted())
 		_show_details(cell)
 
 
@@ -227,6 +226,15 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _halted():
+		_paint = Paint.NONE
+		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ESCAPE, KEY_ENTER, KEY_SPACE]:
+			if _hud.intro_shown():
+				_hud.hide_intro()
+			elif event.physical_keycode == KEY_ESCAPE:
+				_hud.show_pause_menu(false)
+			_hud_dirty = true
+		return
 	if event is InputEventKey and not event.pressed and event.physical_keycode == KEY_X and _paint == Paint.SELL:
 		_paint = Paint.NONE
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -337,6 +345,12 @@ func _select_group(group_name: String) -> void:
 
 ## True, with a notice, when the game is paused and the rules forbid building
 ## then ("build_while_paused" in data/economy.json). Looking and selecting still work.
+## True while the opening panel or the pause menu is up: time stands still and
+## the map takes no input until it is closed.
+func _halted() -> bool:
+	return _hud.pause_menu_shown() or _hud.intro_shown()
+
+
 func _frozen() -> bool:
 	if not paused or sim.rules.get("build_while_paused", true):
 		return false
