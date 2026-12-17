@@ -1,7 +1,39 @@
 {
 	"levels": [
-		{"id": "level_01", "file": "res://data/levels/level_01.txt", "blurb": "Four mountain passes, forests to fell and room to grow."},
-		{"id": "level_02", "file": "res://data/levels/level_02.txt", "blurb": "A winding canyon. Stone and iron everywhere, hardly a tree."},
-		{"id": "level_03", "file": "res://data/levels/level_03.txt", "blurb": "A bare plain with nothing to hide behind. Build the maze yourself."}
+		{
+			"id": "first_watch",
+			"blurb": "One gate, one road. Learn to wall, trap and shoot.",
+			"file": "res://data/levels/first_watch.txt"
+		},
+		{
+			"id": "twin_roads",
+			"blurb": "Two gates. Swarms of scuttlers, and the first brute.",
+			"file": "res://data/levels/twin_roads.txt"
+		},
+		{
+			"id": "shield_wall",
+			"blurb": "Armour and wall breakers. Time for ballistas and fire.",
+			"file": "res://data/levels/shield_wall.txt"
+		},
+		{
+			"id": "raiders_ford",
+			"blurb": "Three gates, a river, flyers overhead and raiders after your farms.",
+			"file": "res://data/levels/raiders_ford.txt"
+		},
+		{
+			"id": "narrows",
+			"blurb": "A winding canyon. Stone and iron everywhere, hardly a tree.",
+			"file": "res://data/levels/narrows.txt"
+		},
+		{
+			"id": "four_passes",
+			"blurb": "Four mountain passes, forests to fell, siege rams and the warlord.",
+			"file": "res://data/levels/four_passes.txt"
+		},
+		{
+			"id": "open_ground",
+			"blurb": "A bare plain with nothing to hide behind. Build the maze yourself.",
+			"file": "res://data/levels/open_ground.txt"
+		}
 	]
 }

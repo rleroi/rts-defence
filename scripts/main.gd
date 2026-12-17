@@ -50,6 +50,8 @@ var sim: Simulation
 var grid: Grid
 var structure_defs: Dictionary = {}
 var level_name := ""
+## Dev tools switch the opening panel (new enemies, new structures) off.
+var show_intro := true
 var selected_type := "barricade"
 var speed := 1.0
 var paused := false
@@ -128,7 +130,15 @@ func _ready() -> void:
 	_hud = Hud.new()
 	add_child(_hud)
 	_hud.start_wave_pressed.connect(_start_wave)
-	_hud.set_build_menu(structure_defs)
+	var buildable := {}
+	for type_id: String in structure_defs:
+		if sim.can_build(type_id):
+			buildable[type_id] = structure_defs[type_id]
+	_hud.set_build_menu(buildable)
+	if not sim.can_build(selected_type):
+		selected_type = ""
+	if show_intro:
+		_show_intro(level)
 	# A click on the card that is already picked puts the build tool away.
 	_hud.structure_selected.connect(func(type_id: String): _select("" if type_id == selected_type else type_id))
 	_hud.group_chosen.connect(_select_group)
@@ -241,7 +251,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_ESCAPE:
 				# First lets go of the selected structure, then of the build tool.
 				# then opens the menu.
-				if _hud.pause_menu_shown():
+				if _hud.intro_shown():
+					_hud.hide_intro()
+				elif _hud.pause_menu_shown():
 					_hud.show_pause_menu(false)
 				elif _selected != Grid.INVALID_CELL:
 					_select_cell(Grid.INVALID_CELL)
@@ -377,7 +389,27 @@ func _select(type_id: String) -> void:
 	_hud.set_selected(type_id)
 
 
+## Tells the player what this level brings for the first time.
+func _show_intro(level: Dictionary) -> void:
+	var sections: Array = []
+	var foes: Array = []
+	for type_id: String in level.get("new_enemies", []):
+		var def: Dictionary = sim.enemy_defs.get(type_id, {})
+		foes.append({"icon": "enemy_%s" % type_id, "name": def.get("name", type_id), "text": def.get("description", "")})
+	if not foes.is_empty():
+		sections.append({"title": "NEW ENEMIES", "rows": foes})
+	var tools: Array = []
+	for type_id: String in level.get("new_structures", []):
+		var def: Dictionary = structure_defs.get(type_id, {})
+		tools.append({"icon": type_id, "name": def.get("name", type_id), "text": def.get("description", "")})
+	if not tools.is_empty():
+		sections.append({"title": "NEW TO BUILD", "rows": tools})
+	if not sections.is_empty():
+		_hud.show_intro(level_name, sections)
+
+
 func _start_wave() -> void:
+	_hud.hide_intro()
 	if sim.call_wave_early():
 		paused = false
 
@@ -385,6 +417,8 @@ func _start_wave() -> void:
 ## Sums up the wave that just ended: who got through, how many died, what it paid.
 func _on_wave_ended(report: Dictionary) -> void:
 	var text := "Wave %d beaten: %d killed, +%d gold" % [int(report.wave) + 1, int(report.kills), int(report.gold)]
+	if int(report.get("wave_gold", 0)) > 0:
+		text += ", +%d for holding" % int(report.wave_gold)
 	if int(report.get("combos", 0)) > 0:
 		text += "\n%d trap combos, +%d gold" % [int(report.combos), int(report.combo_gold)]
 	var leaks: Dictionary = report.leaks

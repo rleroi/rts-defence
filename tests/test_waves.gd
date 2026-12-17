@@ -198,7 +198,7 @@ func test_enemy_off_route_still_finds_keep() -> void:
 
 func test_no_enemy_gets_stuck_on_level_one() -> void:
 	var data := preload("res://scripts/core/data.gd")
-	var level := LevelLoader.load_level("res://data/levels/level_01.txt")
+	var level := LevelLoader.load_level("res://data/levels/four_passes.txt")
 	level.keep_health = 1000
 	var sim := Simulation.new(level, data.load_json("res://data/structures.json"), data.load_json("res://data/enemies.json"))
 	# Wave 5 comes through all four gates.

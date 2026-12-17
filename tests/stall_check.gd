@@ -4,6 +4,7 @@ extends SceneTree
 ## godot --headless --path . --script tests/stall_check.gd -- [barricades]
 
 const LevelLoader = preload("res://scripts/core/level_loader.gd")
+const Session = preload("res://scripts/session.gd")
 const Data = preload("res://scripts/core/data.gd")
 const Simulation = preload("res://scripts/sim/simulation.gd")
 
@@ -11,11 +12,12 @@ const STEP := 1.0 / 60.0
 
 
 func _init() -> void:
-	var number := 1
+	# A level id or its number in play order; the Four Passes when left out.
+	var level_id := "four_passes"
 	for arg in OS.get_cmdline_user_args():
-		if arg.is_valid_int():
-			number = int(arg)
-	var level := LevelLoader.load_level("res://data/levels/level_%02d.txt" % number)
+		if Session.resolve(arg) != "":
+			level_id = Session.resolve(arg)
+	var level := LevelLoader.load_level(Session.level_file(level_id))
 	level.keep_health = 100000
 	level.prep_seconds = -1.0
 	var sim := Simulation.new(level, Data.load_json("res://data/structures.json"), Data.load_json("res://data/enemies.json"))

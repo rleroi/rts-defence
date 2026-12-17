@@ -33,6 +33,16 @@ func run_wave(sim: Simulation) -> void:
 		elapsed += STEP
 
 
+func test_wave_gold() -> void:
+	var level := {"grid": make_grid(MAP), "gold": 0, "keep_health": 20, "wave_gold": 75, "wave_lines": ["grunt x1", "grunt x1"]}
+	var sim := Simulation.new(level, STRUCTURES, ENEMIES)
+	sim.start_wave()
+	run_wave(sim)
+	check_eq(sim.stock["gold"], 75, "a wave beaten pays the level's wave gold, even when everything got through")
+	check_eq(int(sim.wave_report.wave_gold), 75, "and the report says so")
+	done()
+
+
 func test_level_header_sets_stock() -> void:
 	var level := LevelLoader.parse_level("gold: 40\nwood: 25\nstone: 7\nmap:\n#S.K#\nwaves:\ngrunt x1\n")
 	check_eq(level.error, "", "level parses")

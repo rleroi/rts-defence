@@ -6,7 +6,9 @@ extends RefCounted
 ## in the header and waves sections.
 ## Map legend: # rock  ~ water  ^ pit  . floor  T tree  S spawn gate  K keep  s stone site  i iron site
 ## Header keys: name, gold, wood, stone, iron, food, keep_health, prep_seconds (countdown before each wave),
-## health_growth (enemy health rises by this share with every wave after the first).
+## health_growth (enemy health rises by this share with every wave after the first),
+## wave_gold (paid for every wave beaten), structures (type ids that can be built here; all when left out), new_enemies and
+## new_structures (type ids introduced by this level, shown to the player at the start).
 
 const Grid = preload("res://scripts/core/grid.gd")
 
@@ -60,9 +62,22 @@ static func parse_level(text: String) -> Dictionary:
 		"keep_health": int(header.get("keep_health", "20")),
 		"prep_seconds": float(header.get("prep_seconds", "-1")),
 		"health_growth": float(header.get("health_growth", "0")),
+		"wave_gold": int(header.get("wave_gold", "0")),
+		"structures": _list(header.get("structures", "")),
+		"new_enemies": _list(header.get("new_enemies", "")),
+		"new_structures": _list(header.get("new_structures", "")),
 		"grid": parsed.grid,
 		"wave_lines": wave_lines,
 	}
+
+
+## "a, b, c" as ["a", "b", "c"]; "" as [].
+static func _list(text: String) -> Array[String]:
+	var items: Array[String] = []
+	for part in text.split(",", false):
+		if part.strip_edges() != "":
+			items.append(part.strip_edges())
+	return items
 
 
 ## Returns { error, grid }. error is empty on success.

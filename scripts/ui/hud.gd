@@ -29,6 +29,9 @@ const GATE_ACTIVE := Color("ff8a6a")
 const SEALED_COLOR := Color("ff5a4a")
 const MARGIN := 12.0
 const RESULT_BUTTONS_DROP := 130.0
+const INTRO_TITLE := Color("e8d9a8")
+const INTRO_ICON := 44.0
+const INTRO_WIDTH := 520.0
 const HELP_TEXT := "Left mouse: build (drag paints) / select    Right mouse or Esc: cancel
 X or Delete: sell (hold X and move: sell a row)    U: upgrade (Shift: all alike)
 F: repair    G: repair all    Tab: group    1-9: structure    Space: call wave
@@ -62,6 +65,8 @@ var edge_box: CheckBox
 var _result_buttons: HBoxContainer
 var _next_button: Button
 var _pause_panel: PanelContainer
+var _intro_panel: PanelContainer
+var intro_button: Button
 ## Whether a level follows this one; set by the game scene.
 var has_next_level := false
 var _info: Label
@@ -706,6 +711,52 @@ func add_edge_scroll_setting(on: bool) -> void:
 	edge_box.focus_mode = Control.FOCUS_NONE
 	edge_box.toggled.connect(func(pressed: bool): edge_scroll_changed.emit(pressed))
 	pause_box.add_child(edge_box)
+
+
+## What a level brings for the first time: a panel in the middle of the screen
+## with one row per entry ({icon, name, text}) under each heading, and a button
+## that puts it away. sections: [{title, rows}].
+func show_intro(title: String, sections: Array) -> void:
+	hide_intro()
+	_intro_panel = _make_panel()
+	_intro_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_intro_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_intro_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	add_child(_intro_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	_intro_panel.add_child(box)
+	box.add_child(UiSkin.make_label(title, 26, INTRO_TITLE))
+	for section: Dictionary in sections:
+		box.add_child(UiSkin.make_label(section.title, 14, UiSkin.DIM_TEXT))
+		for row: Dictionary in section.rows:
+			var line := HBoxContainer.new()
+			line.add_theme_constant_override("separation", 10)
+			box.add_child(line)
+			if Icons.find(row.icon) != null:
+				line.add_child(Icons.make(row.icon, INTRO_ICON))
+			var words := VBoxContainer.new()
+			words.add_theme_constant_override("separation", 0)
+			line.add_child(words)
+			words.add_child(UiSkin.make_label(row.name, 17))
+			var text := UiSkin.make_label(row.text, 14, UiSkin.DIM_TEXT)
+			text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			text.custom_minimum_size.x = INTRO_WIDTH
+			words.add_child(text)
+	intro_button = UiSkin.make_button("To the walls", 18)
+	intro_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	intro_button.pressed.connect(hide_intro)
+	box.add_child(intro_button)
+
+
+func hide_intro() -> void:
+	if _intro_panel != null:
+		_intro_panel.queue_free()
+		_intro_panel = null
+
+
+func intro_shown() -> bool:
+	return _intro_panel != null
 
 
 func show_pause_menu(shown: bool) -> void:

@@ -90,6 +90,10 @@ var prep_seconds := -1.0
 var countdown := 0.0
 ## Enemy health rises by this share with every wave after the first.
 var health_growth := 0.0
+## Gold the level pays for every wave beaten.
+var wave_gold := 0
+## Structure types this level lets the player build; empty means all of them.
+var allowed: Dictionary = {}
 ## Rules for endless play (data/endless.json). When set, beating the last wave
 ## adds a generated one instead of winning. See Waves.generate.
 var endless: Dictionary = {}
@@ -163,6 +167,9 @@ func _init(level: Dictionary, structures: Dictionary, enemy_types: Dictionary, r
 	_rebuild_gate_routes()
 	prep_seconds = float(level.get("prep_seconds", -1.0))
 	health_growth = float(level.get("health_growth", 0.0))
+	wave_gold = int(level.get("wave_gold", 0))
+	for type_id: String in level.get("structures", []):
+		allowed[type_id] = true
 	scripted_waves = waves.size()
 	countdown = prep_seconds
 	workforce = Workforce.new(grid)
@@ -181,6 +188,10 @@ func routes() -> Array[Dictionary]:
 
 
 # --- Building ---------------------------------------------------------------
+
+func can_build(type_id: String) -> bool:
+	return allowed.is_empty() or allowed.has(type_id)
+
 
 ## Build price of a structure type: { resource: amount }.
 func cost_of(type_id: String) -> Dictionary:
@@ -205,6 +216,8 @@ func place_error(cell: Vector2i, type_id: String) -> String:
 		return "The battle is over"
 	if not structure_defs.has(type_id):
 		return "Unknown structure"
+	if not can_build(type_id):
+		return "Not available in this level"
 	var error := grid.place_error(cell, structure_defs[type_id])
 	if error != "":
 		return error
@@ -804,6 +817,8 @@ func step(delta: float) -> void:
 		phase = Phase.LOST
 		state_changed.emit()
 	elif _pending.is_empty() and enemies.is_empty():
+		wave_report["wave_gold"] = wave_gold
+		_earn("gold", wave_gold)
 		wave_ended.emit(wave_report)
 		wave_index += 1
 		if _flow_dirty:

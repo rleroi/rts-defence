@@ -13,6 +13,7 @@ const SoundPlayer = preload("res://scripts/audio/sound_player.gd")
 func test_every_level_loads_and_every_gate_has_a_route() -> void:
 	var levels := Session.levels()
 	check(levels.size() >= 3, "three levels listed, got %d" % levels.size())
+	var seen := {}
 	for entry: Dictionary in levels:
 		var level := LevelLoader.load_level(entry.file)
 		check_eq(level.error, "", "%s loads" % entry.id)
@@ -26,9 +27,28 @@ func test_every_level_loads_and_every_gate_has_a_route() -> void:
 		check_eq(routes.size(), sim.gates.size(), "%s: one route per gate" % entry.id)
 		for route: Dictionary in routes:
 			check(not route.get("sealed", false) and route.cells.size() > 10, "%s: gate reaches the stronghold over open ground" % entry.id)
-		check(sim.waves.size() >= 8, "%s: at least 8 waves" % entry.id)
+		check(sim.waves.size() >= 5, "%s: at least 5 waves" % entry.id)
+		for type_id: String in level.structures + level.new_structures:
+			check(sim.structure_defs.has(type_id), "%s: structure '%s' exists" % [entry.id, type_id])
+		for type_id: String in level.new_structures:
+			check(sim.can_build(type_id), "%s: introduces '%s' and lets it be built" % [entry.id, type_id])
+		for type_id: String in level.new_enemies:
+			check(sim.enemy_defs.has(type_id), "%s: enemy '%s' exists" % [entry.id, type_id])
+			check(not seen.has(type_id), "%s: '%s' is introduced once" % [entry.id, type_id])
+		# Nothing may turn up in a wave before a level has introduced it.
+		for type_id: String in level.new_enemies:
+			seen[type_id] = true
+		for wave: Array in sim.waves:
+			for group: Dictionary in wave:
+				check(seen.has(group.type), "%s: '%s' appears only after its introduction" % [entry.id, group.type])
 		check_eq(Session.level_file(entry.id), entry.file, "file found by id")
-	check_eq(Session.next_level("level_01"), "level_02", "level 2 follows level 1")
+	check_eq(Session.next_level(levels[0].id), levels[1].id, "level 2 follows level 1")
+	check_eq(Session.resolve("2"), levels[1].id, "dev tools may name a level by its number")
+	check_eq(Session.resolve(levels[1].id), levels[1].id, "or by its id")
+	check_eq(Session.resolve("nonsense"), "", "and nothing else")
+	var first := Simulation.new(LevelLoader.load_level(levels[0].file), Data.load_json("res://data/structures.json"), Data.load_json("res://data/enemies.json"))
+	check(first.can_build("barricade") and not first.can_build("mortar"), "the first level offers only part of the build menu")
+	check_eq(first.try_place(first.grid.keep + Vector2i(4, 0), "mortar"), "Not available in this level", "and refuses the rest")
 	check_eq(Session.next_level(levels[-1].id), "", "nothing follows the last")
 	done()
 

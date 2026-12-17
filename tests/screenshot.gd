@@ -17,7 +17,7 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	_menu = args.has("menu")
 	if args.has("level"):
-		session.level_id = "level_%02d" % int(args[args.find("level") + 1])
+		session.level_id = session.resolve(args[args.find("level") + 1])
 	_main = load("res://scenes/menu.tscn" if _menu else "res://scenes/main.tscn").instantiate()
 	root.add_child(_main)
 

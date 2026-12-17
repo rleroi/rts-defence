@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Writes data/levels/level_0N.txt from the data modules in tools/levels/.
-    python3 tools/make_levels.py        all levels
-    python3 tools/make_levels.py 2      only level 2
-Edit the rectangles, sites, header and waves in tools/levels/level_0N.py.
+"""Writes data/levels/<id>.txt from the data modules tools/levels/<id>.py.
+    python3 tools/make_levels.py                all levels
+    python3 tools/make_levels.py four_passes    only that one
+Edit the rectangles, sites, header and waves in the module. Play order and
+menu text are in data/levels/index.json.
 Each module sets WIDTH, HEIGHT, KEEP, the rectangle lists FLOOR, TREES,
 CLEARINGS, WATER, PITS, ROCKS, GATES, the site lists STONE and IRON, and the
 texts HEADER (up to and including "map:") and WAVES (from "waves:")."""
@@ -73,9 +74,9 @@ def write(path):
 
 if __name__ == "__main__":
     wanted = sys.argv[1:]
-    paths = sorted(glob.glob(os.path.join(ROOT, "levels", "level_*.py")))
+    paths = sorted(glob.glob(os.path.join(ROOT, "levels", "*.py")))
     if wanted:
-        paths = [path for path in paths if any(path.endswith("level_%02d.py" % int(number)) for number in wanted)]
+        paths = [path for path in paths if os.path.basename(path)[:-3] in wanted]
     if not paths:
         sys.exit("no such level")
     for path in paths:

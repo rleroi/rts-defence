@@ -13,7 +13,8 @@ const BACKGROUND_TOP := Color("1b2430")
 const BACKGROUND_BOTTOM := Color("0c0f14")
 const TITLE_COLOR := Color("e8d9a8")
 const GOLD := Color("ffd84a")
-const CARD_WIDTH := 330.0
+const CARD_WIDTH := 290.0
+const CARDS_PER_ROW := 4
 
 ## Tests switch this off to stay in the menu after a choice.
 var change_scenes := true
@@ -41,9 +42,9 @@ func _ready() -> void:
 	var column := VBoxContainer.new()
 	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_theme_constant_override("separation", 18)
+	column.add_theme_constant_override("separation", 8)
 	add_child(column)
-	var title := UiSkin.make_label("BULWARK", 84, TITLE_COLOR)
+	var title := UiSkin.make_label("BULWARK", 60, TITLE_COLOR)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(title)
 	var motto := UiSkin.make_label("Wall them out. Wear them down. Hold the Keep.", 18, UiSkin.DIM_TEXT)
@@ -51,9 +52,11 @@ func _ready() -> void:
 	column.add_child(motto)
 	column.add_child(_spacer(18.0))
 
-	var cards := HBoxContainer.new()
-	cards.alignment = BoxContainer.ALIGNMENT_CENTER
-	cards.add_theme_constant_override("separation", 22)
+	var cards := GridContainer.new()
+	cards.columns = CARDS_PER_ROW
+	cards.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	cards.add_theme_constant_override("h_separation", 18)
+	cards.add_theme_constant_override("v_separation", 18)
 	column.add_child(cards)
 	var ids: Array = []
 	for entry: Dictionary in Session.levels():
@@ -83,7 +86,7 @@ func _card(number: int, entry: Dictionary, ids: Array) -> Control:
 	box.add_theme_constant_override("separation", 8)
 	panel.add_child(box)
 	box.add_child(UiSkin.make_label("LEVEL %d" % number, 13, UiSkin.DIM_TEXT))
-	box.add_child(UiSkin.make_label(level.get("name", id), 28, TITLE_COLOR))
+	box.add_child(UiSkin.make_label(level.get("name", id), 24, TITLE_COLOR))
 	if level.get("error", "") == "":
 		var gates: int = level.grid.gates().size()
 		box.add_child(UiSkin.make_label("%d x %d   %d gate%s   %d waves" % [level.grid.width, level.grid.height, gates, "" if gates == 1 else "s", level.wave_lines.size()], 15))
@@ -94,11 +97,11 @@ func _card(number: int, entry: Dictionary, ids: Array) -> Control:
 
 	var earned := _progress.stars(id)
 	var stars := HBoxContainer.new()
-	stars.custom_minimum_size.y = 40.0
+	stars.custom_minimum_size.y = 30.0
 	box.add_child(stars)
 	if Icons.find("ui_star") != null:
 		for i in 3:
-			stars.add_child(Icons.make("ui_star" if i < earned else "ui_star_empty", 40.0))
+			stars.add_child(Icons.make("ui_star" if i < earned else "ui_star_empty", 30.0))
 	else:
 		stars.add_child(UiSkin.make_label("★".repeat(earned) + "☆".repeat(3 - earned), 30, GOLD))
 

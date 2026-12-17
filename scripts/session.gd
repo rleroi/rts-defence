@@ -10,7 +10,7 @@ const ENDLESS_PATH := "res://data/endless.json"
 const MENU_SCENE := "res://scenes/menu.tscn"
 const GAME_SCENE := "res://scenes/main.tscn"
 
-static var level_id := "level_01"
+static var level_id := "four_passes"
 ## Play on with generated waves after the level's own.
 static var endless := false
 ## Where progress is saved; tests point this at a scratch file.
@@ -27,6 +27,15 @@ static func level_file(id: String) -> String:
 		if entry.id == id:
 			return entry.file
 	return ""
+
+
+## A level id from what a dev tool was given: an id, or its number in play order.
+static func resolve(text: String) -> String:
+	var all := levels()
+	if text.is_valid_int():
+		var at := int(text) - 1
+		return all[at].id if at >= 0 and at < all.size() else ""
+	return text if level_file(text) != "" else ""
 
 
 ## Id of the level after this one, or "" for the last.

@@ -54,7 +54,7 @@ func test_map_errors() -> void:
 
 
 func test_first_level_loads() -> void:
-	var level := LevelLoader.load_level("res://data/levels/level_01.txt")
+	var level := LevelLoader.load_level("res://data/levels/four_passes.txt")
 	check_eq(level.error, "", "level 1 loads")
 	if level.error != "":
 		return

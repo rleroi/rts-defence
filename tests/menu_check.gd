@@ -48,29 +48,29 @@ func _process(_delta: float) -> bool:
 	match _frames:
 		5:
 			_check(_menu.buttons.size() == Session.levels().size(), "one card per level: %d" % _menu.buttons.size())
-			_check(not _menu.buttons["level_01"].play.disabled, "level 1 can be played")
-			_check(_menu.buttons["level_02"].play.disabled, "level 2 is locked on a fresh save")
-			_check(_menu.buttons["level_01"].endless.disabled, "endless is locked until the level is beaten")
+			_check(not _menu.buttons["first_watch"].play.disabled, "level 1 can be played")
+			_check(_menu.buttons["twin_roads"].play.disabled, "level 2 is locked on a fresh save")
+			_check(_menu.buttons["first_watch"].endless.disabled, "endless is locked until the level is beaten")
 			Session.level_id = ""
-			_click(_menu.buttons["level_01"].play)
+			_click(_menu.buttons["first_watch"].play)
 		8:
-			_check(Session.level_id == "level_01" and not Session.endless, "clicking Play picks the level: '%s'" % Session.level_id)
+			_check(Session.level_id == "first_watch" and not Session.endless, "clicking Play picks the level: '%s'" % Session.level_id)
 			# Play level 2 for real and win it.
 			_menu.queue_free()
-			Session.level_id = "level_02"
+			Session.level_id = "twin_roads"
 			_game = load(Session.GAME_SCENE).instantiate()
 			root.add_child(_game)
 		12:
-			_check(_game.level_name == "The Narrows", "the game scene loads the chosen level: %s" % _game.level_name)
+			_check(_game.level_name == "Twin Roads", "the game scene loads the chosen level: %s" % _game.level_name)
 			_check(_game.sim.gates.size() == 2, "with its two gates")
 			_game.sim.phase = Simulation.Phase.WON
 			_game.sim.state_changed.emit()
 		16:
-			_check(Progress.open(Session.progress_path).stars("level_02") == 3, "winning with a whole Keep saves three stars")
+			_check(Progress.open(Session.progress_path).stars("twin_roads") == 3, "winning with a whole Keep saves three stars")
 			_check(_game._hud._result_buttons.visible and _game._hud._next_button.visible, "victory offers the next level")
 			_game.queue_free()
 			# Endless: outlasting the level's own waves counts as beating it.
-			Session.level_id = "level_01"
+			Session.level_id = "first_watch"
 			Session.endless = true
 			_game = load(Session.GAME_SCENE).instantiate()
 			root.add_child(_game)
@@ -78,24 +78,24 @@ func _process(_delta: float) -> bool:
 			_check(not _game.sim.endless.is_empty(), "endless rules are loaded")
 			_check(not _game._hud.has_next_level, "no next level button in endless play")
 			_game.sim.wave_index = _game.sim.scripted_waves + 4
-			_game.sim.keep_at_scripted_end = 20
+			_game.sim.keep_at_scripted_end = _game.sim.max_keep_health / 2
 			_game.sim.keep_health = 0
 			_game.sim.phase = Simulation.Phase.LOST
 			_game.sim.state_changed.emit()
 		24:
 			var progress := Progress.open(Session.progress_path)
-			_check(progress.best_endless("level_01") == _game.sim.scripted_waves + 4, "endless run saved: wave %d" % progress.best_endless("level_01"))
-			_check(progress.stars("level_01") == 2, "and the level counts as beaten with the Keep it had then: %d stars" % progress.stars("level_01"))
+			_check(progress.best_endless("first_watch") == _game.sim.scripted_waves + 4, "endless run saved: wave %d" % progress.best_endless("first_watch"))
+			_check(progress.stars("first_watch") == 2, "and the level counts as beaten with the Keep it had then: %d stars" % progress.stars("first_watch"))
 			_game.queue_free()
 			Session.endless = false
 			_menu = _open_menu()
 		28:
-			_check(not _menu.buttons["level_02"].play.disabled, "level 2 is open now")
-			_check(not _menu.buttons["level_01"].endless.disabled, "endless is open for level 1")
-			_check(_menu.buttons["level_01"].endless.text.contains("wave 14"), "and shows the best run: %s" % _menu.buttons["level_01"].endless.text)
-			_click(_menu.buttons["level_01"].endless)
+			_check(not _menu.buttons["twin_roads"].play.disabled, "level 2 is open now")
+			_check(not _menu.buttons["first_watch"].endless.disabled, "endless is open for level 1")
+			_check(_menu.buttons["first_watch"].endless.text.contains("wave 9"), "and shows the best run: %s" % _menu.buttons["first_watch"].endless.text)
+			_click(_menu.buttons["first_watch"].endless)
 		31:
-			_check(Session.endless and Session.level_id == "level_01", "clicking Endless starts endless play")
+			_check(Session.endless and Session.level_id == "first_watch", "clicking Endless starts endless play")
 			DirAccess.remove_absolute(Session.progress_path)
 			print("%d failed" % _failures)
 			return true

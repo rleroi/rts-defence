@@ -22,6 +22,7 @@ func _initialize() -> void:
 	Session.progress_path = "user://input_check_progress.json"
 	DirAccess.remove_absolute(Session.progress_path)
 	_main = load("res://scenes/main.tscn").instantiate()
+	_main.show_intro = false
 	root.add_child(_main)
 
 

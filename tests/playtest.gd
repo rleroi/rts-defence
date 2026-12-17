@@ -1,6 +1,6 @@
 extends SceneTree
 ## Dev tool: a scripted player plays a level headless and prints how each wave went.
-## godot --headless --path . --script tests/playtest.gd -- [idle|economy|turtle|lane|ring] [level number]
+## godot --headless --path . --script tests/playtest.gd -- [idle|economy|turtle|lane|ring] [level id or number]
 ##   idle:    builds nothing
 ##   economy: work buildings, farms and houses only
 ##   turtle:  economy, then archer posts and traps near the stronghold, no maze
@@ -10,6 +10,7 @@ extends SceneTree
 ##            inside it, traps at the opening, and upgrades with what is left over
 
 const LevelLoader = preload("res://scripts/core/level_loader.gd")
+const Session = preload("res://scripts/session.gd")
 const Data = preload("res://scripts/core/data.gd")
 const Simulation = preload("res://scripts/sim/simulation.gd")
 const Grid = preload("res://scripts/core/grid.gd")
@@ -37,16 +38,16 @@ var _economy: Array = ECONOMY
 
 
 func _init() -> void:
-	var number := 1
+	var level_id := "four_passes"
 	for arg in OS.get_cmdline_user_args():
-		if arg.is_valid_int():
-			number = int(arg)
+		if Session.resolve(arg) != "":
+			level_id = Session.resolve(arg)
 		else:
 			plan = arg
-	var level := LevelLoader.load_level("res://data/levels/level_%02d.txt" % number)
+	var level := LevelLoader.load_level(Session.level_file(level_id))
 	sim = Simulation.new(level, Data.load_json("res://data/structures.json"), Data.load_json("res://data/enemies.json"), 1, Data.load_json("res://data/economy.json"))
-	print("plan: %s   level %d: %s   start: %s" % [plan, number, level.name, str(sim.stock)])
-	if number != 1:
+	print("plan: %s   level %s: %s   start: %s" % [plan, level_id, level.name, str(sim.stock)])
+	if level_id != "four_passes":
 		_economy = _find_economy_spots()
 	sim.grid.structure_added.connect(func(cell): _types[cell] = sim.grid.structures[cell].type)
 	sim.grid.structure_removed.connect(func(cell):
@@ -153,6 +154,8 @@ func _act() -> void:
 				break
 	# Grow the economy a few buildings per wave, so defence gets its share of the gold.
 	for i in mini(_economy.size(), 5 + sim.wave_index * 3):
+		if not sim.can_build(_economy[i][0]):
+			continue
 		if _free(_economy[i][1]) and sim.try_place(_economy[i][1], _economy[i][0]) != "":
 			if not (_economy[i][0] == "woodcutter" and sim.covered_cells(_economy[i][1], "woodcutter").is_empty()):
 				break
