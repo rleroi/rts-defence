@@ -33,6 +33,7 @@ const WORK_STATUS := {
 }
 const ReplayLog = preload("res://scripts/replay_log.gd")
 const VacancyView = preload("res://scripts/view/vacancy_view.gd")
+const UpgradeView = preload("res://scripts/view/upgrade_view.gd")
 const Models = preload("res://scripts/view/models.gd")
 const CURSOR_OK := Color(0.4, 1.0, 0.5, 0.45)
 const GHOST_OK := Color(0.6, 1.0, 0.65, 0.55)
@@ -69,6 +70,7 @@ var _cursor: MeshInstance3D
 var _cursor_material: StandardMaterial3D
 var _ghost: MeshInstance3D
 var _grid_view: GridView
+var _upgrade_view: UpgradeView
 var _ghost_material: StandardMaterial3D
 var _paint: int = Paint.NONE
 var _last_painted := Grid.INVALID_CELL
@@ -105,13 +107,16 @@ func _ready() -> void:
 	_add_environment()
 	_grid_view = GridView.new()
 	add_child(_grid_view)
-	_grid_view.setup(grid)
+	_grid_view.setup(grid, sim.routes())
 	var enemies_view := EnemiesView.new()
 	add_child(enemies_view)
 	enemies_view.setup(sim)
 	var workers_view := WorkersView.new()
 	add_child(workers_view)
 	workers_view.setup(sim.workforce)
+	_upgrade_view = UpgradeView.new()
+	add_child(_upgrade_view)
+	_upgrade_view.setup(sim)
 	_vacancy_view = VacancyView.new()
 	add_child(_vacancy_view)
 	_vacancy_view.setup(sim)

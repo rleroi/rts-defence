@@ -25,6 +25,17 @@ const FOREST_TINT := Color(0.62, 0.68, 0.6)
 ## Water surface under ground level, and how many cells the edge mask reaches.
 const WATER_LEVEL := -0.03
 const MASK_REACH := 2
+## Roads worn along the enemy routes: half their width in cells.
+const ROAD_HALF_WIDTH := 1.1
+## An instance put out of sight.
+const GONE := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3.ZERO)
+## Rock: how far the top edge leans in from the foot, how much lower its rim may sit.
+const ROCK_LEAN := 0.2
+const ROCK_RIM_DROP := 0.16
+## Trees: models to mix (those that exist), and small things strewn on open ground:
+## [model, one cell in this many].
+const TREE_MODELS := ["tree", "tree_b", "tree_c"]
+const STREWN := [["scatter_tuft", 9], ["scatter_stone", 31], ["scatter_bush", 43]]
 const GRASS_DARK := Color("34462a")
 const GRASS_LIGHT := Color("485a30")
 ## How dark the cell borders are drawn with a build tool in hand, and how fast they come and go.
@@ -42,10 +53,17 @@ var _tree_index: Dictionary = {}  # cell -> instance in _trees
 
 var _grid_materials: Array[ShaderMaterial] = []
 var _grid_shown := false
+var _routes: Array = []
+var _stumps: MultiMesh
+var _stump_index: Dictionary = {}  # cell -> instance in _stumps
+var _felled := 0
+var _scatter_index: Dictionary = {}  # cell -> [MultiMesh, instance]
 var _grid_tween: Tween
 
-func setup(target_grid: Grid) -> void:
+## `routes`: the enemy routes of the untouched level (sim.routes()), worn into the ground as roads.
+func setup(target_grid: Grid, routes: Array = []) -> void:
 	grid = target_grid
+	_routes = routes
 	_build_terrain()
 	grid.structure_added.connect(_on_structure_added)
 	grid.structure_removed.connect(_on_structure_removed)
@@ -90,20 +108,9 @@ func _build_terrain() -> void:
 		rock.set_shader_parameter("textured", true)
 		rock.set_shader_parameter("top_texture", Models.texture("rock"))
 		rock.set_shader_parameter("side_texture", Models.texture("cliff"))
-	# Rock: blocks along the edges, where the sides show; only a top face inside the mass.
 	var rock_material: Material = rock if rock != null else _flat(ROCK_COLOR)
-	var edge: Array = []
-	var inside: Array = []
-	for cell: Vector2i in by_terrain.get(Grid.Terrain.ROCK, []):
-		var buried := true
-		for offset in Grid.NEIGHBORS:
-			var beside: Vector2i = cell + offset
-			if grid.in_bounds(beside) and grid.get_terrain(beside) != Grid.Terrain.ROCK:
-				buried = false
-				break
-		(inside if buried else edge).append(cell)
-	_add_layer(edge, Vector3(1.0, ROCK_HEIGHT, 1.0), ROCK_HEIGHT * 0.5, rock_material)
-	_add_ground(inside, rock_material, ROCK_HEIGHT)
+	_add_rock(by_terrain.get(Grid.Terrain.ROCK, []), rock_material)
+	_add_strewn(by_terrain.get(Grid.Terrain.FLOOR, []))
 	var water := Models.terrain("water")
 	# Water lies just under the ground: its own shader draws the bank.
 	_add_ground(by_terrain.get(Grid.Terrain.WATER, []), water if water != null else _flat(WATER_COLOR), WATER_LEVEL)
@@ -126,18 +133,36 @@ func _build_terrain() -> void:
 	_add_landmarks(by_terrain.get(Grid.Terrain.RESOURCE_IRON, []), "site_iron", Vector3(0.4, 0.35, 0.4), IRON_COLOR.darkened(0.35))
 
 
-## One pixel per cell: how far it is to the edge of water (red) and of rock
-## (green), counted in cells up to MASK_REACH, 0.5 on the edge and more inside.
+## One pixel per cell: how far it is to the edge of water (red), of rock (green)
+## and of the roads along the enemy routes (blue), counted in cells up to MASK_REACH, 0.5 on the edge and more inside.
 ## The terrain shaders read it smoothed, to draw banks, foam and worn rims.
 func _terrain_mask() -> ImageTexture:
-	var image := Image.create(grid.width, grid.height, false, Image.FORMAT_RG8)
+	var image := Image.create(grid.width, grid.height, false, Image.FORMAT_RGB8)
+	var road := _road_distances()
 	var water := _edge_distances(Grid.Terrain.WATER)
 	var rock := _edge_distances(Grid.Terrain.ROCK)
 	for y in grid.height:
 		for x in grid.width:
 			var i := y * grid.width + x
-			image.set_pixel(x, y, Color(0.5 + water[i] / (2.0 * MASK_REACH), 0.5 + rock[i] / (2.0 * MASK_REACH), 0.0))
+			image.set_pixel(x, y, Color(0.5 + water[i] / (2.0 * MASK_REACH), 0.5 + rock[i] / (2.0 * MASK_REACH), 0.5 + road[i] / (2.0 * MASK_REACH)))
 	return ImageTexture.create_from_image(image)
+
+
+## Per cell, how far inside a road it lies: ROAD_HALF_WIDTH on a route's line,
+## falling off to either side, negative beyond the verge.
+func _road_distances() -> PackedFloat32Array:
+	var distances := PackedFloat32Array()
+	distances.resize(grid.width * grid.height)
+	distances.fill(-float(MASK_REACH))
+	var reach := int(ceil(ROAD_HALF_WIDTH + MASK_REACH))
+	for route in _routes:
+		for on_route: Vector2i in route.get("cells", []):
+			for y in range(maxi(on_route.y - reach, 0), mini(on_route.y + reach + 1, grid.height)):
+				for x in range(maxi(on_route.x - reach, 0), mini(on_route.x + reach + 1, grid.width)):
+					var inside := ROAD_HALF_WIDTH - Vector2(x - on_route.x, y - on_route.y).length()
+					var i := y * grid.width + x
+					distances[i] = clampf(maxf(distances[i], inside), -MASK_REACH, MASK_REACH)
+	return distances
 
 
 ## Per cell, the distance from its middle to the nearest edge of this terrain:
@@ -180,6 +205,100 @@ func _edge_distances(terrain: int) -> PackedFloat32Array:
 		var far := float(MASK_REACH) if steps[i] < 0 else minf(steps[i] + 0.5, MASK_REACH)
 		distances[i] = far if inside[i] == 1 else -far
 	return distances
+
+
+## Rock as one mesh: flat on top, the sides leaning in unevenly from the foot,
+## so a mass of rock reads as a crag and a single cell as a boulder. The foot
+## stays exactly on the cell borders: that is where enemies and buildings stop.
+func _add_rock(cells: Array, material: Material) -> void:
+	if cells.is_empty():
+		return
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for cell: Vector2i in cells:
+		var top: Array[Vector3] = []
+		var foot: Array[Vector3] = []
+		for corner in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+			top.append(_rock_corner(cell + corner))
+			foot.append(Vector3(cell.x + corner.x, 0.0, cell.y + corner.y))
+		_face(tool, top[0], top[1], top[2], Vector3.UP)
+		_face(tool, top[0], top[2], top[3], Vector3.UP)
+		# Sides only where the rock ends. Corners run 0,1,2,3 around the cell; side i joins i and i + 1.
+		for side in 4:
+			var out: Vector2i = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)][side]
+			if _is_rock(cell + out):
+				continue
+			var next := (side + 1) % 4
+			var outward := Vector3(out.x, 0.0, out.y)
+			_face(tool, foot[side], foot[next], top[next], outward)
+			_face(tool, foot[side], top[next], top[side], outward)
+	var mesh := tool.commit()
+	mesh.surface_set_material(0, material)
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	add_child(instance)
+
+
+## Rock, or beyond the map (so rock at the rim of the map has no wall there).
+func _is_rock(cell: Vector2i) -> bool:
+	return not grid.in_bounds(cell) or grid.get_terrain(cell) == Grid.Terrain.ROCK
+
+
+## Where the top of the rock has its corner at this grid corner: pushed away
+## from every cell around it that is not rock, by an uneven amount.
+func _rock_corner(corner: Vector2i) -> Vector3:
+	var away := Vector2.ZERO
+	for offset in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 0)]:
+		if not _is_rock(corner + offset):
+			away += Vector2(corner) - (Vector2(corner + offset) + Vector2(0.5, 0.5))
+	if away.is_zero_approx():
+		return Vector3(corner.x, ROCK_HEIGHT, corner.y)
+	var lean := ROCK_LEAN * (0.45 + 1.1 * _scatter(corner))
+	var drop := ROCK_RIM_DROP * _scatter(corner + Vector2i(5, 11))
+	return Vector3(corner.x + signf(away.x) * lean, ROCK_HEIGHT - drop, corner.y + signf(away.y) * lean)
+
+
+## One flat-shaded triangle facing `outward`.
+func _face(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, outward: Vector3) -> void:
+	var normal := (b - a).cross(c - a).normalized()
+	if normal.dot(outward) < 0.0:
+		var swap := b
+		b = c
+		c = swap
+		normal = -normal
+	# Counterclockwise seen from outside now; Godot's front faces run clockwise.
+	for point in [a, c, b]:
+		tool.set_normal(normal)
+		tool.add_vertex(point)
+
+
+## Tufts, stones and bushes on a share of the open cells, gone once something is built there.
+func _add_strewn(cells: Array) -> void:
+	for entry in STREWN:
+		var model := Models.find(entry[0])
+		if model == null:
+			continue
+		var chosen: Array = []
+		for cell: Vector2i in cells:
+			if not _scatter_index.has(cell) and int(_scatter(cell + Vector2i(entry[1], 3)) * entry[1]) == 0:
+				chosen.append(cell)
+		if chosen.is_empty():
+			continue
+		var multimesh := MultiMesh.new()
+		multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		multimesh.mesh = model
+		multimesh.instance_count = chosen.size()
+		for i in chosen.size():
+			var cell: Vector2i = chosen[i]
+			var size := 0.7 + 0.6 * _scatter(cell + Vector2i(2, 9))
+			var basis := Basis(Vector3.UP, _scatter(cell + Vector2i(4, 1)) * TAU).scaled(Vector3.ONE * size)
+			var nudge := Vector3(_scatter(cell + Vector2i(8, 2)) - 0.5, 0.0, _scatter(cell + Vector2i(1, 6)) - 0.5) * 0.5
+			multimesh.set_instance_transform(i, Transform3D(basis, Grid.cell_to_world(cell) + nudge))
+			_scatter_index[cell] = [multimesh, i]
+		var instance := MultiMeshInstance3D.new()
+		instance.multimesh = multimesh
+		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(instance)
 
 
 func _flat(color: Color) -> StandardMaterial3D:
@@ -290,44 +409,88 @@ func _add_layer(cells: Array, size: Vector3, center_y: float, material: Material
 func _add_trees(cells: Array) -> void:
 	if cells.is_empty():
 		return
-	var model := Models.find("tree")
-	var mesh: Mesh = model
-	if model == null:
+	var meshes: Array[Mesh] = []
+	for model_name: String in TREE_MODELS:
+		var model := Models.find(model_name)
+		if model != null:
+			meshes.append(model)
+	var has_models := not meshes.is_empty()
+	if not has_models:
 		var cone := CylinderMesh.new()
 		cone.top_radius = 0.0
 		cone.bottom_radius = 0.46
 		cone.height = TREE_HEIGHT
 		cone.radial_segments = 7
 		cone.material = _flat(TREE_COLOR)
-		mesh = cone
-	_trees = MultiMesh.new()
-	_trees.transform_format = MultiMesh.TRANSFORM_3D
-	_trees.mesh = mesh
-	_trees.instance_count = cells.size()
-	for i in cells.size():
-		# Vary size and turn a little by position so a forest does not look stamped.
-		var scale := 0.8 + 0.4 * _scatter(cells[i])
-		var basis := Basis(Vector3.UP, _scatter(cells[i] + Vector2i(7, 3)) * TAU).scaled(Vector3(1.0, scale, 1.0))
-		# The model stands on its origin; the fallback cone is centred on it.
-		var lift := 0.0 if model != null else TREE_HEIGHT * scale * 0.5
-		_trees.set_instance_transform(i, Transform3D(basis, Grid.cell_to_world(cells[i]) + Vector3(0.0, lift, 0.0)))
-		_tree_index[cells[i]] = i
-	var instance := MultiMeshInstance3D.new()
-	instance.multimesh = _trees
-	add_child(instance)
+		meshes.append(cone)
+	# One MultiMesh per kind of tree; which kind stands where is fixed by the cell.
+	var by_kind: Array = []
+	for mesh in meshes:
+		by_kind.append([])
+	for cell: Vector2i in cells:
+		by_kind[int(_scatter(cell + Vector2i(13, 5)) * meshes.size()) % meshes.size()].append(cell)
+	for kind in meshes.size():
+		var standing: Array = by_kind[kind]
+		if standing.is_empty():
+			continue
+		var multimesh := MultiMesh.new()
+		multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		multimesh.mesh = meshes[kind]
+		multimesh.instance_count = standing.size()
+		for i in standing.size():
+			var cell: Vector2i = standing[i]
+			# Size, turn and place vary by position so a forest does not look stamped.
+			var tall := 0.8 + 0.5 * _scatter(cell)
+			var wide := 0.85 + 0.3 * _scatter(cell + Vector2i(3, 17))
+			var basis := Basis(Vector3.UP, _scatter(cell + Vector2i(7, 3)) * TAU).scaled(Vector3(wide, tall, wide))
+			var nudge := Vector3(_scatter(cell + Vector2i(9, 4)) - 0.5, 0.0, _scatter(cell + Vector2i(2, 15)) - 0.5) * 0.3
+			# The models stand on their origin; the fallback cone is centred on it.
+			var lift := 0.0 if has_models else TREE_HEIGHT * tall * 0.5
+			multimesh.set_instance_transform(i, Transform3D(basis, Grid.cell_to_world(cell) + nudge + Vector3(0.0, lift, 0.0)))
+			_tree_index[cell] = [multimesh, i]
+		var instance := MultiMeshInstance3D.new()
+		instance.multimesh = multimesh
+		add_child(instance)
+	# A stump for every tree, out of sight until it is felled.
+	var stump := Models.find("stump")
+	if stump != null:
+		_stumps = MultiMesh.new()
+		_stumps.transform_format = MultiMesh.TRANSFORM_3D
+		_stumps.mesh = stump
+		_stumps.instance_count = cells.size()
+		for i in cells.size():
+			_stumps.set_instance_transform(i, GONE)
+		var stumps := MultiMeshInstance3D.new()
+		stumps.multimesh = _stumps
+		stumps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(stumps)
 
 
 func _on_terrain_changed(cell: Vector2i) -> void:
 	if _tree_index.has(cell):
-		# A felled tree: shrink its instance to nothing.
-		_trees.set_instance_transform(_tree_index[cell], Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))
+		# A felled tree: its instance shrinks to nothing and a stump takes its place.
+		var tree: Array = _tree_index[cell]
+		var stood: Transform3D = tree[0].get_instance_transform(tree[1])
+		tree[0].set_instance_transform(tree[1], GONE)
 		_tree_index.erase(cell)
+		if _stumps != null:
+			_stumps.set_instance_transform(_felled, Transform3D(Basis(Vector3.UP, _scatter(cell) * TAU), stood.origin))
+			_stump_index[cell] = _felled
+			_felled += 1
 
 
 func _on_structure_added(cell: Vector2i) -> void:
 	var structure = grid.structure_at(cell)
 	if structure == null:
 		return
+	# Whatever lay or stood there makes way.
+	for cleared in [_scatter_index, _stump_index]:
+		if cleared.has(cell):
+			if cleared == _scatter_index:
+				cleared[cell][0].set_instance_transform(cleared[cell][1], GONE)
+			else:
+				_stumps.set_instance_transform(cleared[cell], GONE)
+			cleared.erase(cell)
 	var def: Dictionary = structure.def
 	var height := float(def.get("height", 0.7))
 	var width := float(def.get("width", 0.9))

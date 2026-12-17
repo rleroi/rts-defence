@@ -12,7 +12,7 @@ uniform sampler2D top_texture : source_color, filter_linear_mipmap_anisotropic, 
 uniform sampler2D side_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec2 strip_cells = vec2(4.0, 20.0);
 uniform float height = 1.3;
-// Where water and rock lie (grid_view._terrain_mask): red water, green rock, each
+// Where water, rock and roads lie (grid_view._terrain_mask): red water, green rock, blue road, each
 // a distance to the edge in cells, 0.5 on the edge, more inside, +-mask_reach cells.
 uniform sampler2D terrain_mask : filter_linear, repeat_disable;
 uniform vec2 map_size = vec2(0.0);
@@ -33,14 +33,14 @@ float noise(vec2 p) {
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
-// Signed distance in cells to the water edge (x) and rock edge (y), inside
-// positive, with a wobble so no edge runs straight along the cells. The same
+// Signed distance in cells to the water edge (x), rock edge (y) and the edge
+// of the roads worn along the enemy routes (z), inside positive, with a wobble so no edge runs straight along the cells. The same
 // in every terrain shader, so the materials meet without a step.
-vec2 edge_distance(vec2 p) {
+vec3 edge_distance(vec2 p) {
 	if (map_size.x <= 0.0) {
-		return vec2(-9.0);
+		return vec3(-9.0);
 	}
-	vec2 mask = texture(terrain_mask, p / map_size).rg;
+	vec3 mask = texture(terrain_mask, p / map_size).rgb;
 	float wobble = (noise(p * 1.3 + 40.0) - 0.5) * 0.5 + (noise(p * 4.5 + 9.0) - 0.5) * 0.16;
 	return (mask - 0.5) * 2.0 * mask_reach + wobble;
 }
