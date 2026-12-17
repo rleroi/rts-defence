@@ -66,6 +66,7 @@ keep_health: 30
 prep_seconds: 100
 health_growth: 0.12
 new_enemies: shaman, brood_mother
+new_structures: blade_wheel, trapdoor
 map:
 """
 WAVES = """waves:

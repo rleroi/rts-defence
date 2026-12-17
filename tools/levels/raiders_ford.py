@@ -34,7 +34,8 @@ food: 100
 keep_health: 30
 prep_seconds: 110
 health_growth: 0.1
-new_structures: arrow_slits, mortar
+structures: barricade, stone_wall, spike_trap, tar_pit, fire_vent, snare, arrow_slits, swing_log, archer_post, ballista, mortar, woodcutter, quarry, iron_mine, farm, house, market, push_plate, boulder
+new_structures: arrow_slits, mortar, push_plate, boulder
 new_enemies: flyer, raider
 map:
 """

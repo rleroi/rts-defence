@@ -42,7 +42,8 @@
 		"hunts": {
 			"what": "tower",
 			"radius": 1.5
-		}
+		},
+		"heavy": true
 	},
 	"sapper": {
 		"name": "Sapper",
@@ -148,7 +149,8 @@
 		"color": "6a7a2a",
 		"radius": 0.36,
 		"height": 0.6,
-		"description": "Bursts into 8 scuttlers when it dies."
+		"description": "Bursts into 8 scuttlers when it dies.",
+		"heavy": true
 	},
 	"ram": {
 		"name": "Siege ram",
@@ -163,7 +165,8 @@
 		"color": "5a3a22",
 		"radius": 0.42,
 		"height": 0.8,
-		"description": "Armoured siege engine. Goes straight through walls and cannot be snared. Armour takes 4 off every hit, so arrows barely scratch it: use ballistas (pierce armour, aim at the strongest), fire on tar, and tar to slow it."
+		"description": "Armoured siege engine. Goes straight through walls and cannot be snared. Armour takes 4 off every hit, so arrows barely scratch it: use ballistas (pierce armour, aim at the strongest), fire on tar, and tar to slow it.",
+		"heavy": true
 	},
 	"warlord": {
 		"name": "Warlord",
@@ -181,6 +184,7 @@
 		"hunts": {
 			"what": "tower",
 			"radius": 1.5
-		}
+		},
+		"heavy": true
 	}
 }

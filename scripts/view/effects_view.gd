@@ -22,6 +22,20 @@ const SPIKE_COLOR := Color(0.85, 0.88, 0.95, 0.7)
 const SNARE_COLOR := Color(0.85, 0.75, 0.5, 0.7)
 const COMBO_COLOR := Color("ffd84a")
 const COMBO_SECONDS := 0.9
+const HOLE_COLOR := Color(0.03, 0.02, 0.02, 0.95)
+const HOLE_SECONDS := 1.2
+const BLADE_COLOR := Color(0.85, 0.9, 1.0, 0.45)
+const MACE_COLOR := Color(0.25, 0.25, 0.28)
+const MACE_RADIUS := 0.32
+const MACE_SECONDS := 0.22
+const BOULDER_COLOR := Color(0.5, 0.5, 0.52)
+const BOULDER_RADIUS := 0.45
+const BOULDER_SECONDS := 0.7
+const BEAM_COLOR := Color(0.5, 0.36, 0.2)
+const BEAM_SECONDS := 0.12
+## Where wall traps sit and how high above the ground their blow lands.
+const PERCH_HEIGHT := 1.2
+const STRIKE_HEIGHT := 0.4
 const DUST_COLOR := Color(0.9, 0.85, 0.7, 0.55)
 
 var _sim: Simulation
@@ -32,6 +46,7 @@ func setup(simulation: Simulation) -> void:
 	simulation.shot_fired.connect(_on_shot)
 	simulation.trap_triggered.connect(_on_trap)
 	simulation.combo_scored.connect(_on_combo)
+	simulation.area_struck.connect(_on_area)
 
 
 func _on_shot(from_cell: Vector2i, enemy: Enemy) -> void:
@@ -73,11 +88,92 @@ func _on_trap(cell: Vector2i) -> void:
 			_column(ground, 0.8, 0.45, SPIKE_COLOR, TRAP_SECONDS)
 		"snare":
 			_burst(ground + Vector3(0.0, 0.15, 0.0), 0.6, SNARE_COLOR, TRAP_SECONDS * 2.0)
+		"trapdoor":
+			_slab(ground, 0.9, HOLE_COLOR, HOLE_SECONDS)
+		"blade_wheel":
+			_slab(ground, 2.8, BLADE_COLOR, TRAP_SECONDS)
 		"":
 			# A hit from a swinging mace or a blast: dust where the enemy stood.
 			_burst(ground + Vector3(0.0, 0.2, 0.0), 0.5, DUST_COLOR, TRAP_SECONDS)
 		_:
 			_column(ground, 0.85, 0.5, TRAP_COLOR, TRAP_SECONDS)
+
+
+## Mace, battering beam and boulder: something visibly leaves the structure
+## toward the side(s) where it hit, down from its perch to where enemies walk.
+func _on_area(cell: Vector2i, hit_cells: Array) -> void:
+	var structure = _sim.grid.structure_at(cell)
+	if structure == null:
+		return
+	var perch := Grid.cell_to_world(cell) + Vector3(0.0, PERCH_HEIGHT, 0.0)
+	var reach: Array[Vector2i] = _sim.covered_cells(cell, structure.type)
+	var sides := {}
+	for hit: Vector2i in hit_cells:
+		sides[(hit - cell).sign()] = true
+	for side: Vector2i in sides:
+		# The far end of the lane on that side.
+		var far := cell + side
+		for covered in reach:
+			if (covered - cell).sign() == side and (covered - cell).length_squared() > (far - cell).length_squared():
+				far = covered
+		var end := Grid.cell_to_world(far) + Vector3(0.0, STRIKE_HEIGHT, 0.0)
+		match structure.type:
+			"boulder":
+				_throw(_ball(BOULDER_RADIUS, BOULDER_COLOR), perch, end, BOULDER_SECONDS, false)
+			"push_plate":
+				_throw(_bar(perch, end, BEAM_COLOR), perch, perch.lerp(end, 0.5), BEAM_SECONDS, true)
+			_:
+				_throw(_ball(MACE_RADIUS, MACE_COLOR), perch, end, MACE_SECONDS, true)
+
+
+func _ball(radius: float, color: Color) -> MeshInstance3D:
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = 10
+	mesh.rings = 5
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	mesh.material = material
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	return node
+
+
+## A beam as long as the way from one point to the other, lying along it.
+func _bar(from: Vector3, to: Vector3, color: Color) -> MeshInstance3D:
+	var flat := Vector3(to.x - from.x, 0.0, to.z - from.z)
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.3, 0.3, 0.3) + flat.abs()
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	mesh.material = material
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	return node
+
+
+## Moves a node from one point to another (and back again), then removes it.
+func _throw(node: MeshInstance3D, from: Vector3, to: Vector3, seconds: float, back: bool) -> void:
+	node.position = from
+	add_child(node)
+	var tween := create_tween()
+	tween.tween_property(node, "position", to, seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	if back:
+		tween.tween_property(node, "position", from, seconds * 1.5)
+	tween.tween_callback(node.queue_free)
+
+
+## A flat square on the ground that fades.
+func _slab(ground: Vector3, width: float, color: Color, seconds: float) -> void:
+	var material := _material(color)
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(width, 0.08, width)
+	mesh.material = material
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.position = ground + Vector3(0.0, 0.06, 0.0)
+	_fade(node, material, Vector3.ONE, seconds)
 
 
 ## Bonus gold rising from where the enemy fell.

@@ -51,6 +51,12 @@ var previous_pos := Vector2.ZERO
 var vel := Vector2.ZERO
 var push := Vector2.ZERO
 var attacking := false
+## Heavy enemies cannot be shoved or dropped through a trapdoor.
+var heavy := false
+## Being shoved: the way still to slide, how fast, and whose doing it is.
+var knock := Vector2.ZERO
+var knock_speed := 0.0
+var knock_source: Dictionary = {}
 ## Stall watch: where the enemy was at the last check, time since then, and
 ## how long it still walks straight for cell centres after getting stuck.
 var watch_pos := Vector2.ZERO
@@ -71,6 +77,7 @@ func _init(enemy_id: int, enemy_type: String, enemy_def: Dictionary, spawn_pos: 
 	sapper = def.get("sapper", false)
 	armor = float(def.get("armor", 0.0))
 	stun_immune = def.get("stun_immune", false)
+	heavy = def.get("heavy", false)
 	var heal: Dictionary = def.get("heal", {})
 	heal_amount = float(heal.get("amount", 0.0))
 	heal_radius = float(heal.get("radius", 0.0))

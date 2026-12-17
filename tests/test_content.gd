@@ -609,6 +609,90 @@ func test_wall_trap_in_a_stone_wall() -> void:
 	done()
 
 
+const Enemy = preload("res://scripts/sim/enemy.gd")
+const NEW_TRAPS := {
+	"door": {"cost": {"gold": 1}, "drop": {"max": 2}, "cooldown": 60.0},
+	"beam": {"cost": {"gold": 1}, "placement": "rock", "attack": {"pattern": "line", "range": 2, "damage": 0, "cooldown": 60.0, "area": true, "ground_only": true, "push": {"cells": 2, "speed": 8.0}}},
+	"chute": {"cost": {"gold": 1}, "placement": "rock", "attack": {"pattern": "line", "range": 5, "damage": 500, "cooldown": 60.0, "area": true, "ground_only": true, "one_way": true}},
+	"wheel": {"cost": {"gold": 1}, "damage": 500, "cooldown": 0.5, "reach": 1},
+}
+const NEW_FOES := {
+	"grunt": {"name": "Grunt", "speed": 2.0, "health": 40, "keep_damage": 1, "reward": 5},
+	"ox": {"name": "Ox", "speed": 2.0, "health": 40, "keep_damage": 1, "reward": 5, "heavy": true},
+}
+
+
+func trap_sim(rows: Array, wave_lines: Array) -> Simulation:
+	return Simulation.new({"grid": make_grid(rows), "gold": 100, "keep_health": 20, "wave_lines": wave_lines}, NEW_TRAPS, NEW_FOES)
+
+
+func test_trapdoor_drops_the_first_few_but_not_the_heavy() -> void:
+	var sim := trap_sim(LANE, ["grunt x3 every 0.5"])
+	sim.try_place(Vector2i(4, 1), "door")
+	sim.start_wave()
+	run_wave(sim)
+	check_eq(sim.wave_report.kills, 2, "two fall through")
+	check_eq(sim.keep_health, 19, "the third walks over the open pit's edge")
+	var heavy := trap_sim(LANE, ["ox x1"])
+	heavy.try_place(Vector2i(4, 1), "door")
+	heavy.start_wave()
+	run_wave(heavy)
+	check_eq(heavy.keep_health, 19, "a heavy enemy walks over it")
+	check(float(heavy.grid.structure_at(Vector2i(4, 1)).get("cooldown", 0.0)) <= 0.0, "and does not set it off")
+	done()
+
+
+func test_beam_shoves_into_the_pit() -> void:
+	var rows := ["##########", "#S......K#", "#...^....#", "##########"]
+	var sim := trap_sim(rows, ["grunt x1"])
+	check_eq(sim.try_place(Vector2i(4, 0), "beam"), "", "beam mounts on rock")
+	sim.start_wave()
+	run_wave(sim)
+	check_eq(sim.wave_report.kills, 1, "shoved into the pit and gone")
+	check_eq(sim.keep_health, 20, "nothing reached the stronghold")
+	check_eq(int(sim.grid.structure_at(Vector2i(4, 0)).get("kills", 0)), 1, "the beam gets the kill")
+	var heavy := trap_sim(rows, ["ox x1"])
+	heavy.try_place(Vector2i(4, 0), "beam")
+	heavy.start_wave()
+	run_wave(heavy)
+	check_eq(heavy.keep_health, 19, "a heavy enemy stands firm and walks on")
+	# Without a pit the shove only costs time.
+	var flat := trap_sim(["##########", "#S......K#", "#........#", "#........#", "##########"], ["grunt x1"])
+	flat.try_place(Vector2i(4, 0), "beam")
+	flat.start_wave()
+	var moved := false
+	for i in 600:
+		flat.step(STEP)
+		if not flat.enemies.is_empty() and flat.enemies[0].pos.y > 2.5:
+			moved = true
+	check(moved, "on open ground the enemy is thrown two cells off its lane")
+	run_wave(flat)
+	check_eq(flat.keep_health, 19, "and walks on from there")
+	done()
+
+
+func test_chute_picks_the_fuller_side() -> void:
+	var sim := trap_sim(["#########", "#S......#", "#...#...#", "#......K#", "#########"], ["grunt x1"])
+	var cell := Vector2i(4, 2)
+	check_eq(sim.try_place(cell, "chute"), "", "chute mounts on the pillar")
+	var left: Array[Enemy] = [Enemy.new(1, "grunt", NEW_FOES.grunt, Vector2(2.5, 2.5)), Enemy.new(2, "grunt", NEW_FOES.grunt, Vector2(3.5, 2.5))]
+	var right: Array[Enemy] = [Enemy.new(3, "grunt", NEW_FOES.grunt, Vector2(5.5, 2.5))]
+	var picked := sim._one_side(cell, left + right)
+	check_eq(picked.size(), 2, "the side with two")
+	check(picked.has(left[0]) and picked.has(left[1]), "both of them on the left")
+	done()
+
+
+func test_blade_wheel_cuts_all_around() -> void:
+	var sim := trap_sim(["##########", "#S......K#", "#........#", "#........#", "##########"], ["grunt x4 every 0.2"])
+	sim.try_place(Vector2i(4, 2), "wheel")
+	check_eq(sim.covered_cells(Vector2i(4, 2), "wheel").size(), 9, "its own cell and the open ones around it")
+	sim.start_wave()
+	run_wave(sim)
+	check_eq(sim.keep_health, 20, "nobody passes within a cell of it")
+	done()
+
+
 func test_swing_log_hits_everyone_in_reach_at_once() -> void:
 	var sim := more_sim(["##########", "#S......K#", "#S.......#", "##########"], ["grunt x6 every 0.01"])
 	check_eq(sim.try_place(Vector2i(4, 0), "log"), "", "log mounts on rock")

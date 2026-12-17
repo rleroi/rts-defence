@@ -700,5 +700,209 @@
 				}
 			}
 		]
+	},
+	"blade_wheel": {
+		"name": "Blade wheel",
+		"cost": {
+			"gold": 70,
+			"iron": 12
+		},
+		"damage": 7,
+		"cooldown": 0.5,
+		"reach": 1,
+		"width": 0.9,
+		"height": 0.25,
+		"color": "9aa4b0",
+		"group": "Traps",
+		"combo": true,
+		"description": "Floor trap. Whirling blades cut every walking enemy on its cell and the eight around it, without pause.",
+		"good_against": "Crowds squeezing through a gap; anything held by tar or snares",
+		"poor_against": "Armoured enemies (many small cuts), flyers",
+		"upgrades": [
+			{
+				"name": "Honed blades",
+				"cost": {
+					"gold": 60,
+					"iron": 10
+				},
+				"set": {
+					"damage": 11
+				}
+			},
+			{
+				"name": "Faster gears",
+				"cost": {
+					"gold": 90,
+					"iron": 15
+				},
+				"set": {
+					"cooldown": 0.35
+				}
+			}
+		]
+	},
+	"trapdoor": {
+		"name": "Trapdoor",
+		"cost": {
+			"gold": 45,
+			"wood": 30
+		},
+		"drop": {
+			"max": 2
+		},
+		"cooldown": 14.0,
+		"width": 0.9,
+		"height": 0.08,
+		"color": "5a4630",
+		"group": "Traps",
+		"combo": true,
+		"description": "Floor trap. The first two enemies to step on it fall through and are gone, whatever their health; then it takes a while to reset. Heavy enemies walk over it.",
+		"good_against": "Brutes are too heavy, but shieldbearers, sappers and shamans are not: picks off single dangerous enemies",
+		"poor_against": "Crowds (two at a time), heavy enemies: brutes, brood mothers, rams, the warlord; flyers",
+		"upgrades": [
+			{
+				"name": "Wider pit",
+				"cost": {
+					"gold": 50,
+					"wood": 30
+				},
+				"set": {
+					"drop": {
+						"max": 3
+					}
+				}
+			},
+			{
+				"name": "Counterweight",
+				"cost": {
+					"gold": 70,
+					"iron": 8
+				},
+				"set": {
+					"cooldown": 9.0
+				}
+			}
+		]
+	},
+	"push_plate": {
+		"name": "Battering beam",
+		"cost": {
+			"gold": 50,
+			"wood": 40
+		},
+		"placement": "rock",
+		"mount": {
+			"on": "stone_wall",
+			"set": {
+				"blocks_path": true
+			}
+		},
+		"attack": {
+			"pattern": "line",
+			"range": 2,
+			"damage": 8,
+			"cooldown": 6.0,
+			"area": true,
+			"ground_only": true,
+			"push": {
+				"cells": 3,
+				"speed": 9.0
+			}
+		},
+		"width": 0.6,
+		"height": 0.4,
+		"color": "8a6a3c",
+		"group": "Traps",
+		"combo": true,
+		"description": "Mounts on rock or in a stone wall. A beam shoots out and shoves every walking enemy in front of it three cells back. Into a pit or water kills. Heavy enemies stand firm.",
+		"good_against": "Anything light beside a pit or water; throwing crowds back into your traps",
+		"poor_against": "Heavy enemies: brutes, brood mothers, rams, the warlord; flyers",
+		"upgrades": [
+			{
+				"name": "Longer beam",
+				"cost": {
+					"gold": 50,
+					"wood": 30
+				},
+				"set": {
+					"attack": {
+						"range": 3,
+						"push": {
+							"cells": 4
+						}
+					}
+				}
+			},
+			{
+				"name": "Quick winch",
+				"cost": {
+					"gold": 70,
+					"iron": 8
+				},
+				"set": {
+					"attack": {
+						"cooldown": 4.0
+					}
+				}
+			}
+		]
+	},
+	"boulder": {
+		"name": "Boulder chute",
+		"cost": {
+			"gold": 70,
+			"stone": 50
+		},
+		"placement": "rock",
+		"mount": {
+			"on": "stone_wall",
+			"set": {
+				"blocks_path": true
+			}
+		},
+		"attack": {
+			"pattern": "line",
+			"range": 7,
+			"damage": 70,
+			"cooldown": 14.0,
+			"area": true,
+			"ground_only": true,
+			"one_way": true
+		},
+		"width": 0.7,
+		"height": 0.5,
+		"color": "7a7f86",
+		"group": "Traps",
+		"combo": true,
+		"description": "Mounts on rock or in a stone wall. Lets a boulder go down the straight lane where most enemies stand: it hits every walking enemy for seven cells. Long reload.",
+		"good_against": "Long straight lanes full of enemies; big walkers",
+		"poor_against": "Winding paths, flyers; one lane at a time",
+		"upgrades": [
+			{
+				"name": "Granite",
+				"cost": {
+					"gold": 60,
+					"stone": 60
+				},
+				"set": {
+					"attack": {
+						"damage": 110
+					}
+				}
+			},
+			{
+				"name": "Second boulder",
+				"cost": {
+					"gold": 90,
+					"stone": 80,
+					"iron": 8
+				},
+				"set": {
+					"attack": {
+						"cooldown": 8.0
+					}
+				}
+			}
+		]
 	}
 }

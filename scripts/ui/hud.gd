@@ -628,6 +628,12 @@ func _tooltip(def: Dictionary) -> String:
 		lines.append("%d %s per %.0f s of work" % [int(gather.get("amount", 0)), gather.get("resource", ""), float(gather.get("work_seconds", 1.0))])
 	if def.has("burn"):
 		lines.append("Burns for %d a second over %.0f s, every %.0f s" % [int(def.burn.get("dps", 0)), float(def.burn.get("seconds", 1.0)), float(def.get("cooldown", 1.0))])
+	if def.has("drop"):
+		lines.append("Drops %d enemies, then resets for %.0f s. Heavy ones walk over it" % [int(def.drop.get("max", 1)), float(def.get("cooldown", 1.0))])
+	if def.has("reach"):
+		lines.append("Catches everything within %d cell%s around it" % [int(def.reach), "" if int(def.reach) == 1 else "s"])
+	if def.get("attack", {}).has("push"):
+		lines.append("Shoves %d cells; into a pit or water kills. Heavy enemies stand firm" % int(def.attack.push.get("cells", 1)))
 	if def.has("stun"):
 		lines.append("Holds for %.1f s, every %.0f s" % [float(def.stun), float(def.get("cooldown", 1.0))])
 	if def.has("housing"):

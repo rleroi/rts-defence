@@ -15,6 +15,8 @@ signal enemy_removed(enemy: Enemy)
 signal shot_fired(from_cell: Vector2i, enemy: Enemy)
 ## A floor trap went off.
 signal trap_triggered(cell: Vector2i)
+## A structure that hits a whole stretch at once (mace, beam, boulder) went off; hit_cells are where its victims stood.
+signal area_struck(cell: Vector2i, hit_cells: Array)
 ## Gold, Keep health, phase or wave number changed.
 signal state_changed
 ## Flow fields were recomputed; predicted routes may differ.
@@ -931,6 +933,10 @@ func _step_enemy(enemy: Enemy, delta: float) -> bool:
 		wave_report.leaks[enemy.type_id] = int(wave_report.leaks.get(enemy.type_id, 0)) + 1
 		state_changed.emit()
 		return true
+	if enemy.knock != Vector2.ZERO:
+		_slide(enemy, delta)
+		enemy.vel = Vector2.ZERO
+		return false
 	# Follow the gate's shared route. Off that route (after the player rebuilt, or
 	# when walled in) take the shortest open way; only a sealed-in enemy breaks things.
 	if enemy.flying:
@@ -1143,7 +1149,8 @@ func _separate_crowd() -> void:
 
 ## Pushes an enemy out of rock, water, pits and blocking structures.
 func _keep_out_of_walls(enemy: Enemy) -> void:
-	if enemy.flying:
+	# A shoved enemy is moved by _slide alone, which stops it at walls itself.
+	if enemy.flying or enemy.knock != Vector2.ZERO:
 		return
 	var cell := enemy.occupied_cell()
 	for dy in range(-1, 2):
@@ -1167,7 +1174,10 @@ func _distance_to_cell(point: Vector2, cell: Vector2i) -> float:
 
 ## Floor traps and ranged structures act on enemies.
 ##   floor trap: top-level "damage", "burn" { dps, seconds, tar_bonus } and/or "stun";
-##               goes off when a walking enemy stands on it (or within "reach" cells)
+##               goes off when a walking enemy stands on it (or within "reach" cells);
+##               "drop" { max }: that many enemies that are not heavy fall through and die
+##   area extras: one_way (only the side with most enemies), push { cells, speed }
+##               (shoves all but heavy enemies away; into a pit or water kills)
 ##   ranged:     "attack" { pattern, range, damage, cooldown } plus optional min_range,
 ##               splash (radius around the target), area (hits everything in reach),
 ##               ground_only (cannot hit flyers), pierce (ignores armour),
@@ -1184,7 +1194,7 @@ func _step_structures(delta: float) -> void:
 	for cell: Vector2i in grid.structures:
 		var structure: Dictionary = grid.structures[cell]
 		var def: Dictionary = structure.def
-		var is_trap := def.has("damage") or def.has("burn") or def.has("stun")
+		var is_trap := def.has("damage") or def.has("burn") or def.has("stun") or def.has("drop")
 		if not is_trap and not def.has("attack"):
 			continue
 		var cooldown := float(structure.get("cooldown", 0.0))
@@ -1199,6 +1209,21 @@ func _step_structures(delta: float) -> void:
 				caught = _enemies_in([cell], by_cell, true)
 			if caught.is_empty():
 				continue
+			if def.has("drop"):
+				# Trapdoor: whoever steps on it and is not too heavy falls through,
+				# until it has taken its fill; only then does it need resetting.
+				var room := int(def.drop.get("max", 1)) - int(structure.get("dropped", 0))
+				var fell := 0
+				for enemy in caught:
+					if not enemy.heavy and fell < room:
+						_hurt(enemy, enemy.hp, true, structure)
+						fell += 1
+				if fell > 0:
+					trap_triggered.emit(cell)
+				structure["dropped"] = int(structure.get("dropped", 0)) + fell
+				if fell < room:
+					continue
+				structure["dropped"] = 0
 			for enemy in caught:
 				if def.has("damage"):
 					_hurt(enemy, float(def.damage), false, structure)
@@ -1220,6 +1245,8 @@ func _step_structures(delta: float) -> void:
 		var ground_only: bool = attack.get("ground_only", false)
 		if attack.get("area", false):
 			var victims := _enemies_in(_cover(cell, structure), by_cell, ground_only)
+			if attack.get("one_way", false):
+				victims = _one_side(cell, victims)
 			if victims.is_empty():
 				structure["cooldown"] = IDLE_SCAN_SECONDS
 				continue
@@ -1227,10 +1254,18 @@ func _step_structures(delta: float) -> void:
 			for enemy in victims:
 				_hurt(enemy, damage, pierce, structure)
 				var at := enemy.occupied_cell()
+				if attack.has("push") and not enemy.heavy:
+					# Shoved straight away from the trap; _slide carries it off.
+					var away := Vector2((at - cell).sign())
+					enemy.knock = away * float(attack.push.get("cells", 1.0))
+					enemy.knock_speed = float(attack.push.get("speed", 8.0))
+					enemy.knock_source = structure
+					_touch(enemy, structure)
 				if not flashed.has(at):
 					flashed[at] = true
 					trap_triggered.emit(at)
 			structure["cooldown"] = float(attack.get("cooldown", 1.0))
+			area_struck.emit(cell, flashed.keys())
 			continue
 		var target := _pick_target(cell, structure, by_cell, ground_only)
 		if target == null:
@@ -1249,6 +1284,43 @@ func _step_structures(delta: float) -> void:
 			trap_triggered.emit(centre)
 		structure["cooldown"] = float(attack.get("cooldown", 1.0))
 		shot_fired.emit(cell, target)
+
+
+## Of the enemies around a structure, those on the side where most of them stand.
+func _one_side(cell: Vector2i, victims: Array[Enemy]) -> Array[Enemy]:
+	var sides := {}
+	for enemy in victims:
+		var side := (enemy.occupied_cell() - cell).sign()
+		if not sides.has(side):
+			sides[side] = [] as Array[Enemy]
+		sides[side].append(enemy)
+	var best: Array[Enemy] = []
+	for side in sides:
+		if sides[side].size() > best.size():
+			best = sides[side]
+	return best
+
+
+## Moves a shoved enemy along. A wall or structure stops it; a pit or water
+## swallows it, to the credit of the trap that pushed.
+func _slide(enemy: Enemy, delta: float) -> void:
+	var step := minf(enemy.knock_speed * delta, enemy.knock.length())
+	var heading := enemy.knock.normalized()
+	var target := enemy.pos + heading * step
+	var into := Vector2i(floori(target.x), floori(target.y))
+	var terrain := grid.get_terrain(into) if grid.in_bounds(into) else Grid.Terrain.ROCK
+	if terrain == Grid.Terrain.PIT or terrain == Grid.Terrain.WATER:
+		enemy.pos = target
+		enemy.knock = Vector2.ZERO
+		_hurt(enemy, enemy.hp, true, enemy.knock_source)
+		return
+	if not grid.is_open(into):
+		enemy.knock = Vector2.ZERO
+		return
+	enemy.pos = target
+	enemy.knock -= heading * step
+	if enemy.knock.length() < 0.01:
+		enemy.knock = Vector2.ZERO
 
 
 ## Living enemies standing in these cells.
