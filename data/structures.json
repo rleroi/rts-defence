@@ -510,6 +510,7 @@
 		"poor_against": "Flyers, anything close, single armoured enemies"
 	},
 	"woodcutter": {
+		"footprint": [2, 2],
 		"name": "Woodcutter",
 		"cost": {
 			"gold": 40
@@ -653,6 +654,7 @@
 		]
 	},
 	"house": {
+		"footprint": [2, 2],
 		"name": "House",
 		"cost": {
 			"wood": 40

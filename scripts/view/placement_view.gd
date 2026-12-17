@@ -60,7 +60,7 @@ func _refresh() -> void:
 	if _type != "" and def.get("placement", "floor") != "floor":
 		for y in _sim.grid.height:
 			for x in _sim.grid.width:
-				if _sim.grid.place_error(Vector2i(x, y), def) == "":
+				if _sim.spot_error(Vector2i(x, y), def) == "":
 					_cells.append(Vector2i(x, y))
 	_tiles.instance_count = _cells.size()
 	var size := Grid.footprint(def)

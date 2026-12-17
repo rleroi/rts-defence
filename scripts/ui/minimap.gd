@@ -22,6 +22,7 @@ const COLORS := {
 	Grid.Terrain.RESOURCE_STONE: Color("c4c8ce"),
 	Grid.Terrain.RESOURCE_IRON: Color("c46a3a"),
 	Grid.Terrain.TREE: Color("1f4d2b"),
+	Grid.Terrain.PASS: Color("5a4a34"),
 }
 const ENEMY_COLOR := Color("ff4a3a")
 const FLYER_COLOR := Color("7fe6ff")

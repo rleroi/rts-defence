@@ -277,11 +277,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					_hud.hide_intro()
 				elif _hud.pause_menu_shown():
 					_hud.show_pause_menu(false)
-				elif _selected != Grid.INVALID_CELL:
-					_select_cell(Grid.INVALID_CELL)
-				elif selected_type != "":
-					_select("")
-				else:
+				elif not _let_go():
 					_hud.show_pause_menu(true)
 			KEY_HOME:
 				_camera_rig.look_at_cell(grid.keep)
@@ -323,10 +319,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventMouseButton:
 		return
 	if event.button_index == MOUSE_BUTTON_RIGHT:
-		# Right click cancels: build tool and selection are let go. It never sells.
+		# Right click lets go, one thing at a time like Esc. It never sells.
 		if event.pressed:
-			_select("")
-			_select_cell(Grid.INVALID_CELL)
+			_let_go()
 			_paint = Paint.NONE
 		return
 	if event.button_index != MOUSE_BUTTON_LEFT:
@@ -351,6 +346,20 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Shows a build group. Nothing is picked: a card or a number key does that.
 ## Asking for the group that is open closes it.
+## Esc and right click let go in steps: the selected structure, then the build
+## tool, then the open build group. False when there was nothing left to let go.
+func _let_go() -> bool:
+	if _selected != Grid.INVALID_CELL:
+		_select_cell(Grid.INVALID_CELL)
+	elif selected_type != "":
+		_select("")
+	elif _hud.active_group != "":
+		_hud.show_group("")
+	else:
+		return false
+	return true
+
+
 func _select_group(group_name: String) -> void:
 	_select("")
 	_hud.show_group("" if group_name == _hud.active_group else group_name)

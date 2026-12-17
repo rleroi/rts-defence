@@ -25,6 +25,11 @@ const FOREST_TINT := Color(0.62, 0.68, 0.6)
 ## Water surface under ground level, and how many cells the edge mask reaches.
 const WATER_LEVEL := -0.03
 const MASK_REACH := 2
+## The pass beyond the rim of the map: how far it is drawn, and its rock walls.
+const PASS_COLOR := Color("6a583c")
+const PASS_LENGTH := 18.0
+const PASS_WALL := 6.0
+const PASS_WALL_HEIGHT := 1.3
 ## Models are made for one cell. On more cells they are stretched: this share of the
 ## width, and this share of that in height so they do not tower.
 const LARGE_FILL := 0.95
@@ -118,6 +123,7 @@ func _build_terrain() -> void:
 	var rock_material: Material = rock if rock != null else _flat(ROCK_COLOR)
 	_add_rock(by_terrain.get(Grid.Terrain.ROCK, []), rock_material)
 	_add_strewn(by_terrain.get(Grid.Terrain.FLOOR, []))
+	_add_passes(by_terrain.get(Grid.Terrain.PASS, []), rock_material)
 	var water := Models.terrain("water")
 	# Water lies just under the ground: its own shader draws the bank.
 	_add_ground(by_terrain.get(Grid.Terrain.WATER, []), water if water != null else _flat(WATER_COLOR), WATER_LEVEL)
@@ -246,6 +252,47 @@ func _add_rock(cells: Array, material: Material) -> void:
 	add_child(instance)
 
 
+## The mountain pass behind each gate: trodden earth on its cells and on out
+## beyond the rim of the map, between two walls of rock, into the dark.
+func _add_passes(cells: Array, rock_material: Material) -> void:
+	if cells.is_empty():
+		return
+	var earth := _ground(PASS_COLOR, PASS_COLOR.darkened(0.2), 3.0)
+	_add_ground(cells, earth)
+	# One run per side of the map: the cells on that rim, grouped where they touch.
+	for side: Vector2i in Grid.NEIGHBORS:
+		var on_rim: Array = cells.filter(func(cell: Vector2i) -> bool: return not grid.in_bounds(cell + side))
+		on_rim.sort()
+		var start := 0
+		while start < on_rim.size():
+			var end := start
+			while end + 1 < on_rim.size() and (on_rim[end + 1] - on_rim[end]).length_squared() == 1:
+				end += 1
+			var first: Vector2i = on_rim[start]
+			var last: Vector2i = on_rim[end]
+			var middle := (Grid.cell_to_world(first) + Grid.cell_to_world(last)) * 0.5
+			var out := Vector3(side.x, 0.0, side.y)
+			var across := Vector3(absf(side.y), 0.0, absf(side.x))
+			var wide := float(end - start + 1)
+			var floor_mesh := PlaneMesh.new()
+			floor_mesh.size = Vector2(wide if side.x == 0 else PASS_LENGTH, PASS_LENGTH if side.x == 0 else wide)
+			floor_mesh.material = earth
+			var floor_part := MeshInstance3D.new()
+			floor_part.mesh = floor_mesh
+			floor_part.position = middle + out * (0.5 + PASS_LENGTH * 0.5)
+			add_child(floor_part)
+			for flank in [-1.0, 1.0]:
+				var wall_mesh := BoxMesh.new()
+				var thick := PASS_WALL
+				wall_mesh.size = Vector3(thick if side.x == 0 else PASS_LENGTH, PASS_WALL_HEIGHT, PASS_LENGTH if side.x == 0 else thick)
+				wall_mesh.material = rock_material
+				var wall := MeshInstance3D.new()
+				wall.mesh = wall_mesh
+				wall.position = middle + out * (0.5 + PASS_LENGTH * 0.5) + across * flank * (wide * 0.5 + thick * 0.5) + Vector3(0.0, PASS_WALL_HEIGHT * 0.5, 0.0)
+				add_child(wall)
+			start = end + 1
+
+
 ## Rock, or beyond the map (so rock at the rim of the map has no wall there).
 func _is_rock(cell: Vector2i) -> bool:
 	return not grid.in_bounds(cell) or grid.get_terrain(cell) == Grid.Terrain.ROCK
@@ -287,7 +334,7 @@ func _add_strewn(cells: Array) -> void:
 			continue
 		var chosen: Array = []
 		for cell: Vector2i in cells:
-			if not _scatter_index.has(cell) and int(_scatter(cell + Vector2i(entry[1], 3)) * entry[1]) == 0:
+			if not grid.in_keep(cell) and not _scatter_index.has(cell) and int(_scatter(cell + Vector2i(entry[1], 3)) * entry[1]) == 0:
 				chosen.append(cell)
 		if chosen.is_empty():
 			continue

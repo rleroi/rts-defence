@@ -122,6 +122,8 @@ func _process(_delta: float) -> bool:
 		34:
 			_button(a, MOUSE_BUTTON_RIGHT, false)
 			_check(sim.grid.structure_at(a) != null, "right click never sells")
+			_check(_main._hud.active_group == "", "a second right click closes the build group")
+			_main._select_group("Walls")
 			_key(KEY_X)
 		36:
 			_check(sim.grid.structure_at(a) == null, "X sells what is under the pointer")
@@ -279,7 +281,8 @@ func _process(_delta: float) -> bool:
 		172:
 			_check(_main.selected_type == "", "clicking the picked card puts it away too")
 			_check(not _main._hud._menu_buttons["barricade"].button_pressed, "and the card is no longer lit")
-			# With nothing selected and no tool, Esc opens the menu and time stops.
+			# Letting go once more closes the open build group; after that Esc opens the menu and time stops.
+			_check(_main._hud.active_group != "" and _main._let_go() and _main._hud.active_group == "", "with no tool in hand the build group closes next")
 			_key(KEY_ESCAPE)
 		174:
 			_check(_main._hud.pause_menu_shown(), "Esc with nothing in hand opens the menu")

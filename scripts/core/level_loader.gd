@@ -51,6 +51,8 @@ static func parse_level(text: String) -> Dictionary:
 	var parsed := parse_map(rows)
 	if parsed.error != "":
 		return {"error": parsed.error}
+	# keep_size 3: the stronghold covers its cell and one more each way.
+	parsed.grid.keep_reach = (int(header.get("keep_size", "1")) - 1) / 2
 	return {
 		"error": "",
 		"name": header.get("name", "Unnamed"),
@@ -126,4 +128,6 @@ static func _terrain_for(symbol: String) -> int:
 			return Grid.Terrain.TREE
 		"i":
 			return Grid.Terrain.RESOURCE_IRON
+		"C":
+			return Grid.Terrain.PASS
 	return -1

@@ -19,6 +19,8 @@ WALKABLE = ".SKsi"
 
 # Quarries and mines cover this many cells each way ("footprint" in data/structures.json).
 SITE_SIZE = 2
+# Cells the stronghold covers each way (written into the header as keep_size; one cell when a level leaves it out).
+KEEP_SIZE = 3
 
 
 def load(path):
@@ -36,6 +38,20 @@ def build(level):
             for y in range(top, bottom + 1):
                 for x in range(left, right + 1):
                     grid[y][x] = symbol
+    # Behind every gate the mountain pass runs on to the rim of the map ("C"):
+    # no rock wall at the enemy's back, and nothing to mount a trap on.
+    for left, top, right, bottom in level.GATES:
+        if left <= 2:
+            behind = [(x, y) for x in range(0, left) for y in range(top, bottom + 1)]
+        elif right >= level.WIDTH - 3:
+            behind = [(x, y) for x in range(right + 1, level.WIDTH) for y in range(top, bottom + 1)]
+        elif top <= 2:
+            behind = [(x, y) for y in range(0, top) for x in range(left, right + 1)]
+        else:
+            assert bottom >= level.HEIGHT - 3, ("gate is not at the rim", left, top)
+            behind = [(x, y) for y in range(bottom + 1, level.HEIGHT) for x in range(left, right + 1)]
+        for x, y in behind:
+            grid[y][x] = "C"
     # A site is a block of SITE_SIZE x SITE_SIZE cells that contains the cell the
     # module names: grown right and down when there is room, otherwise the other way.
     for name, symbol in (("STONE", "s"), ("IRON", "i")):
@@ -48,6 +64,11 @@ def build(level):
                 raise AssertionError((name.lower() + " site has no room", x, y))
             for bx, by in block:
                 grid[by][bx] = symbol
+    # The stronghold covers KEEP_SIZE x KEEP_SIZE cells around its own: those must be open ground.
+    for dy in range(-(KEEP_SIZE // 2), KEEP_SIZE // 2 + 1):
+        for dx in range(-(KEEP_SIZE // 2), KEEP_SIZE // 2 + 1):
+            x, y = level.KEEP[0] + dx, level.KEEP[1] + dy
+            assert grid[y][x] == ".", ("no room for the Keep", x, y, grid[y][x])
     grid[level.KEEP[1]][level.KEEP[0]] = "K"
     return grid
 
@@ -79,7 +100,10 @@ def write(path):
     name = os.path.basename(path)[:-3] + ".txt"
     out_path = os.path.normpath(os.path.join(ROOT, "..", "data", "levels", name))
     with open(out_path, "w") as out:
-        out.write(level.HEADER + "\n".join("".join(row) for row in grid) + "\n" + level.WAVES)
+        header = level.HEADER
+        assert header.rstrip().endswith("map:"), "header must end with map:"
+        header = header.rstrip()[:-len("map:")] + "keep_size: %d\nmap:\n" % KEEP_SIZE
+        out.write(header + "\n".join("".join(row) for row in grid) + "\n" + level.WAVES)
     print("wrote", out_path)
 
 

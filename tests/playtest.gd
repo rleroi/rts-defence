@@ -19,11 +19,11 @@ const STEP := 1.0 / 60.0
 ## Economy build order: [type, cell]. Built strictly in this order.
 const ECONOMY := [
 	["woodcutter", Vector2i(63, 38)], ["woodcutter", Vector2i(88, 59)], ["farm", Vector2i(68, 35)], ["quarry", Vector2i(95, 34)],
-	["house", Vector2i(80, 34)], ["market", Vector2i(79, 34)], ["iron_mine", Vector2i(90, 36)], ["woodcutter", Vector2i(59, 59)], ["woodcutter", Vector2i(62, 36)],
-	["house", Vector2i(81, 34)], ["farm", Vector2i(69, 35)], ["iron_mine", Vector2i(60, 42)], ["quarry", Vector2i(62, 62)],
-	["house", Vector2i(82, 34)], ["woodcutter", Vector2i(30, 28)], ["woodcutter", Vector2i(33, 28)], ["farm", Vector2i(70, 35)],
-	["house", Vector2i(83, 34)], ["woodcutter", Vector2i(29, 35)], ["woodcutter", Vector2i(26, 28)],
-	["farm", Vector2i(71, 35)], ["house", Vector2i(80, 33)], ["woodcutter", Vector2i(36, 27)], ["woodcutter", Vector2i(23, 28)],
+	["house", Vector2i(80, 34)], ["market", Vector2i(77, 34)], ["iron_mine", Vector2i(90, 36)], ["woodcutter", Vector2i(59, 59)], ["woodcutter", Vector2i(62, 36)],
+	["house", Vector2i(82, 34)], ["farm", Vector2i(70, 35)], ["iron_mine", Vector2i(60, 42)], ["quarry", Vector2i(62, 62)],
+	["house", Vector2i(84, 34)], ["woodcutter", Vector2i(30, 28)], ["woodcutter", Vector2i(33, 28)], ["farm", Vector2i(72, 35)],
+	["house", Vector2i(86, 34)], ["woodcutter", Vector2i(29, 35)], ["woodcutter", Vector2i(26, 27)],
+	["farm", Vector2i(74, 33)], ["house", Vector2i(80, 32)], ["woodcutter", Vector2i(36, 27)], ["woodcutter", Vector2i(23, 27)],
 ]
 ## Economy buildings stay this many cells clear of every route.
 const ROUTE_MARGIN := 5
@@ -88,6 +88,12 @@ func _init() -> void:
 		print("wave %2d: %3d enemies, keep %2d -> %2d, %3.0f s, %s, structures %d, workers %d/%d%s" % [
 			wave + 1, spawned, keep_before, sim.keep_health, seconds, _stock_text(), sim.grid.structures.size(),
 			sim.workforce.workers.size(), sim.housing(), " HUNGRY" if sim.hungry else ""])
+		if sim.phase == Simulation.Phase.WAVE:
+			# Ran out of time: say who is still on the board and what they are doing.
+			print("         still on the board: %d" % sim.enemies.size())
+			for enemy in sim.enemies.slice(0, 8):
+				print("           %s at %s, health %d, attacking %s, hunting %s, sealed in %s" % [enemy.type_id, str(enemy.pos.round()), int(enemy.hp),
+						str(enemy.attacking), str(enemy.hunt_cell), str(not sim.flow.has_solid_route(enemy.occupied_cell()))])
 		if not _lost.is_empty():
 			print("         destroyed: %s" % str(_lost))
 			_lost = {}

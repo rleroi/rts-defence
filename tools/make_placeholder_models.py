@@ -173,13 +173,19 @@ for z in (0.2, 0.48):
     m.box((0.5, 0.06, 0.08), (0.25, 0.11, z), WOOD_DARK)
 add(m)
 
+# Stone wall: a block leaning in a little, a walkway on top, merlons round the rim.
 m = Model("stone_wall")
-m.box((1.0, 1.0, 0.14), (0, 0, 0.07), TAN_DARK)
-m.box((0.94, 0.94, 0.8), (0, 0, 0.5), TAN)
-m.box((1.0, 1.0, 0.08), (0, 0, 0.9), TAN_DARK)
-for sx in (-1, 1):
-    for sy in (-1, 1):
-        m.box((0.3, 0.3, 0.2), (sx * 0.35, sy * 0.35, 1.04), TAN)
+m.box((1.0, 1.0, 0.16), (0, 0, 0.08), TAN_DARK)
+m.cone(0.7, 0.66, 0.72, (0, 0, 0.52), TAN, seg=4, spin=math.pi / 4)
+m.box((1.0, 1.0, 0.08), (0, 0, 0.92), TAN_DARK)
+for side in (-1, 1):
+    for i in (-1, 0, 1):
+        if i:
+            m.box((0.24, 0.14, 0.2), (i * 0.36, side * 0.43, 1.06), TAN)
+            m.box((0.14, 0.24, 0.2), (side * 0.43, i * 0.36, 1.06), TAN)
+        else:
+            m.box((0.24, 0.14, 0.08), (0, side * 0.43, 1.0), TAN)
+            m.box((0.14, 0.24, 0.08), (side * 0.43, 0, 1.0), TAN)
 add(m)
 
 m = Model("spike_trap")
@@ -299,14 +305,22 @@ m.cone(0.02, 0.02, 0.4, (0, 0, 2.1), WOOD_DARK, seg=5)
 m.box((0.24, 0.02, 0.14), (0.13, 0, 2.2), "d9b23c")
 add(m)
 
+# Ballista: a great crossbow on a turning mount, bow arms bent back, a bolt laid in, spare bolts beside it.
 m = Model("ballista")
-m.box((0.84, 0.84, 0.2), (0, 0, 0.1), WOOD_DARK)
-m.cone(0.26, 0.2, 0.3, (0, 0, 0.35), WOOD, seg=8)
+m.box((0.88, 0.88, 0.14), (0, 0, 0.07), WOOD_DARK)
+m.cone(0.3, 0.24, 0.12, (0, 0, 0.2), IRON, seg=10)
+m.cone(0.12, 0.1, 0.3, (0, 0, 0.4), WOOD, seg=8)
 tilt = math.radians(12)
-m.box((0.14, 0.86, 0.12), (0, 0, 0.6), "a3713a", rot=(tilt, 0, 0))
-m.box((0.95, 0.07, 0.07), (0, -0.3, 0.68), WOOD_LIGHT, rot=(tilt, 0, 0))
-m.box((0.04, 0.7, 0.04), (0, -0.05, 0.69), STEEL, rot=(tilt, 0, 0))
-m.cone(0.05, 0.0, 0.16, (0, -0.46, 0.78), STEEL, seg=4, rot=(tilt + math.pi / 2, 0, 0))
+m.box((0.16, 0.96, 0.12), (0, 0, 0.62), "a3713a", rot=(tilt, 0, 0))
+for sx in (-1, 1):
+    m.box((0.5, 0.07, 0.08), (sx * 0.27, -0.26, 0.7), WOOD_LIGHT, rot=(tilt, 0, sx * -0.35))
+    m.box((0.02, 0.5, 0.02), (sx * 0.27, -0.02, 0.69), "e8e0c8", rot=(tilt, 0, sx * 0.75))
+    m.box((0.07, 0.12, 0.2), (sx * 0.1, -0.3, 0.66), IRON, rot=(tilt, 0, 0))
+m.box((0.04, 0.84, 0.04), (0, -0.08, 0.71), STEEL, rot=(tilt, 0, 0))
+m.cone(0.06, 0.0, 0.2, (0, -0.56, 0.82), STEEL, seg=4, rot=(tilt + math.pi / 2, 0, 0))
+m.cone(0.09, 0.09, 0.05, (0.0, 0.42, 0.56), IRON, seg=8, rot=(0, math.pi / 2, 0))
+for i in range(3):
+    m.box((0.03, 0.5, 0.03), (0.3 + i * 0.05, 0.1, 0.17 + (i % 2) * 0.03), STEEL)
 add(m)
 
 m = Model("mortar")
@@ -320,14 +334,35 @@ for (x, y) in ((0.3, 0.3), (0.36, 0.14), (0.22, 0.2)):
     m.ball(0.07, (x, y, 0.29), "1c1d20")
 add(m)
 
+# Woodcutter's camp, two cells by two: a log hut, stacked trunks, a sawhorse, a chopping block with an axe.
 m = Model("woodcutter")
-m.box((0.62, 0.56, 0.38), (-0.12, 0.1, 0.19), "7a5a2e")
-m.box((0.14, 0.02, 0.24), (-0.12, -0.185, 0.12), "2a1c12")
-m.roof(0.36, 0.34, 0.38, "5c4a2a", at=(-0.12, 0.1))
-for (y, z) in ((-0.3, 0.07), (-0.16, 0.07), (-0.23, 0.19)):
-    m.cone(0.07, 0.07, 0.4, (0.33, y, z), "b08a52", seg=6, rot=(0, math.pi / 2, 0))
-m.cone(0.09, 0.11, 0.14, (0.3, 0.3, 0.07), WOOD, seg=7)
-m.box((0.03, 0.03, 0.26), (0.3, 0.3, 0.24), WOOD_LIGHT, rot=(0.5, 0, 0))
+m.box((1.9, 1.9, 0.05), (0, 0, 0.025), "5a4a30")
+for i in range(5):
+    z = 0.11 + i * 0.12
+    m.cone(0.06, 0.06, 1.0, (-0.4, 0.82 - (i % 2) * 0.0, z), WOOD if i % 2 else WOOD_LIGHT, seg=6, rot=(0, math.pi / 2, 0))
+    m.cone(0.06, 0.06, 1.0, (-0.4, -0.02, z), WOOD if i % 2 else WOOD_LIGHT, seg=6, rot=(0, math.pi / 2, 0))
+    m.cone(0.06, 0.06, 0.84, (-0.9, 0.4, z + 0.06), WOOD_LIGHT if i % 2 else WOOD, seg=6, rot=(math.pi / 2, 0, 0))
+    m.cone(0.06, 0.06, 0.84, (0.1, 0.4, z + 0.06), WOOD_LIGHT if i % 2 else WOOD, seg=6, rot=(math.pi / 2, 0, 0))
+m.box((0.2, 0.03, 0.4), (-0.4, -0.085, 0.25), "2a1c12")
+for side in (-1, 1):
+    m.box((1.16, 0.6, 0.05), (-0.4, 0.4 + side * 0.23, 0.86), "5c4a2a", rot=(side * 0.7, 0, 0))
+m.box((1.0, 0.06, 0.3), (-0.4, 0.4, 0.8), WOOD_DARK)
+# Stacked trunks.
+for (y, z) in ((-0.78, 0.11), (-0.6, 0.11), (-0.42, 0.11), (-0.69, 0.27), (-0.51, 0.27), (-0.6, 0.43)):
+    m.cone(0.09, 0.09, 0.9, (0.38, y, z), "8a6a3e", seg=7, rot=(0, math.pi / 2, 0))
+    m.cone(0.085, 0.085, 0.01, (0.835, y, z), CUT, seg=7, rot=(0, math.pi / 2, 0))
+# Sawhorse with a trunk on it.
+for x in (0.3, 0.8):
+    for side in (-1, 1):
+        m.box((0.05, 0.05, 0.4), (x, 0.3 + side * 0.1, 0.2), WOOD_DARK, rot=(side * 0.5, 0, 0))
+m.cone(0.07, 0.07, 0.8, (0.55, 0.3, 0.4), "8a6a3e", seg=7, rot=(0, math.pi / 2, 0))
+# Chopping block and axe.
+m.cone(0.12, 0.13, 0.18, (0.6, 0.75, 0.14), WOOD, seg=8)
+m.cone(0.115, 0.115, 0.01, (0.6, 0.75, 0.235), CUT, seg=8)
+m.box((0.03, 0.03, 0.32), (0.6, 0.75, 0.38), WOOD_LIGHT, rot=(0.5, 0, 0))
+m.box((0.03, 0.12, 0.08), (0.6, 0.67, 0.5), STEEL, rot=(0.5, 0, 0))
+m.cone(0.11, 0.09, 0.1, (-0.7, -0.6, 0.1), WOOD, seg=7)
+m.cone(0.09, 0.07, 0.08, (-0.3, -0.75, 0.09), WOOD, seg=7)
 add(m)
 
 # ---- Buildings that cover two cells by two: modelled at that size (about 1.9 across). ----
@@ -393,16 +428,37 @@ m.roof(0.42, 0.36, 0.45, THATCH, at=(0.5, 0.1))
 m.cone(0.16, 0.05, 0.26, (0.62, -0.62, 0.18), THATCH, seg=7)
 add(m)
 
+# House, two cells by two: half-timbered, an L of two wings under tiled roofs, chimney, woodpile, a fenced patch.
 m = Model("house")
-m.box((0.74, 0.7, 0.44), (0, 0, 0.22), "d8c7a0")
-for sx in (-1, 1):
-    for sy in (-1, 1):
-        m.box((0.06, 0.06, 0.46), (sx * 0.36, sy * 0.34, 0.23), WOOD_DARK)
-m.box((0.78, 0.74, 0.05), (0, 0, 0.45), WOOD_DARK)
-m.box((0.14, 0.02, 0.26), (0.1, -0.355, 0.13), "3a2618")
-m.box((0.14, 0.02, 0.12), (-0.18, -0.355, 0.28), "2a3a4a")
-m.roof(0.48, 0.36, 0.47, "b0553a")
-m.box((0.1, 0.1, 0.3), (0.2, 0.18, 0.74), STONE)
+PLASTER = "d8c7a0"
+m.box((1.9, 1.9, 0.05), (0, 0, 0.025), "6a5a3a")
+m.box((1.3, 0.8, 0.6), (-0.2, 0.42, 0.35), PLASTER)
+m.box((0.7, 0.9, 0.6), (-0.5, -0.3, 0.35), PLASTER)
+for (x, y) in ((-0.85, 0.82), (0.45, 0.82), (0.45, 0.02), (-0.85, -0.75), (-0.15, -0.75), (-0.15, 0.02), (-0.2, 0.82)):
+    m.box((0.07, 0.07, 0.62), (x, y, 0.36), WOOD_DARK)
+m.box((1.34, 0.03, 0.06), (-0.2, 0.02, 0.4), WOOD_DARK)
+m.box((0.03, 0.9, 0.06), (-0.15, -0.3, 0.4), WOOD_DARK)
+m.box((1.38, 0.88, 0.05), (-0.2, 0.42, 0.67), WOOD_DARK)
+m.box((0.78, 0.98, 0.05), (-0.5, -0.3, 0.67), WOOD_DARK)
+# Roofs: ridge along X on the long wing, along Y on the short one.
+for side in (-1, 1):
+    m.box((1.46, 0.62, 0.05), (-0.2, 0.42 + side * 0.24, 0.9), "b0553a", rot=(side * 0.75, 0, 0))
+    m.box((0.62, 1.04, 0.05), (-0.5 + side * 0.2, -0.3, 0.87), "b0553a", rot=(0, side * -0.75, 0))
+m.box((1.3, 0.06, 0.34), (-0.2, 0.42, 0.86), PLASTER)
+m.box((0.16, 0.16, 0.6), (0.25, 0.6, 1.0), STONE)
+m.box((0.2, 0.2, 0.05), (0.25, 0.6, 1.32), STONE_DARK)
+m.box((0.2, 0.03, 0.38), (-0.5, -0.765, 0.25), "3a2618")
+for (x, y, wide) in ((0.15, 0.01, True), (-0.865, 0.4, False), (-0.865, -0.3, False)):
+    m.box((0.2 if wide else 0.03, 0.03 if wide else 0.2, 0.18), (x, y, 0.42), "2a3a4a")
+for (y, z) in ((-0.2, 0.1), (-0.06, 0.1), (-0.13, 0.22)):
+    m.cone(0.07, 0.07, 0.4, (0.72, y + 0.4, z), "b08a52", seg=6, rot=(0, math.pi / 2, 0))
+for i in range(5):
+    m.box((0.05, 0.05, 0.24), (0.05 + i * 0.2, -0.88, 0.14), WOOD_DARK)
+    m.box((0.05, 0.05, 0.24), (0.88, -0.88 + i * 0.2, 0.14), WOOD_DARK)
+m.box((0.86, 0.03, 0.04), (0.46, -0.88, 0.2), WOOD)
+m.box((0.03, 0.86, 0.04), (0.88, -0.46, 0.2), WOOD)
+for (x, y, color) in ((0.3, -0.5, "6c9a3a"), (0.55, -0.5, "86ad42"), (0.3, -0.25, "86ad42"), (0.55, -0.25, "6c9a3a")):
+    m.box((0.18, 0.18, 0.08), (x, y, 0.08), color)
 add(m)
 
 # Market: a paved yard with three stalls under striped awnings, crates, barrels, sacks.
@@ -437,42 +493,65 @@ m.ball(0.1, (0.05, 0.0, 0.16), "cfc0a0", squash=(1.0, 1.0, 0.8))
 m.ball(0.09, (0.18, 0.08, 0.15), "bfb090", squash=(1.0, 1.0, 0.8))
 add(m)
 
-# The stronghold: wider than its one cell on purpose, so it reads as the heart
-# of the map. A plinth, a curtain wall with four round turrets, a tall inner
-# tower, the gate toward -Y, banners.
+# The stronghold covers three cells by three (keep_size in the level header):
+# a curtain wall with round corner towers and a gatehouse toward -Y, a yard,
+# and a tall inner tower. About 2.9 across.
 m = Model("keep")
 ROOF = "7a2f28"
-m.box((1.7, 1.7, 0.14), (0, 0, 0.07), STONE_DARK)
-m.box((1.3, 1.3, 0.9), (0, 0, 0.59), TAN)
-m.box((1.4, 1.4, 0.1), (0, 0, 1.06), TAN_DARK)
-for i in range(-3, 4):
-    for (x, y) in ((i * 0.2, -0.66), (i * 0.2, 0.66), (-0.66, i * 0.2), (0.66, i * 0.2)):
-        if i % 2 == 0:
-            m.box((0.12, 0.12, 0.14), (x, y, 1.18), TAN)
+WALL = 1.18  # half the side of the curtain wall
+m.box((2.9, 2.9, 0.12), (0, 0, 0.06), STONE_DARK)
+m.box((2.2, 2.2, 0.04), (0, 0, 0.14), "8c7b5c")
+for side in (-1, 1):
+    m.box((2.36, 0.22, 0.95), (0, side * WALL, 0.6), TAN)
+    m.box((0.22, 2.36, 0.95), (side * WALL, 0, 0.6), TAN)
+    m.box((2.36, 0.3, 0.07), (0, side * WALL, 1.1), TAN_DARK)
+    m.box((0.3, 2.36, 0.07), (side * WALL, 0, 1.1), TAN_DARK)
+    for i in range(-5, 6):
+        if i % 2:
+            m.box((0.14, 0.1, 0.16), (i * 0.19, side * (WALL + 0.1), 1.2), TAN)
+            m.box((0.1, 0.14, 0.16), (side * (WALL + 0.1), i * 0.19, 1.2), TAN)
 for sx in (-1, 1):
     for sy in (-1, 1):
-        m.cone(0.27, 0.24, 1.5, (sx * 0.68, sy * 0.68, 0.89), TAN_DARK, seg=8)
-        m.cone(0.3, 0.3, 0.1, (sx * 0.68, sy * 0.68, 1.69), STONE_DARK, seg=8)
-        m.cone(0.32, 0.0, 0.55, (sx * 0.68, sy * 0.68, 2.01), ROOF, seg=8)
-        m.box((0.05, 0.03, 0.18), (sx * 0.68, sy * 0.68 - 0.25 * (1 if sy < 0 else -1) * -1, 1.2), "1a1410")
-m.box((0.74, 0.74, 1.5), (0, 0, 1.79), TAN)
-m.box((0.86, 0.86, 0.1), (0, 0, 2.59), TAN_DARK)
-for sx in (-1, 0, 1):
-    for sy in (-1, 0, 1):
-        if sx != 0 or sy != 0:
-            m.box((0.16, 0.16, 0.16), (sx * 0.35, sy * 0.35, 2.72), TAN)
-m.roof(0.3, 0.5, 2.64, ROOF)
-for (x, y) in ((0, -0.375), (0, 0.375), (-0.375, 0), (0.375, 0)):
-    m.box((0.1 if y else 0.02, 0.02 if y else 0.1, 0.26), (x, y, 2.0), "1a1410")
-# Gate: dark arch, wooden doors, a step.
-m.box((0.5, 0.06, 0.62), (0, -0.66, 0.45), STONE_DARK)
-m.box((0.36, 0.06, 0.5), (0, -0.68, 0.39), "3a2618")
-m.box((0.02, 0.07, 0.5), (0, -0.685, 0.39), "1a1410")
-m.box((0.6, 0.3, 0.08), (0, -0.82, 0.18), STONE)
-m.cone(0.025, 0.025, 0.7, (0, 0, 3.4), WOOD_DARK, seg=5)
-m.box((0.42, 0.02, 0.26), (0.22, 0, 3.6), "d9b23c")
+        at = (sx * WALL, sy * WALL)
+        m.cone(0.38, 0.33, 1.7, (at[0], at[1], 0.97), TAN_DARK, seg=10)
+        m.cone(0.41, 0.41, 0.1, (at[0], at[1], 1.86), STONE_DARK, seg=10)
+        for k in range(10):
+            if k % 2:
+                angle = k * math.pi / 5
+                m.box((0.1, 0.1, 0.14), (at[0] + math.cos(angle) * 0.36, at[1] + math.sin(angle) * 0.36, 1.97), TAN)
+        m.cone(0.36, 0.0, 0.7, (at[0], at[1], 2.26), ROOF, seg=10)
+        m.box((0.05, 0.03, 0.24), (at[0], at[1] + sy * 0.37, 1.3), "1a1410")
+        m.box((0.03, 0.05, 0.24), (at[0] + sx * 0.37, at[1], 1.3), "1a1410")
+# Gatehouse.
+m.box((0.8, 0.44, 1.35), (0, -WALL, 0.8), TAN)
+m.box((0.9, 0.54, 0.08), (0, -WALL, 1.5), TAN_DARK)
+for i in (-2, 0, 2):
+    m.box((0.14, 0.12, 0.16), (i * 0.19, -WALL - 0.2, 1.6), TAN)
+m.box((0.46, 0.06, 0.72), (0, -WALL - 0.21, 0.5), "241710")
+m.box((0.38, 0.05, 0.62), (0, -WALL - 0.235, 0.45), "4a321c")
+for i in (-1, 0, 1):
+    m.box((0.02, 0.06, 0.62), (i * 0.11, -WALL - 0.24, 0.45), IRON)
+m.box((0.7, 0.34, 0.07), (0, -WALL - 0.36, 0.17), STONE)
 for sx in (-1, 1):
-    m.box((0.2, 0.02, 0.5), (sx * 0.42, -0.665, 0.72), "d9b23c")
+    m.box((0.2, 0.02, 0.56), (sx * 0.32, -WALL - 0.23, 1.02), "d9b23c")
+# Inner tower.
+m.box((1.0, 1.0, 2.3), (0, 0.15, 1.3), TAN)
+m.box((1.16, 1.16, 0.1), (0, 0.15, 2.5), TAN_DARK)
+for sx in (-2, -1, 0, 1, 2):
+    for sy in (-2, -1, 0, 1, 2):
+        if max(abs(sx), abs(sy)) == 2 and (sx + sy) % 2 == 0:
+            m.box((0.18, 0.18, 0.18), (sx * 0.245, 0.15 + sy * 0.245, 2.64), TAN)
+m.roof(0.42, 0.75, 2.55, ROOF, at=(0, 0.15))
+for (x, y, wide) in ((0, -0.355, True), (0, 0.655, True), (-0.505, 0.15, False), (0.505, 0.15, False)):
+    for z in (1.5, 2.1):
+        m.box((0.12 if wide else 0.02, 0.02 if wide else 0.12, 0.3), (x, y, z), "1a1410")
+m.cone(0.03, 0.03, 0.8, (0, 0.15, 3.7), WOOD_DARK, seg=5)
+m.box((0.5, 0.02, 0.3), (0.26, 0.15, 3.92), "d9b23c")
+# Yard: a well, barrels, a cart of supplies.
+m.cone(0.14, 0.14, 0.16, (-0.7, -0.55, 0.24), STONE, seg=8)
+m.cone(0.1, 0.1, 0.02, (-0.7, -0.55, 0.33), "2a3a4a", seg=8)
+for (x, y) in ((0.7, -0.6), (0.82, -0.48), (0.72, -0.4)):
+    m.cone(0.07, 0.07, 0.2, (x, y, 0.26), WOOD_DARK, seg=8)
 add(m)
 
 

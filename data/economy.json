@@ -4,6 +4,7 @@
 	"hungry_speed": 0.5,
 	"tax_per_worker_per_minute": 6.0,
 	"repair_lockout_seconds": 4.0,
+	"gate_clearance_cells": 3,
 	"trade": {
 		"lot": 50,
 		"buy": {

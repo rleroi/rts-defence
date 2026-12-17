@@ -138,3 +138,31 @@ func test_edge_scrolling_direction() -> void:
 	check_eq(CameraRig.edge_pan(Vector2(1599.0, 899.0), size), Vector3(1.0, 0.0, 1.0), "bottom right corner pans both ways")
 	check_eq(CameraRig.edge_pan(Vector2(800.0, 0.0), size), Vector3(0.0, 0.0, -1.0), "top edge pans up")
 	done()
+
+
+## Behind every gate the pass runs to the rim of the map, and nothing can be
+## built or mounted beside a gate: no rock at the enemy's back, no trap in its face.
+func test_gates_are_open_passes_with_nothing_built_beside_them() -> void:
+	for entry: Dictionary in Session.levels():
+		var level := LevelLoader.load_level(entry.file)
+		var sim := Simulation.new(level, Data.load_json("res://data/structures.json"), Data.load_json("res://data/enemies.json"), 1, Data.load_json("res://data/economy.json"))
+		var grid: Grid = sim.grid
+		for gate in sim.gates:
+			var reaches_rim := false
+			for spawn: Vector2i in gate:
+				for offset in Grid.NEIGHBORS:
+					var behind: Vector2i = spawn + offset
+					if grid.in_bounds(behind) and grid.get_terrain(behind) == Grid.Terrain.PASS:
+						while grid.in_bounds(behind + offset):
+							behind += offset
+							check_eq(grid.get_terrain(behind), Grid.Terrain.PASS, "%s: pass runs on to the rim at %s" % [entry.id, str(behind)])
+						reaches_rim = true
+			check(reaches_rim, "%s: a gate has a pass behind it" % entry.id)
+			for spawn: Vector2i in gate:
+				for dy in range(-3, 4):
+					for dx in range(-3, 4):
+						var near: Vector2i = spawn + Vector2i(dx, dy)
+						for type_id in ["arrow_slits", "archer_post", "barricade"]:
+							if sim.spot_error(near, sim.structure_defs[type_id]) == "":
+								check(false, "%s: %s can be built at %s beside a gate" % [entry.id, type_id, str(near)])
+	done()

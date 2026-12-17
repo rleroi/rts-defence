@@ -13,7 +13,8 @@ signal terrain_changed(cell: Vector2i)
 ## Structures were placed or removed.
 signal changed
 
-enum Terrain { FLOOR, ROCK, WATER, PIT, SPAWN, KEEP, RESOURCE_WOOD, RESOURCE_STONE, TREE, RESOURCE_IRON }
+## PASS: the mountain pass behind a spawn gate, out to the rim of the map. Nobody walks or builds there, and it is not rock, so nothing can be mounted over a gate.
+enum Terrain { FLOOR, ROCK, WATER, PIT, SPAWN, KEEP, RESOURCE_WOOD, RESOURCE_STONE, TREE, RESOURCE_IRON, PASS }
 
 const NEIGHBORS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 const DIAGONALS: Array[Vector2i] = [Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1)]
@@ -23,6 +24,10 @@ var width: int
 var height: int
 var spawns: Array[Vector2i] = []
 var keep := INVALID_CELL
+## The stronghold covers its cell and this many cells around it each way
+## (level header keep_size 3 -> 1). Nothing is built there; an enemy that
+## steps onto any of it has reached the Keep.
+var keep_reach := 0
 ## Vector2i -> { "type": String, "def": Dictionary, "level": int, "hp": float, "max_hp": float }
 ## def is the definition at the structure's level (upgrades already applied).
 var structures: Dictionary = {}
@@ -78,7 +83,11 @@ func is_walkable(cell: Vector2i) -> bool:
 	if not in_bounds(cell):
 		return false
 	var terrain := get_terrain(cell)
-	return terrain != Terrain.ROCK and terrain != Terrain.WATER and terrain != Terrain.PIT and terrain != Terrain.TREE
+	return terrain != Terrain.ROCK and terrain != Terrain.WATER and terrain != Terrain.PIT and terrain != Terrain.TREE and terrain != Terrain.PASS
+
+
+func in_keep(cell: Vector2i) -> bool:
+	return keep != INVALID_CELL and maxi(absi(cell.x - keep.x), absi(cell.y - keep.y)) <= keep_reach
 
 
 ## The cell a structure is stored under, given any cell it covers (or the cell itself).
@@ -136,6 +145,8 @@ func place_error(cell: Vector2i, def: Dictionary) -> String:
 func _cell_error(cell: Vector2i, def: Dictionary) -> String:
 	if not in_bounds(cell):
 		return "Outside the map"
+	if in_keep(cell):
+		return "Cannot build on the Keep"
 	if parts.has(cell):
 		return "Cell already occupied"
 	if structures.has(cell):
@@ -164,7 +175,7 @@ func _cell_error(cell: Vector2i, def: Dictionary) -> String:
 			return "Cannot build on water"
 		Terrain.PIT:
 			return "Cannot build over a pit"
-		Terrain.SPAWN:
+		Terrain.SPAWN, Terrain.PASS:
 			return "Cannot build on a spawn gate"
 		Terrain.TREE:
 			return "Trees in the way"

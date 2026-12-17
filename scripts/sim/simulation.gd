@@ -220,16 +220,34 @@ func place_error(cell: Vector2i, type_id: String) -> String:
 		return "Unknown structure"
 	if not can_build(type_id):
 		return "Not available in this level"
-	var error := grid.place_error(cell, structure_defs[type_id])
+	var error := spot_error(cell, structure_defs[type_id])
 	if error != "":
 		return error
 	if structure_defs[type_id].get("blocks_path", false):
-		for enemy in enemies:
-			if not enemy.flying and _distance_to_cell(enemy.pos, cell) < enemy.radius:
-				return "Enemies in the way"
+		for covered in Grid.cells_of(cell, structure_defs[type_id]):
+			for enemy in enemies:
+				if not enemy.flying and _distance_to_cell(enemy.pos, covered) < enemy.radius:
+					return "Enemies in the way"
 	var missing := missing_resource(cost_of(type_id))
 	if missing != "":
 		return "Not enough %s" % missing
+	return ""
+
+
+## Whether the ground takes this structure here, money and enemies aside: the
+## grid's own rules, and nothing within "gate_clearance_cells" of a spawn gate
+## (on rock or not), so nobody is cut down the moment they come out of the pass.
+func spot_error(cell: Vector2i, def: Dictionary) -> String:
+	var error := grid.place_error(cell, def)
+	if error != "":
+		return error
+	var clearance := int(rules.get("gate_clearance_cells", 0))
+	if clearance > 0:
+		for covered in Grid.cells_of(cell, def):
+			for gate in gates:
+				for spawn: Vector2i in gate:
+					if maxi(absi(covered.x - spawn.x), absi(covered.y - spawn.y)) <= clearance:
+						return "Too close to a spawn gate"
 	return ""
 
 
@@ -928,7 +946,7 @@ func _step_enemy(enemy: Enemy, delta: float) -> bool:
 	enemy.attacking = false
 	enemy.previous_pos = enemy.pos
 	var cell := enemy.occupied_cell()
-	if cell == grid.keep or enemy.pos.distance_to(Vector2(grid.keep) + Vector2(0.5, 0.5)) <= KEEP_REACH:
+	if grid.in_keep(cell) or enemy.pos.distance_to(Vector2(grid.keep) + Vector2(0.5, 0.5)) <= KEEP_REACH:
 		keep_health = maxi(keep_health - int(enemy.def.get("keep_damage", 1)), 0)
 		wave_report.keep_lost += int(enemy.def.get("keep_damage", 1))
 		wave_report.leaks[enemy.type_id] = int(wave_report.leaks.get(enemy.type_id, 0)) + 1
