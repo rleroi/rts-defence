@@ -49,7 +49,7 @@ const RESOURCE_COLORS := {"gold": Color("ffd24a"), "wood": Color("b5803c"), "sto
 const KEEP_FULL := Color("4fd65a")
 const KEEP_LOW := Color("e0392b")
 ## Where the trough sits inside the health bar frame art, as shares of its size.
-const KEEP_TROUGH := Rect2(0.125, 0.25, 0.75, 0.5)
+const KEEP_TROUGH := Rect2(0.175, 0.3, 0.69, 0.4)
 const KEEP_ART_WIDTH := 210.0
 
 var active_group := ""
@@ -201,12 +201,14 @@ func _init() -> void:
 	corner.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	corner.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	add_child(corner)
-	_info_panel = PanelContainer.new()
-	_info_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_info_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
-	_info_panel.add_theme_stylebox_override("panel", UiSkin.panel_style())
-	_info_panel.visible = false
-	corner.add_child(_info_panel)
+	var tooltip_art := Icons.frame("tooltip")
+	if tooltip_art != null:
+		_info_panel = PanelContainer.new()
+		_info_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_info_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
+		_info_panel.add_theme_stylebox_override("panel", _texture_style(tooltip_art, 8, 10, 0, Color.WHITE))
+		_info_panel.visible = false
+		corner.add_child(_info_panel)
 	var info_box := VBoxContainer.new()
 	info_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info_box.add_theme_constant_override("separation", 8)
@@ -291,8 +293,8 @@ func _build_centre() -> void:
 	_wave_value = _big_value(wave)
 	var keep := _boxed(row, 190.0)
 	_small_title(keep, "Keep health")
-	var frame_art := Icons.frame("keep_frame")
-	var fill_art := Icons.frame("keep_fill")
+	var frame_art := Icons.frame("health_frame")
+	var fill_art := Icons.frame("health_fill")
 	if frame_art != null and fill_art != null:
 		var art := TextureRect.new()
 		art.texture = frame_art
@@ -318,12 +320,10 @@ func _build_centre() -> void:
 	_keep_bar = ProgressBar.new()
 	_keep_bar.visible = _keep_art_fill == null
 	_keep_bar.show_percentage = false
-	_keep_bar.custom_minimum_size = Vector2(170.0, 24.0)
+	_keep_bar.custom_minimum_size = Vector2(150.0, 24.0)
 	_keep_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var back := StyleBoxFlat.new()
 	back.bg_color = Color(0.0, 0.0, 0.0, 0.6)
-	back.border_color = UiSkin.BRONZE
-	back.set_border_width_all(2)
 	back.set_corner_radius_all(4)
 	_keep_fill = StyleBoxFlat.new()
 	_keep_fill.bg_color = KEEP_FULL
@@ -381,8 +381,7 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 		_keep_art_fill.anchor_right = KEEP_TROUGH.position.x + KEEP_TROUGH.size.x * share
 		_keep_art_fill.offset_right = 0.0
 		_keep_art_fill.visible = share > 0.0
-		# The strip is red; a healthy Keep shows it turned green.
-		_keep_art_fill.modulate = Color(1.0, 0.75, 0.7) if share < 0.34 else Color(0.45, 1.6, 0.5)
+		_keep_art_fill.modulate = Color(1.0, 0.35, 0.3) if share < 0.34 else Color.WHITE
 	_keep_value.text = "%d / %d" % [simulation.keep_health, simulation.max_keep_health]
 
 	var lines: Array[String] = []
@@ -537,7 +536,7 @@ func set_build_menu(structure_defs: Dictionary) -> void:
 			rows.add_child(row)
 			_group_rows[group_name] = row
 			_group_types[group_name] = []
-			var tab := _menu_button(group_name.to_upper(), tab_group, 17)
+			var tab := _menu_button(group_name, tab_group, 18)
 			tab.custom_minimum_size = Vector2(150.0, 44.0)
 			tab.icon = Icons.find("tab_%s" % group_name.to_lower())
 			tab.expand_icon = true
@@ -551,7 +550,7 @@ func set_build_menu(structure_defs: Dictionary) -> void:
 		_type_group[type_id] = group_name
 		var number: int = _group_types[group_name].size()
 		var card := _menu_button("", type_group, 14)
-		card.custom_minimum_size = Vector2(118.0, 152.0)
+		card.custom_minimum_size = Vector2(122.0, 158.0)
 		card.pressed.connect(func(): structure_selected.emit(type_id))
 		card.tooltip_text = _tooltip(def)
 		_fill_card(card, number, type_id, def)
@@ -662,12 +661,30 @@ func _menu_button(text: String, group: ButtonGroup, font_size: int) -> Button:
 	button.button_group = group
 	button.focus_mode = Control.FOCUS_NONE
 	button.add_theme_font_size_override("font_size", font_size)
-	UiSkin.style_toggle(button)
+	var plain := Icons.frame("button")
+	var selected := Icons.frame("button_selected")
+	if plain != null and selected != null:
+		button.add_theme_stylebox_override("normal", _texture_style(plain, 16, 6, 0, Color(0.8, 0.8, 0.8)))
+		button.add_theme_stylebox_override("hover", _texture_style(plain, 16, 6, 0, Color(1.25, 1.25, 1.25)))
+		for state in ["pressed", "hover_pressed"]:
+			button.add_theme_stylebox_override(state, _texture_style(selected, 20, 6, 4, Color.WHITE))
+		return button
+	var chosen := StyleBoxFlat.new()
+	chosen.bg_color = Color(ACCENT_COLOR, 0.35)
+	chosen.border_color = ACCENT_COLOR
+	chosen.set_border_width_all(2)
+	chosen.set_corner_radius_all(5)
+	chosen.set_content_margin_all(6)
+	button.add_theme_stylebox_override("pressed", chosen)
 	return button
 
 
 func _style_button(button: Button) -> void:
 	UiSkin.style_button(button)
+
+
+func _texture_style(texture: Texture2D, slice: int, content: int, grow: int, tint: Color) -> StyleBoxTexture:
+	return UiSkin.texture_style(texture, slice, content, grow, tint)
 
 
 ## A button that reports itself through menu_action.
@@ -835,18 +852,19 @@ func add_minimap(simulation: Simulation, camera_rig: Node3D) -> void:
 	minimap.setup(simulation, camera_rig)
 	minimap.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, int(MARGIN))
 	minimap.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	# A bronze rim around the map; the middle stays clear.
-	var border := Panel.new()
-	border.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var rim := UiSkin.flat_style(Color(0, 0, 0, 0), UiSkin.BRONZE, 0)
-	rim.set_border_width_all(3)
-	border.add_theme_stylebox_override("panel", rim)
-	border.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	border.offset_left = -3.0
-	border.offset_top = -3.0
-	border.offset_right = 3.0
-	border.offset_bottom = 3.0
-	minimap.add_child(border)
+	var art := Icons.frame("minimap_wide")
+	if art != null:
+		var border := NinePatchRect.new()
+		border.texture = art
+		border.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			border.set_patch_margin(side, 24)
+		border.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		border.offset_left = -9.0
+		border.offset_top = -9.0
+		border.offset_right = 9.0
+		border.offset_bottom = 9.0
+		minimap.add_child(border)
 
 
 ## Market buttons, on the right under the minimap: buy and sell one lot per click.
@@ -923,8 +941,7 @@ func _small_title(parent: Control, text: String) -> Label:
 	var label := _make_label(13, parent)
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.uppercase = true
-	label.add_theme_color_override("font_color", UiSkin.SAND)
+	label.add_theme_color_override("font_color", DIM_TEXT)
 	label.add_theme_constant_override("outline_size", 0)
 	return label
 

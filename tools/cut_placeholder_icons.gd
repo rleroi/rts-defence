@@ -32,10 +32,8 @@ const FRAMES := {
 	"banner": ["c", 660, 580, 870, 832, 0.5], "minimap": ["c", 875, 570, 1125, 832, 0.5],
 	"wide": ["e", 25, 25, 662, 198, 0.25], "wide_hover": ["e", 25, 215, 662, 390, 0.25], "wide_pressed": ["e", 25, 408, 662, 580, 0.25],
 	"minimap_wide": ["e", 680, 25, 990, 262, 0.5], "tooltip": ["e", 1000, 240, 1318, 440, 0.3],
-	# Sheet i: the slate and bronze frames of the present HUD.
-	"slate_panel": ["i", 340, 196, 558, 414, 0.6], "slate_card": ["i", 568, 198, 782, 412, 0.6],
-	"slate_card_selected": ["i", 786, 186, 1014, 424, 0.6], "parchment": ["i", 10, 460, 328, 698, 0.6],
-	"keep_frame": ["i", 370, 490, 980, 596, 0.5], "keep_fill": ["i", 450, 608, 902, 662, 0.5],
+	# Sheet i: the parchment under the wave list. Its slate frames were tried and dropped.
+	"parchment": ["i", 10, 460, 328, 698, 0.6],
 }
 ## Icons from sheets with real transparency: [sheet, left, top, right, bottom, scale]. Trimmed like frames.
 ## These replace same-named cuts from the grey sheets.
