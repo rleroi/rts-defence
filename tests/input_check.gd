@@ -295,10 +295,24 @@ func _process(_delta: float) -> bool:
 			_check(not _main._hud.pause_menu_shown(), "Resume closes it")
 			_check(sim.clock > _clock_before, "and time runs again")
 			_check(not _main._hud._result_buttons.visible, "no end-of-level buttons during play")
+			# A tower held over a stone wall shows where it will stand and how far it reaches.
+			sim.stock["stone"] += 100
+			sim.stock["gold"] += 500
+			sim.stock["wood"] += 500
+			sim.stock["iron"] += 100
+			sim.try_place(Vector2i(84, 55), "stone_wall")
+			_main._select("ballista")
+			_move(Vector2i(80, 55))
+		185:
+			_move(Vector2i(84, 55))
+		187:
+			_check(_main._range_preview.multimesh.instance_count > 20, "ballista held over a wall shows its reach: %d cells" % _main._range_preview.multimesh.instance_count)
+			_check(_main._ghost.visible and _main._ghost.position.y > 0.5, "and its ghost stands on the wall, at height %.2f" % _main._ghost.position.y)
+			_main._select("")
 			sim.keep_health = 0
 			sim.phase = Simulation.Phase.LOST
 			sim.state_changed.emit()
-		188:
+		190:
 			_check(_main._hud._result_buttons.visible and not _main._hud._next_button.visible, "defeat shows Retry and Menu, not Next level")
 			_check(FileAccess.file_exists(Session.progress_path) == false, "a defeat saves no progress")
 			print("%d failed" % _failures)

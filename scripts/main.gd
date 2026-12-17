@@ -518,6 +518,11 @@ func _update_cursor(cell: Vector2i) -> void:
 		_ghost.mesh = model
 		_ghost_material.albedo_color = GHOST_OK if ok else GHOST_BAD
 		var base := GridView.ROCK_HEIGHT if grid.get_terrain(cell) == Grid.Terrain.ROCK else 0.0
+		var under = grid.structure_at(cell)
+		if under != null:
+			# Mounting: the ghost stands on the wall, as the real thing will.
+			var wall := Models.find(under.type)
+			base += (wall.get_aabb().end.y - GridView.MOUNT_SINK) if wall != null else float(under.def.get("height", 1.0))
 		_ghost.position = Grid.cell_to_world(cell) + Vector3(0.0, base, 0.0)
 	var lift := GridView.ROCK_HEIGHT if grid.get_terrain(cell) == Grid.Terrain.ROCK else 0.0
 	_cursor.position = Grid.cell_to_world(cell) + Vector3(0.0, lift + 0.08, 0.0)
@@ -527,6 +532,9 @@ func _update_cursor(cell: Vector2i) -> void:
 		# A selected structure keeps its reach on show wherever the pointer goes.
 		var shown := _selected if _selected != Grid.INVALID_CELL and grid.structure_at(_selected) != null else cell
 		var existing = grid.structure_at(shown)
+		# About to go on top of the wall under the pointer: show the reach it will have there.
+		if selected_type != "" and shown == cell and grid.can_mount(cell, structure_defs.get(selected_type, {})):
+			existing = null
 		var type_id: String = existing.type if existing != null else selected_type
 		var can_show: bool = existing != null or selected_type != "" and grid.place_error(shown, structure_defs.get(type_id, {})) == ""
 		var no_cells: Array[Vector2i] = []
