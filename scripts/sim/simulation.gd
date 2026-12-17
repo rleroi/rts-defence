@@ -350,10 +350,14 @@ func def_at_level(type_id: String, level: int) -> Dictionary:
 
 ## The definition as it works on top of a wall: "mount": { "on", "range_bonus" }.
 static func _mounted(def: Dictionary) -> Dictionary:
-	var bonus := float(def.get("mount", {}).get("range_bonus", 0.0))
-	if bonus == 0.0 or not def.has("attack"):
-		return def
-	return _merged(def, {"attack": {"range": float(def.attack.get("range", 1.0)) + bonus}})
+	var mount: Dictionary = def.get("mount", {})
+	# "set" is merged over the definition while mounted, as upgrades are: a wall
+	# trap set into a wall has to go on blocking the way like the wall did.
+	var result: Dictionary = _merged(def, mount["set"]) if mount.has("set") else def
+	var bonus := float(mount.get("range_bonus", 0.0))
+	if bonus == 0.0 or not result.has("attack"):
+		return result
+	return _merged(result, {"attack": {"range": float(result.attack.get("range", 1.0)) + bonus}})
 
 
 static func _merged(base: Dictionary, overrides: Dictionary) -> Dictionary:

@@ -37,7 +37,7 @@
 		"width": 1.0,
 		"height": 1.0,
 		"group": "Walls",
-		"description": "Tough block. Sealed-in enemies prefer to break something weaker. Archer posts and ballistas can be built on top.",
+		"description": "Tough block. Sealed-in enemies prefer to break something weaker. Archer posts and ballistas can be built on top, arrow slits and maces set into it.",
 		"upgrades": [
 			{
 				"name": "Buttressed",
@@ -245,7 +245,7 @@
 		"width": 0.6,
 		"height": 0.3,
 		"group": "Traps",
-		"description": "Mounts on rock beside open ground. Shoots straight out in four directions.",
+		"description": "Mounts on rock beside open ground, or in one of your stone walls. Shoots straight out in four directions.",
 		"upgrades": [
 			{
 				"name": "Heavy bolts",
@@ -276,7 +276,13 @@
 		],
 		"combo": true,
 		"good_against": "Light enemies and flyers along a straight lane",
-		"poor_against": "Armoured enemies"
+		"poor_against": "Armoured enemies",
+		"mount": {
+			"on": "stone_wall",
+			"set": {
+				"blocks_path": true
+			}
+		}
 	},
 	"swing_log": {
 		"name": "Swinging mace",
@@ -297,7 +303,7 @@
 		"width": 0.5,
 		"height": 0.4,
 		"group": "Traps",
-		"description": "Mounts on rock beside open ground. A spiked ball on chains swings out and hits every walking enemy within reach at once.",
+		"description": "Mounts on rock beside open ground, or in one of your stone walls. A spiked ball on chains swings out and hits every walking enemy within reach at once.",
 		"upgrades": [
 			{
 				"name": "Heavier ball",
@@ -328,7 +334,13 @@
 		],
 		"combo": true,
 		"good_against": "Packed crowds",
-		"poor_against": "Flyers, single big enemies"
+		"poor_against": "Flyers, single big enemies",
+		"mount": {
+			"on": "stone_wall",
+			"set": {
+				"blocks_path": true
+			}
+		}
 	},
 	"archer_post": {
 		"name": "Archer post",

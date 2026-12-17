@@ -592,6 +592,23 @@ func test_snare_holds_but_not_the_immune() -> void:
 	done()
 
 
+func test_wall_trap_in_a_stone_wall() -> void:
+	var structures := MORE_STRUCTURES.duplicate(true)
+	structures.log["mount"] = {"on": "wall", "set": {"blocks_path": true}}
+	var level := {"grid": make_grid(["##########", "#S......K#", "#........#", "#........#", "##########"]), "gold": 100, "stone": 100, "wood": 100, "keep_health": 20, "wave_lines": ["grunt x1"]}
+	var sim := Simulation.new(level, structures, MORE_ENEMIES)
+	check_eq(sim.place_error(Vector2i(4, 2), "log"), "Must be mounted on rock", "not on open ground")
+	sim.try_place(Vector2i(4, 2), "wall")
+	check_eq(sim.try_place(Vector2i(4, 2), "log"), "", "but into a wall of the player's own")
+	var log: Dictionary = sim.grid.structure_at(Vector2i(4, 2))
+	check_eq(log.type, "log", "the cell holds the trap")
+	check(not sim.grid.is_walkable(Vector2i(4, 2)), "and still blocks the way as the wall did")
+	check(sim.covered_cells(Vector2i(4, 2), "log").has(Vector2i(4, 1)), "it reaches the ground beside it")
+	check(sim.try_sell(Vector2i(4, 2)), "selling the trap")
+	check_eq(sim.grid.structure_at(Vector2i(4, 2)).type, "wall", "leaves the wall")
+	done()
+
+
 func test_swing_log_hits_everyone_in_reach_at_once() -> void:
 	var sim := more_sim(["##########", "#S......K#", "#S.......#", "##########"], ["grunt x6 every 0.01"])
 	check_eq(sim.try_place(Vector2i(4, 0), "log"), "", "log mounts on rock")
