@@ -55,6 +55,22 @@ static func terrain(shader_name: String, parameters: Dictionary = {}) -> ShaderM
 	return material
 
 
+## A ground texture cut by tools/cut_placeholder_textures.gd, with mipmaps, or
+## null when there is none of that name.
+static func texture(texture_name: String) -> Texture2D:
+	var key := "texture:%s" % texture_name
+	if not _cache.has(key):
+		var path := "res://assets/placeholder/placeholder_texture_%s.png" % texture_name
+		var made: Texture2D = null
+		if FileAccess.file_exists(path):
+			var image := Image.new()
+			if image.load_png_from_buffer(FileAccess.get_file_as_bytes(path)) == OK:
+				image.generate_mipmaps()
+				made = ImageTexture.create_from_image(image)
+		_cache[key] = made
+	return _cache[key]
+
+
 static func _first_mesh(node: Node) -> Mesh:
 	if node is MeshInstance3D and node.mesh != null:
 		return node.mesh

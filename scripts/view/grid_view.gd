@@ -20,6 +20,8 @@ const TREE_HEIGHT := 1.5
 const ROCK_HEIGHT := 1.3
 ## A mounted tower sits this far down between the merlons of its wall.
 const MOUNT_SINK := 0.2
+## Under the trees the same grass, darker.
+const FOREST_TINT := Color(0.62, 0.68, 0.6)
 const GRASS_DARK := Color("34462a")
 const GRASS_LIGHT := Color("485a30")
 ## How dark the cell borders are drawn with a build tool in hand, and how fast they come and go.
@@ -68,9 +70,12 @@ func _build_terrain() -> void:
 			by_terrain[terrain].append(cell)
 
 	var grass := _ground(GRASS_DARK, GRASS_LIGHT)
+	_paint(grass, Color.WHITE)
 	_add_ground(by_terrain.get(Grid.Terrain.FLOOR, []), grass)
 	# Trees stand on darker forest floor, which shows once they are felled.
-	_add_ground(by_terrain.get(Grid.Terrain.TREE, []), _ground(Color("3f4a30"), Color("4d4a2e")))
+	var forest_floor := _ground(Color("3f4a30"), Color("4d4a2e"))
+	_paint(forest_floor, FOREST_TINT)
+	_add_ground(by_terrain.get(Grid.Terrain.TREE, []), forest_floor)
 	_add_trees(by_terrain.get(Grid.Terrain.TREE, []))
 	_add_ground(by_terrain.get(Grid.Terrain.SPAWN, []), _ground(SPAWN_COLOR, SPAWN_COLOR.darkened(0.3), 2.0))
 	_add_ground(by_terrain.get(Grid.Terrain.KEEP, []), _ground(KEEP_COLOR.darkened(0.2), KEEP_COLOR.darkened(0.4), 2.0))
@@ -78,6 +83,10 @@ func _build_terrain() -> void:
 	_add_ground(by_terrain.get(Grid.Terrain.RESOURCE_STONE, []), _ground(STONE_COLOR.darkened(0.25), STONE_COLOR.darkened(0.45), 1.5))
 	_add_ground(by_terrain.get(Grid.Terrain.RESOURCE_IRON, []), _ground(IRON_COLOR.darkened(0.35), Color("5a4c44"), 1.5))
 	var rock := Models.terrain("rock")
+	if rock != null and Models.texture("rock") != null and Models.texture("cliff") != null:
+		rock.set_shader_parameter("textured", true)
+		rock.set_shader_parameter("top_texture", Models.texture("rock"))
+		rock.set_shader_parameter("side_texture", Models.texture("cliff"))
 	# Rock: blocks along the edges, where the sides show; only a top face inside the mass.
 	var rock_material: Material = rock if rock != null else _flat(ROCK_COLOR)
 	var edge: Array = []
@@ -112,6 +121,15 @@ func _flat(color: Color) -> StandardMaterial3D:
 
 
 ## Patchy ground in two colours; plain colour when the shader is missing.
+## Gives a ground material the painted grass and earth, if the game has them.
+func _paint(material: Material, tint: Color) -> void:
+	if material is ShaderMaterial and Models.texture("grass") != null and Models.texture("dirt") != null:
+		material.set_shader_parameter("textured", true)
+		material.set_shader_parameter("grass_texture", Models.texture("grass"))
+		material.set_shader_parameter("earth_texture", Models.texture("dirt"))
+		material.set_shader_parameter("tint", tint)
+
+
 func _ground(color_a: Color, color_b: Color, patch_size: float = 7.0) -> Material:
 	var material := Models.terrain("ground", {"color_a": color_a, "color_b": color_b, "patch_size": patch_size, "grid_lines": 0.0})
 	if material == null:
