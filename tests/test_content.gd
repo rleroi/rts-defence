@@ -602,7 +602,7 @@ func test_wall_trap_in_a_stone_wall() -> void:
 	check_eq(sim.try_place(Vector2i(4, 2), "log"), "", "but into a wall of the player's own")
 	var log: Dictionary = sim.grid.structure_at(Vector2i(4, 2))
 	check_eq(log.type, "log", "the cell holds the trap")
-	check(not sim.grid.is_walkable(Vector2i(4, 2)), "and still blocks the way as the wall did")
+	check(sim.grid.blocker_at(Vector2i(4, 2)) != null, "and still blocks the way as the wall did")
 	check(sim.covered_cells(Vector2i(4, 2), "log").has(Vector2i(4, 1)), "it reaches the ground beside it")
 	check(sim.try_sell(Vector2i(4, 2)), "selling the trap")
 	check_eq(sim.grid.structure_at(Vector2i(4, 2)).type, "wall", "leaves the wall")
