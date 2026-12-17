@@ -21,6 +21,17 @@ const INK_ALERT := Color("a3271a")
 const DIM_TEXT := Color("9aa3ad")
 
 
+## Nine-slice style from frame art. `grow` lets a glow spill outside the control.
+static func texture_style(texture: Texture2D, slice: int, content: int, grow: int, tint: Color = Color.WHITE) -> StyleBoxTexture:
+	var style := StyleBoxTexture.new()
+	style.texture = texture
+	style.set_texture_margin_all(slice)
+	style.set_content_margin_all(content)
+	style.set_expand_margin_all(grow)
+	style.modulate_color = tint
+	return style
+
+
 ## Slate panel with a thin bronze edge; `glow` adds a soft halo outside it.
 static func flat_style(fill: Color, border: Color, content: int = 8, glow: Color = Color(0, 0, 0, 0)) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
@@ -35,22 +46,36 @@ static func flat_style(fill: Color, border: Color, content: int = 8, glow: Color
 	return style
 
 
-static func panel_style() -> StyleBoxFlat:
-	return flat_style(SLATE, BRONZE, 10)
+## Frame art (placeholder_frame_slate_*, parchment) is used where it exists;
+## the flat styles are the fallback and the look of plain buttons.
+static func panel_style() -> StyleBox:
+	var art := Icons.frame("slate_panel")
+	return texture_style(art, 16, 12, 0) if art != null else flat_style(SLATE, BRONZE, 10)
 
 
 ## Old paper, for the wave list. Text on it wants INK, not white.
-static func parchment_style() -> StyleBoxFlat:
-	return flat_style(PARCHMENT, BRONZE_DARK, 10)
+static func parchment_style() -> StyleBox:
+	var art := Icons.frame("parchment")
+	return texture_style(art, 24, 14, 0) if art != null else flat_style(PARCHMENT, BRONZE_DARK, 10)
 
 
 ## A button that toggles (tabs, build cards): lit with a cyan rim when chosen.
 static func style_toggle(button: Button) -> void:
-	button.add_theme_stylebox_override("normal", flat_style(SLATE_LIGHT, BRONZE_DARK, 6))
-	button.add_theme_stylebox_override("hover", flat_style(SLATE_LIGHT.lightened(0.08), BRONZE, 6))
-	button.add_theme_stylebox_override("disabled", flat_style(SLATE, BRONZE_DARK, 6))
-	for state in ["pressed", "hover_pressed"]:
-		button.add_theme_stylebox_override(state, flat_style(SLATE_LIT, CYAN, 6, Color(CYAN, 0.45)))
+	var card := Icons.frame("slate_card")
+	var lit := Icons.frame("slate_card_selected")
+	if card != null and lit != null:
+		button.add_theme_stylebox_override("normal", texture_style(card, 14, 6, 0, Color(0.88, 0.88, 0.88)))
+		button.add_theme_stylebox_override("hover", texture_style(card, 14, 6, 0, Color(1.2, 1.2, 1.2)))
+		button.add_theme_stylebox_override("disabled", texture_style(card, 14, 6, 0, Color(0.5, 0.5, 0.5)))
+		for state in ["pressed", "hover_pressed"]:
+			# The lit frame carries its glow in a rim that hangs outside the button.
+			button.add_theme_stylebox_override(state, texture_style(lit, 20, 6, 6))
+	else:
+		button.add_theme_stylebox_override("normal", flat_style(SLATE_LIGHT, BRONZE_DARK, 6))
+		button.add_theme_stylebox_override("hover", flat_style(SLATE_LIGHT.lightened(0.08), BRONZE, 6))
+		button.add_theme_stylebox_override("disabled", flat_style(SLATE, BRONZE_DARK, 6))
+		for state in ["pressed", "hover_pressed"]:
+			button.add_theme_stylebox_override(state, flat_style(SLATE_LIT, CYAN, 6, Color(CYAN, 0.45)))
 	button.add_theme_color_override("font_color", SAND)
 	button.add_theme_color_override("font_hover_color", Color.WHITE)
 	button.add_theme_color_override("font_pressed_color", Color.WHITE)

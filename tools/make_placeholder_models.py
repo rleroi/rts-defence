@@ -597,7 +597,8 @@ for badge in BADGES:
 
 # ---- HUD icons of structures that have no drawn icon: the model from above ----
 
-TILES = ["blade_wheel", "trapdoor"]
+# None at present: sheet i has drawn icons for every structure.
+TILES = []
 TILE_SIZE = 128
 
 

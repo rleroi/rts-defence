@@ -32,15 +32,24 @@ const FRAMES := {
 	"banner": ["c", 660, 580, 870, 832, 0.5], "minimap": ["c", 875, 570, 1125, 832, 0.5],
 	"wide": ["e", 25, 25, 662, 198, 0.25], "wide_hover": ["e", 25, 215, 662, 390, 0.25], "wide_pressed": ["e", 25, 408, 662, 580, 0.25],
 	"minimap_wide": ["e", 680, 25, 990, 262, 0.5], "tooltip": ["e", 1000, 240, 1318, 440, 0.3],
+	# Sheet i: the slate and bronze frames of the present HUD.
+	"slate_panel": ["i", 340, 196, 558, 414, 0.6], "slate_card": ["i", 568, 198, 782, 412, 0.6],
+	"slate_card_selected": ["i", 786, 186, 1014, 424, 0.6], "parchment": ["i", 10, 460, 328, 698, 0.6],
+	"keep_frame": ["i", 370, 490, 980, 596, 0.5], "keep_fill": ["i", 450, 608, 902, 662, 0.5],
 }
 ## Icons from sheets with real transparency: [sheet, left, top, right, bottom, scale]. Trimmed like frames.
 ## These replace same-named cuts from the grey sheets.
 const CLEAR_ICONS := {
 	"tar_pit": ["f", 0, 0, 224, 250, 0.5],
 	"snare": ["f", 224, 0, 448, 250, 0.5],
-	"iron_mine": ["f", 448, 0, 672, 250, 0.5],
-	"market": ["f", 672, 0, 896, 250, 0.5],
-	"woodcutter": ["f", 896, 0, 1120, 250, 0.5],
+	# Sheet i: one set of structure icons in the same hand, real transparency.
+	"blade_wheel": ["i", 2, 722, 144, 832, 0.5], "trapdoor": ["i", 146, 732, 294, 834, 0.5],
+	"barricade": ["i", 298, 716, 436, 846, 0.5], "stone_wall": ["i", 446, 708, 578, 848, 0.5],
+	"archer_post": ["i", 602, 704, 712, 852, 0.5], "ballista": ["i", 730, 712, 876, 848, 0.5],
+	"mortar": ["i", 880, 714, 1016, 848, 0.5],
+	"woodcutter": ["i", 10, 860, 170, 1010, 0.5], "quarry": ["i", 172, 860, 334, 1014, 0.5],
+	"iron_mine": ["i", 346, 860, 506, 1016, 0.5], "farm": ["i", 510, 866, 690, 1014, 0.5],
+	"house": ["i", 690, 858, 846, 1016, 0.5], "market": ["i", 858, 860, 1010, 1014, 0.5],
 	"arrow_slits": ["f", 1120, 0, 1344, 250, 0.5],
 	"enemy_grunt": ["f", 0, 250, 224, 500, 0.5],
 	"enemy_runner": ["f", 224, 250, 448, 500, 0.5],

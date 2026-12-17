@@ -49,7 +49,7 @@ const RESOURCE_COLORS := {"gold": Color("ffd24a"), "wood": Color("b5803c"), "sto
 const KEEP_FULL := Color("4fd65a")
 const KEEP_LOW := Color("e0392b")
 ## Where the trough sits inside the health bar frame art, as shares of its size.
-const KEEP_TROUGH := Rect2(0.175, 0.3, 0.69, 0.4)
+const KEEP_TROUGH := Rect2(0.125, 0.25, 0.75, 0.5)
 const KEEP_ART_WIDTH := 210.0
 
 var active_group := ""
@@ -291,6 +291,30 @@ func _build_centre() -> void:
 	_wave_value = _big_value(wave)
 	var keep := _boxed(row, 190.0)
 	_small_title(keep, "Keep health")
+	var frame_art := Icons.frame("keep_frame")
+	var fill_art := Icons.frame("keep_fill")
+	if frame_art != null and fill_art != null:
+		var art := TextureRect.new()
+		art.texture = frame_art
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_SCALE
+		art.custom_minimum_size = Vector2(KEEP_ART_WIDTH, KEEP_ART_WIDTH * frame_art.get_height() / frame_art.get_width())
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		keep.add_child(art)
+		_keep_art_fill = TextureRect.new()
+		_keep_art_fill.texture = fill_art
+		_keep_art_fill.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_keep_art_fill.stretch_mode = TextureRect.STRETCH_SCALE
+		_keep_art_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_keep_art_fill.anchor_left = KEEP_TROUGH.position.x
+		_keep_art_fill.anchor_top = KEEP_TROUGH.position.y
+		_keep_art_fill.anchor_bottom = KEEP_TROUGH.end.y
+		_keep_art_fill.anchor_right = KEEP_TROUGH.end.x
+		art.add_child(_keep_art_fill)
+		_keep_value = _make_label(14, art)
+		_keep_value.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_keep_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_keep_value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_keep_bar = ProgressBar.new()
 	_keep_bar.visible = _keep_art_fill == null
 	_keep_bar.show_percentage = false
@@ -357,7 +381,8 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 		_keep_art_fill.anchor_right = KEEP_TROUGH.position.x + KEEP_TROUGH.size.x * share
 		_keep_art_fill.offset_right = 0.0
 		_keep_art_fill.visible = share > 0.0
-		_keep_art_fill.modulate = Color(1.0, 0.35, 0.3) if share < 0.34 else Color.WHITE
+		# The strip is red; a healthy Keep shows it turned green.
+		_keep_art_fill.modulate = Color(1.0, 0.75, 0.7) if share < 0.34 else Color(0.45, 1.6, 0.5)
 	_keep_value.text = "%d / %d" % [simulation.keep_health, simulation.max_keep_health]
 
 	var lines: Array[String] = []
