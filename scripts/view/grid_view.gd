@@ -30,6 +30,7 @@ const MASK_REACH := 2
 const LARGE_FILL := 0.95
 const LARGE_RISE := 0.7
 const SITE_FILL := 0.9
+const FULL_SIZE_WIDTH := 1.3
 ## Roads worn along the enemy routes: half their width in cells.
 const ROAD_HALF_WIDTH := 1.1
 ## An instance put out of sight.
@@ -392,10 +393,11 @@ func _same_terrain(cell: Vector2i, terrain: int) -> bool:
 	return grid.in_bounds(cell) and grid.get_terrain(cell) == terrain
 
 
-## How a one-cell model is stretched for a structure that covers more cells.
-static func model_scale(def: Dictionary) -> Vector3:
+## How a model is stretched for a structure that covers more cells. Models
+## made at the full size already (wider than a cell and a bit) are left alone.
+static func model_scale(def: Dictionary, model: Mesh = null) -> Vector3:
 	var size := Grid.footprint(def)
-	if size == Vector2i.ONE:
+	if size == Vector2i.ONE or (model != null and model.get_aabb().size.x > FULL_SIZE_WIDTH):
 		return Vector3.ONE
 	return Vector3(size.x * LARGE_FILL, (size.x + size.y) * 0.5 * LARGE_RISE, size.y * LARGE_FILL)
 
@@ -559,7 +561,7 @@ func _on_structure_added(cell: Vector2i) -> void:
 	if model != null:
 		node.mesh = model
 		node.position = Grid.center_of(cell, def) + Vector3(0.0, base_y, 0.0)
-		node.scale = model_scale(def)
+		node.scale = model_scale(def, model)
 		top = model.get_aabb().end.y
 	else:
 		var material := StandardMaterial3D.new()

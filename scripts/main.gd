@@ -546,7 +546,7 @@ func _update_cursor(cell: Vector2i) -> void:
 			var wall := Models.find(under.type)
 			base += (wall.get_aabb().end.y - GridView.MOUNT_SINK) if wall != null else float(under.def.get("height", 1.0))
 		_ghost.position = Grid.center_of(cell, tool_def) + Vector3(0.0, base, 0.0)
-		_ghost.scale = GridView.model_scale(tool_def)
+		_ghost.scale = GridView.model_scale(tool_def, model)
 	var lift := GridView.ROCK_HEIGHT if grid.get_terrain(cell) == Grid.Terrain.ROCK else 0.0
 	_cursor.position = Grid.center_of(cell, outlined) + Vector3(0.0, lift + 0.08, 0.0)
 	_cursor.scale = Vector3(Grid.footprint(outlined).x, 1.0, Grid.footprint(outlined).y)

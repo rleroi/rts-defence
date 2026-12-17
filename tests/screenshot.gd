@@ -1,7 +1,7 @@
 extends SceneTree
 ## Dev tool: opens the game, builds a barricade line, optionally runs a wave,
 ## saves a screenshot, quits.
-## godot --path . --script tests/screenshot.gd -- /absolute/output.png [sealed] [traps] [economy] [models] [vacant] [enemies] [overview] [wave <number>]
+## godot --path . --script tests/screenshot.gd -- /absolute/output.png [sealed] [traps] [economy] [models] [sites] [vacant] [enemies] [overview] [wave <number>]
 ## or: -- /absolute/output.png menu            the start screen
 ## or: -- /absolute/output.png level <number>  that level as it starts
 
@@ -80,6 +80,20 @@ func _process(_delta: float) -> bool:
 			_main._select_cell(mounted)
 			_main._camera_rig.look_at_cell(_main.sim.grid.keep + Vector2i(0, 4))
 			_main._camera_rig.distance = 13.0
+			_main._camera_rig._apply()
+		if args.has("sites"):
+			# Stone sites close by with the quarry in hand (valid places lit), one quarry built; an iron site moved in beside them.
+			_main.sim.try_place(Vector2i(112, 72), "quarry")
+			for dy in 2:
+				for dx in 2:
+					_main.sim.grid.set_terrain(Vector2i(114 + dx, 68 + dy), 9)
+			_main.sim.try_place(Vector2i(114, 68), "iron_mine")
+			_main.sim.try_place(Vector2i(109, 74), "farm")
+			_main.sim.try_place(Vector2i(115, 73), "market")
+			_main.sim.try_place(Vector2i(112, 75), "house")
+			_main._select("quarry")
+			_main._camera_rig.look_at_cell(Vector2i(112, 73))
+			_main._camera_rig.distance = 11.0
 			_main._camera_rig._apply()
 		if args.has("cards"):
 			# The trap cards open, one picked: the build menu as the player sees it.
