@@ -53,6 +53,32 @@ const GRASS_LIGHT := Color("485a30")
 const GRID_LINES := 0.2
 const GRID_FADE_SECONDS := 0.2
 const ARM_NAME := "Arm"
+const PART_NAME := "Part"
+## Structures with a part that moves, from the models "<type>_base" and
+## "<type>_part" (tools/make_placeholder_models.py, moving()). pivot: where the
+## part sits in the model. kind:
+##   spin    turns without pause (speed in turns of a radian per second)
+##   aim     turns toward what it shoots at and kicks back (the part points along +Z)
+##   pop     lies "by" lower and jumps up when the trap goes off
+##   drop    falls "by" when the trap goes off, then comes back
+##   swing   swings about its pivot when it strikes
+##   thrust  grows sideways by "by" when it strikes
+##   launch  vanishes when it strikes and grows back
+const MOVING := {
+	"blade_wheel": {"kind": "spin", "speed": 7.0},
+	"ballista": {"kind": "aim", "pivot": Vector3(0.0, 0.55, 0.0), "kick": 0.12},
+	"mortar": {"kind": "aim", "pivot": Vector3(0.0, 0.34, 0.0), "kick": 0.08},
+	"spike_trap": {"kind": "pop", "by": 0.2},
+	"trapdoor": {"kind": "drop", "by": 0.3},
+	"swing_log": {"kind": "swing", "pivot": Vector3(0.3, 0.9, 0.0)},
+	"push_plate": {"kind": "thrust", "by": 0.7},
+	"boulder": {"kind": "launch", "pivot": Vector3(0.0, 0.44, 0.0)},
+}
+## How long a part takes to settle after it went off, how fast aiming parts turn.
+const MOVE_SECONDS := 0.9
+const AIM_TURN := 9.0
+const SWING_ANGLE := 1.1
+const SWING_SPEED := 9.0
 const HEALTH_FULL := Color("4fd65a")
 const HEALTH_LOW := Color("e0392b")
 
@@ -71,6 +97,7 @@ var _stump_index: Dictionary = {}  # cell -> instance in _stumps
 var _felled := 0
 var _scatter_index: Dictionary = {}  # cell -> [MultiMesh, instance]
 var _grid_tween: Tween
+var _moving: Dictionary = {}  # cell -> { part, kind, rule, left, yaw }
 
 ## `routes`: the enemy routes of the untouched level (sim.routes()), worn into the ground as roads.
 func setup(target_grid: Grid, routes: Array = []) -> void:
@@ -605,8 +632,19 @@ func _on_structure_added(cell: Vector2i) -> void:
 			below.position.y = base_height * 0.5
 		below.position.y -= base_y + base_height if model != null else base_y + base_height + height * 0.5
 		base_y += base_height
+	var part_model := Models.find(structure.type + "_part") if MOVING.has(structure.type) else null
+	var still_model := Models.find(structure.type + "_base") if part_model != null else null
 	if model != null:
-		node.mesh = model
+		node.mesh = still_model if still_model != null else model
+		if still_model != null:
+			var rule: Dictionary = MOVING[structure.type]
+			var part := MeshInstance3D.new()
+			part.name = PART_NAME
+			part.mesh = part_model
+			part.position = rule.get("pivot", Vector3.ZERO)
+			node.add_child(part)
+			_moving[cell] = {"part": part, "kind": rule.kind, "rule": rule, "left": 0.0, "yaw": 0.0}
+			_pose(_moving[cell])
 		node.position = Grid.center_of(cell, def) + Vector3(0.0, base_y, 0.0)
 		node.scale = model_scale(def, model)
 		top = model.get_aabb().end.y
@@ -672,8 +710,63 @@ func _on_structure_removed(cell: Vector2i) -> void:
 	if node != null:
 		node.queue_free()
 		_structure_nodes.erase(cell)
+	_moving.erase(cell)
 	for offset in Grid.NEIGHBORS:
 		_link(cell + offset)
+
+
+## The trap or tower at this cell went off: its moving part plays its move.
+func strike(cell: Vector2i) -> void:
+	var moving = _moving.get(grid.origin(cell))
+	if moving != null:
+		moving.left = MOVE_SECONDS
+
+
+## The tower at this cell shot at this point: its moving part turns there and kicks back.
+func aim(cell: Vector2i, at: Vector3) -> void:
+	var moving = _moving.get(grid.origin(cell))
+	if moving == null or moving.kind != "aim":
+		return
+	var from: Vector3 = moving.part.global_position
+	moving.yaw = atan2(at.x - from.x, at.z - from.z)
+	moving.left = MOVE_SECONDS
+
+
+func _process(delta: float) -> void:
+	for cell in _moving:
+		var moving: Dictionary = _moving[cell]
+		if moving.kind == "spin":
+			moving.part.rotate_y(float(moving.rule.speed) * delta)
+		elif moving.left > 0.0 or moving.kind == "aim":
+			moving.left = maxf(moving.left - delta, 0.0)
+			if moving.kind == "aim":
+				moving.part.rotation.y = lerp_angle(moving.part.rotation.y, moving.yaw, minf(1.0, AIM_TURN * delta))
+			_pose(moving)
+
+
+## Puts a moving part where it belongs "left" seconds before it is at rest again.
+func _pose(moving: Dictionary) -> void:
+	var part: MeshInstance3D = moving.part
+	var rule: Dictionary = moving.rule
+	var pivot: Vector3 = rule.get("pivot", Vector3.ZERO)
+	var left: float = moving.left / MOVE_SECONDS
+	# Out at once, held for a moment, then easing back.
+	var out := clampf(left * 2.5, 0.0, 1.0)
+	match moving.kind:
+		"aim":
+			var back := Vector3(sin(part.rotation.y), 0.0, cos(part.rotation.y)) * -float(rule.get("kick", 0.0)) * left * left
+			part.position = pivot + back
+		"pop":
+			part.position = pivot + Vector3(0.0, -float(rule.by) * (1.0 - out), 0.0)
+		"drop":
+			part.position = pivot + Vector3(0.0, -float(rule.by) * out, 0.0)
+			part.scale = Vector3(1.0 - 0.5 * out, 1.0, 1.0)
+		"swing":
+			part.rotation.x = sin((1.0 - left) * SWING_SPEED) * SWING_ANGLE * left
+		"thrust":
+			part.scale = Vector3(1.0 + float(rule.by) * out, 1.0, 1.0 + float(rule.by) * out)
+		"launch":
+			part.scale = Vector3.ONE * (1.0 - out)
 
 
 ## Structures marked "connects" (barricades) are drawn joined to neighbours of

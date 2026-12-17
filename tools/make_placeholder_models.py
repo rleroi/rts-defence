@@ -73,6 +73,8 @@ class Model:
         self.name = name
         self.mesh = bmesh.new()
         self.layer = self.mesh.loops.layers.float_color.new("Color")
+        # Shapes are laid down relative to this point: a moving part is exported with its pivot here.
+        self.origin = Vector((0.0, 0.0, 0.0))
 
     def _paint(self, verts, color):
         wanted = set(verts)
@@ -83,18 +85,18 @@ class Model:
                     loop[self.layer] = value
 
     def box(self, size, at, color, rot=(0, 0, 0)):
-        matrix = Matrix.Translation(at) @ Euler(rot).to_matrix().to_4x4() @ Matrix.Diagonal((size[0], size[1], size[2], 1.0))
+        matrix = Matrix.Translation(Vector(at) - self.origin) @ Euler(rot).to_matrix().to_4x4() @ Matrix.Diagonal((size[0], size[1], size[2], 1.0))
         made = bmesh.ops.create_cube(self.mesh, size=1.0, matrix=matrix)
         self._paint(made["verts"], color)
 
     def cone(self, radius_bottom, radius_top, depth, at, color, seg=8, rot=(0, 0, 0), spin=0.0):
-        matrix = Matrix.Translation(at) @ Euler(rot).to_matrix().to_4x4() @ Matrix.Rotation(spin, 4, 'Z')
+        matrix = Matrix.Translation(Vector(at) - self.origin) @ Euler(rot).to_matrix().to_4x4() @ Matrix.Rotation(spin, 4, 'Z')
         made = bmesh.ops.create_cone(self.mesh, cap_ends=True, cap_tris=False, segments=seg,
                 radius1=radius_bottom, radius2=radius_top, depth=depth, matrix=matrix)
         self._paint(made["verts"], color)
 
     def ball(self, radius, at, color, squash=(1.0, 1.0, 1.0)):
-        matrix = Matrix.Translation(at) @ Matrix.Diagonal((squash[0], squash[1], squash[2], 1.0))
+        matrix = Matrix.Translation(Vector(at) - self.origin) @ Matrix.Diagonal((squash[0], squash[1], squash[2], 1.0))
         made = bmesh.ops.create_icosphere(self.mesh, subdivisions=1, radius=radius, matrix=matrix)
         self._paint(made["verts"], color)
 
@@ -131,6 +133,24 @@ IRON, STEEL = "2e3036", "c8ccd4"
 PALE, PALE_SHADE, PALE_LIGHT = "b2b0a4", "908e84", "c6c4b8"
 ORE, ORE_LIGHT, SLAG = "b04a22", "d8703a", "3a2c28"
 exported = []
+
+
+def moving(name, base, part, pivot=(0.0, 0.0, 0.0)):
+    """A structure with a part that moves in game: exports the whole model as
+    <name> (cards, ghost, fallback), what stands still as <name>_base and the
+    moving part as <name>_part with its pivot at the origin. The view puts the
+    part back at the pivot (MOVING in scripts/view/grid_view.gd)."""
+    whole = Model(name)
+    base(whole)
+    part(whole)
+    add(whole)
+    still = Model(name + "_base")
+    base(still)
+    add(still)
+    mover = Model(name + "_part")
+    mover.origin = Vector(pivot)
+    part(mover)
+    add(mover)
 
 
 def add(model):
@@ -188,13 +208,22 @@ for side in (-1, 1):
             m.box((0.14, 0.24, 0.08), (side * 0.43, 0, 1.0), TAN)
 add(m)
 
-m = Model("spike_trap")
-m.box((0.92, 0.92, 0.05), (0, 0, 0.025), STONE_DARK)
-m.box((0.8, 0.8, 0.02), (0, 0, 0.06), IRON)
-for ix in range(3):
-    for iy in range(3):
-        m.cone(0.055, 0.0, 0.3, (-0.27 + ix * 0.27, -0.27 + iy * 0.27, 0.21), STEEL, seg=6)
-add(m)
+def spike_trap_base(m):
+    m.box((0.92, 0.92, 0.05), (0, 0, 0.025), STONE_DARK)
+    m.box((0.8, 0.8, 0.02), (0, 0, 0.06), IRON)
+    for ix in range(3):
+        for iy in range(3):
+            m.cone(0.07, 0.07, 0.012, (-0.27 + ix * 0.27, -0.27 + iy * 0.27, 0.072), "0c0c0e", seg=6)
+
+
+# The spikes shoot up when the trap goes off.
+def spike_trap_part(m):
+    for ix in range(3):
+        for iy in range(3):
+            m.cone(0.055, 0.0, 0.3, (-0.27 + ix * 0.27, -0.27 + iy * 0.27, 0.21), STEEL, seg=6)
+
+
+moving("spike_trap", spike_trap_base, spike_trap_part)
 
 m = Model("tar_pit")
 m.box((0.94, 0.94, 0.03), (0, 0, 0.015), "4a3a28")
@@ -230,55 +259,90 @@ m.roof(0.5, 0.2, 0.3, "6a3a26")
 add(m)
 
 # Swinging mace: a gallows on a rock block with a spiked ball on a chain.
-m = Model("swing_log")
-m.box((0.5, 0.5, 0.08), (-0.2, 0, 0.04), WOOD_DARK)
-m.box((0.12, 0.12, 0.95), (-0.3, 0, 0.5), WOOD)
-m.box((0.8, 0.1, 0.1), (0.02, 0, 0.95), WOOD)
-m.box((0.08, 0.08, 0.45), (-0.14, 0, 0.78), WOOD_DARK, rot=(0, math.radians(45), 0))
-m.cone(0.015, 0.015, 0.4, (0.3, 0, 0.7), IRON, seg=4)
-m.ball(0.17, (0.3, 0, 0.42), "7a7e88")
-for direction in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, -1)):
-    way = Vector(direction)
-    turn = Vector((0, 0, 1)).rotation_difference(way).to_euler()
-    m.cone(0.045, 0.0, 0.14, tuple(Vector((0.3, 0, 0.42)) + way * 0.21), STEEL, seg=5, rot=turn)
-add(m)
+def swing_log_base(m):
+    m.box((0.5, 0.5, 0.08), (-0.2, 0, 0.04), WOOD_DARK)
+    m.box((0.12, 0.12, 0.95), (-0.3, 0, 0.5), WOOD)
+    m.box((0.8, 0.1, 0.1), (0.02, 0, 0.95), WOOD)
+    m.box((0.08, 0.08, 0.45), (-0.14, 0, 0.78), WOOD_DARK, rot=(0, math.radians(45), 0))
+
+
+# Chain and spiked ball: swings from the beam when the mace strikes.
+def swing_log_part(m):
+    m.cone(0.015, 0.015, 0.4, (0.3, 0, 0.7), IRON, seg=4)
+    m.ball(0.17, (0.3, 0, 0.42), "7a7e88")
+    for direction in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, -1)):
+        way = Vector(direction)
+        turn = Vector((0, 0, 1)).rotation_difference(way).to_euler()
+        m.cone(0.045, 0.0, 0.14, tuple(Vector((0.3, 0, 0.42)) + way * 0.21), STEEL, seg=5, rot=turn)
+
+
+moving("swing_log", swing_log_base, swing_log_part, (0.3, 0, 0.9))
 
 # Floor plate with a hub and four curved-looking blades lying just above it.
-m = Model("blade_wheel")
-m.box((0.92, 0.92, 0.05), (0, 0, 0.025), STONE_DARK)
-m.cone(0.16, 0.12, 0.16, (0, 0, 0.13), IRON, seg=8)
-for quarter in range(4):
-    turn = math.radians(90 * quarter + 20)
-    m.box((0.62, 0.1, 0.03), (math.cos(turn) * 0.3, math.sin(turn) * 0.3, 0.16), STEEL, rot=(0, 0, turn))
-    m.cone(0.05, 0.0, 0.16, (math.cos(turn) * 0.62, math.sin(turn) * 0.62, 0.16), STEEL, seg=4, rot=(0, math.radians(90), turn))
-add(m)
+# Blade wheel, two cells by two: a stone bed with a groove, and a hub with four long blades that turns in game.
+def blade_wheel_base(m):
+    m.box((1.88, 1.88, 0.06), (0, 0, 0.03), STONE_DARK)
+    m.cone(0.92, 0.92, 0.03, (0, 0, 0.07), "4a463e", seg=20)
+    for (x, y) in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+        m.box((0.2, 0.2, 0.12), (x * 0.84, y * 0.84, 0.06), STONE)
+
+
+def blade_wheel_part(m):
+    m.cone(0.26, 0.2, 0.26, (0, 0, 0.2), IRON, seg=10)
+    m.cone(0.1, 0.1, 0.08, (0, 0, 0.36), STEEL, seg=8)
+    for quarter in range(4):
+        turn = math.radians(90 * quarter)
+        m.box((0.7, 0.16, 0.04), (math.cos(turn) * 0.5, math.sin(turn) * 0.5, 0.2), STEEL, rot=(0.12, 0, turn))
+        m.box((0.5, 0.05, 0.05), (math.cos(turn) * 0.4, math.sin(turn) * 0.4, 0.24), IRON, rot=(0, 0, turn))
+        m.cone(0.08, 0.0, 0.22, (math.cos(turn) * 0.94, math.sin(turn) * 0.94, 0.2), STEEL, seg=4, rot=(0, math.radians(90), turn))
+
+
+moving("blade_wheel", blade_wheel_base, blade_wheel_part)
 
 # Two wooden leaves in a frame, a dark gap between them.
-m = Model("trapdoor")
-m.box((0.96, 0.96, 0.04), (0, 0, 0.02), WOOD_DARK)
-m.box((0.4, 0.84, 0.03), (-0.22, 0, 0.055), WOOD)
-m.box((0.4, 0.84, 0.03), (0.22, 0, 0.055), WOOD)
-m.box((0.03, 0.84, 0.035), (0, 0, 0.05), "15110d")
-for y in (-0.3, 0.3):
-    m.box((0.86, 0.05, 0.02), (0, y, 0.075), IRON)
-add(m)
+def trapdoor_base(m):
+    m.box((0.96, 0.96, 0.04), (0, 0, 0.02), WOOD_DARK)
+    m.box((0.84, 0.84, 0.01), (0, 0, 0.042), "0a0806")
+
+
+# The two leaves fall away when somebody steps on them.
+def trapdoor_part(m):
+    m.box((0.4, 0.84, 0.03), (-0.22, 0, 0.055), WOOD)
+    m.box((0.4, 0.84, 0.03), (0.22, 0, 0.055), WOOD)
+    for y in (-0.3, 0.3):
+        m.box((0.86, 0.05, 0.02), (0, y, 0.075), IRON)
+
+
+moving("trapdoor", trapdoor_base, trapdoor_part)
 
 # Wall trap: a housing with the end of a heavy beam and its iron head sticking out.
-m = Model("push_plate")
-m.box((0.6, 0.6, 0.5), (0, 0, 0.25), WOOD_DARK)
-m.box((0.66, 0.66, 0.06), (0, 0, 0.53), WOOD)
-for (x, y) in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-    m.box((0.2 if x else 0.26, 0.2 if y else 0.26, 0.26), (x * 0.36, y * 0.36, 0.26), WOOD)
-    m.box((0.06 if x else 0.3, 0.06 if y else 0.3, 0.3), (x * 0.48, y * 0.48, 0.26), IRON)
-add(m)
+def push_plate_base(m):
+    m.box((0.6, 0.6, 0.5), (0, 0, 0.25), WOOD_DARK)
+    m.box((0.66, 0.66, 0.06), (0, 0, 0.53), WOOD)
+
+
+# Beam ends with iron heads: they shoot out when the beam strikes.
+def push_plate_part(m):
+    for (x, y) in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        m.box((0.2 if x else 0.26, 0.2 if y else 0.26, 0.26), (x * 0.36, y * 0.36, 0.26), WOOD)
+        m.box((0.06 if x else 0.3, 0.06 if y else 0.3, 0.3), (x * 0.48, y * 0.48, 0.26), IRON)
+
+
+moving("push_plate", push_plate_base, push_plate_part)
 
 # Wall trap: a timber cradle holding a boulder ready to go.
-m = Model("boulder")
-m.box((0.8, 0.8, 0.1), (0, 0, 0.05), WOOD_DARK)
-for (x, y) in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
-    m.box((0.1, 0.1, 0.4), (x * 0.32, y * 0.32, 0.25), WOOD)
-m.ball(0.34, (0, 0, 0.44), "8a8d92", squash=(1.0, 0.95, 0.9))
-add(m)
+def boulder_base(m):
+    m.box((0.8, 0.8, 0.1), (0, 0, 0.05), WOOD_DARK)
+    for (x, y) in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+        m.box((0.1, 0.1, 0.4), (x * 0.32, y * 0.32, 0.25), WOOD)
+
+
+# The boulder leaves the cradle when the chute lets go, and a new one is rolled in.
+def boulder_part(m):
+    m.ball(0.34, (0, 0, 0.44), "8a8d92", squash=(1.0, 0.95, 0.9))
+
+
+moving("boulder", boulder_base, boulder_part, (0, 0, 0.44))
 
 # Open fighting platform with a banner, so it never reads as a house.
 # A small watchtower: stone foot leaning in, timber fighting platform that
@@ -306,33 +370,46 @@ m.box((0.24, 0.02, 0.14), (0.13, 0, 2.2), "d9b23c")
 add(m)
 
 # Ballista: a great crossbow on a turning mount, bow arms bent back, a bolt laid in, spare bolts beside it.
-m = Model("ballista")
-m.box((0.88, 0.88, 0.14), (0, 0, 0.07), WOOD_DARK)
-m.cone(0.3, 0.24, 0.12, (0, 0, 0.2), IRON, seg=10)
-m.cone(0.12, 0.1, 0.3, (0, 0, 0.4), WOOD, seg=8)
-tilt = math.radians(12)
-m.box((0.16, 0.96, 0.12), (0, 0, 0.62), "a3713a", rot=(tilt, 0, 0))
-for sx in (-1, 1):
-    m.box((0.5, 0.07, 0.08), (sx * 0.27, -0.26, 0.7), WOOD_LIGHT, rot=(tilt, 0, sx * -0.35))
-    m.box((0.02, 0.5, 0.02), (sx * 0.27, -0.02, 0.69), "e8e0c8", rot=(tilt, 0, sx * 0.75))
-    m.box((0.07, 0.12, 0.2), (sx * 0.1, -0.3, 0.66), IRON, rot=(tilt, 0, 0))
-m.box((0.04, 0.84, 0.04), (0, -0.08, 0.71), STEEL, rot=(tilt, 0, 0))
-m.cone(0.06, 0.0, 0.2, (0, -0.56, 0.82), STEEL, seg=4, rot=(tilt + math.pi / 2, 0, 0))
-m.cone(0.09, 0.09, 0.05, (0.0, 0.42, 0.56), IRON, seg=8, rot=(0, math.pi / 2, 0))
-for i in range(3):
-    m.box((0.03, 0.5, 0.03), (0.3 + i * 0.05, 0.1, 0.17 + (i % 2) * 0.03), STEEL)
-add(m)
+def ballista_base(m):
+    m.box((0.88, 0.88, 0.14), (0, 0, 0.07), WOOD_DARK)
+    m.cone(0.3, 0.24, 0.12, (0, 0, 0.2), IRON, seg=10)
+    m.cone(0.12, 0.1, 0.3, (0, 0, 0.4), WOOD, seg=8)
+    for i in range(3):
+        m.box((0.03, 0.5, 0.03), (0.3 + i * 0.05, 0.1, 0.17 + (i % 2) * 0.03), STEEL)
 
-m = Model("mortar")
-m.box((0.88, 0.88, 0.22), (0, 0, 0.11), "5d5f66")
-m.box((0.6, 0.6, 0.12), (0, 0, 0.28), WOOD_DARK)
-tilt = math.radians(-28)
-m.cone(0.24, 0.2, 0.5, (0, -0.05, 0.56), IRON, seg=10, rot=(tilt, 0, 0))
-m.cone(0.23, 0.23, 0.07, (0, -0.16, 0.76), "4a4d55", seg=10, rot=(tilt, 0, 0))
-m.cone(0.15, 0.15, 0.02, (0, -0.18, 0.8), "0a0a0c", seg=10, rot=(tilt, 0, 0))
-for (x, y) in ((0.3, 0.3), (0.36, 0.14), (0.22, 0.2)):
-    m.ball(0.07, (x, y, 0.29), "1c1d20")
-add(m)
+
+# The crossbow itself turns toward its target in game; it points along -Y.
+def ballista_part(m):
+    tilt = math.radians(12)
+    m.box((0.16, 0.96, 0.12), (0, 0, 0.62), "a3713a", rot=(tilt, 0, 0))
+    for sx in (-1, 1):
+        m.box((0.5, 0.07, 0.08), (sx * 0.27, -0.26, 0.7), WOOD_LIGHT, rot=(tilt, 0, sx * -0.35))
+        m.box((0.02, 0.5, 0.02), (sx * 0.27, -0.02, 0.69), "e8e0c8", rot=(tilt, 0, sx * 0.75))
+        m.box((0.07, 0.12, 0.2), (sx * 0.1, -0.3, 0.66), IRON, rot=(tilt, 0, 0))
+    m.box((0.04, 0.84, 0.04), (0, -0.08, 0.71), STEEL, rot=(tilt, 0, 0))
+    m.cone(0.06, 0.0, 0.2, (0, -0.56, 0.82), STEEL, seg=4, rot=(tilt + math.pi / 2, 0, 0))
+    m.cone(0.09, 0.09, 0.05, (0.0, 0.42, 0.56), IRON, seg=8, rot=(0, math.pi / 2, 0))
+
+
+moving("ballista", ballista_base, ballista_part, (0, 0, 0.55))
+
+def mortar_base(m):
+    m.box((0.88, 0.88, 0.22), (0, 0, 0.11), "5d5f66")
+    m.box((0.6, 0.6, 0.12), (0, 0, 0.28), WOOD_DARK)
+    for (x, y) in ((0.3, 0.3), (0.36, 0.14), (0.22, 0.2)):
+        m.ball(0.07, (x, y, 0.29), "1c1d20")
+
+
+# The barrel turns toward where it lobs; it leans along -Y.
+def mortar_part(m):
+    tilt = math.radians(-28)
+    m.cone(0.24, 0.2, 0.5, (0, -0.05, 0.56), IRON, seg=10, rot=(tilt, 0, 0))
+    m.cone(0.23, 0.23, 0.07, (0, -0.16, 0.76), "4a4d55", seg=10, rot=(tilt, 0, 0))
+    m.cone(0.15, 0.15, 0.02, (0, -0.18, 0.8), "0a0a0c", seg=10, rot=(tilt, 0, 0))
+    m.cone(0.3, 0.3, 0.05, (0, 0, 0.36), WOOD, seg=10)
+
+
+moving("mortar", mortar_base, mortar_part, (0, 0, 0.34))
 
 # Woodcutter's camp, two cells by two: a log hut, stacked trunks, a sawhorse, a chopping block with an axe.
 m = Model("woodcutter")
