@@ -24,7 +24,8 @@
 			}
 		],
 		"good_against": "Making the way longer",
-		"poor_against": "Sappers and rams, which break through"
+		"poor_against": "Sappers and rams, which break through",
+		"connects": true
 	},
 	"stone_wall": {
 		"name": "Stone wall",

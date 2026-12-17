@@ -5,7 +5,8 @@ Runs inside Blender (it needs bpy), for example from the Scripting tab or:
 
 Every model is one mesh, one cell wide (1 m), origin on the ground at the cell
 centre, Z up. Output: assets/placeholder/placeholder_model_<name>.glb, where
-<name> is a structure type id, "keep", "tree", "site_stone", "site_iron", "gate_post",
+<name> is a structure type id (plus "<type id>_post" and "<type id>_arm" for
+structures that join up with their neighbours), "keep", "tree", "site_stone", "site_iron", "gate_post",
 "worker" or "enemy_<enemy type id>". scripts/view/models.gd loads them.
 The objects stay in the collection "bulwark_placeholder" for a look around;
 running again replaces them and touches nothing else in the scene.
@@ -144,6 +145,23 @@ for z in (0.18, 0.42):
     m.box((0.05, 0.92, 0.09), (0.085, 0, z), WOOD_DARK)
 add(m)
 
+# Barricades that touch are drawn joined up: a post in the middle of the cell
+# and one arm toward each neighbour (scripts/view/grid_view.gd turns the arm).
+# A barricade on its own keeps the cross above.
+m = Model("barricade_post")
+m.cone(0.085, 0.085, 0.6, (0, 0, 0.3), WOOD_LIGHT, seg=6)
+m.cone(0.085, 0.0, 0.18, (0, 0, 0.69), WOOD_LIGHT, seg=6)
+add(m)
+
+m = Model("barricade_arm")
+# Points along +X, from the post to the edge of the cell.
+for x in (0.2, 0.4):
+    m.cone(0.075, 0.075, 0.55, (x, 0, 0.275), WOOD_LIGHT, seg=6)
+    m.cone(0.075, 0.0, 0.17, (x, 0, 0.635), WOOD_LIGHT, seg=6)
+for z in (0.18, 0.42):
+    m.box((0.5, 0.06, 0.09), (0.25, 0, z), WOOD_DARK)
+add(m)
+
 m = Model("stone_wall")
 m.box((1.0, 1.0, 0.14), (0, 0, 0.07), TAN_DARK)
 m.box((0.94, 0.94, 0.8), (0, 0, 0.5), TAN)
@@ -206,6 +224,43 @@ for direction in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, -1)):
     way = Vector(direction)
     turn = Vector((0, 0, 1)).rotation_difference(way).to_euler()
     m.cone(0.045, 0.0, 0.14, tuple(Vector((0.3, 0, 0.42)) + way * 0.21), STEEL, seg=5, rot=turn)
+add(m)
+
+# Floor plate with a hub and four curved-looking blades lying just above it.
+m = Model("blade_wheel")
+m.box((0.92, 0.92, 0.05), (0, 0, 0.025), STONE_DARK)
+m.cone(0.16, 0.12, 0.16, (0, 0, 0.13), IRON, seg=8)
+for quarter in range(4):
+    turn = math.radians(90 * quarter + 20)
+    m.box((0.62, 0.1, 0.03), (math.cos(turn) * 0.3, math.sin(turn) * 0.3, 0.16), STEEL, rot=(0, 0, turn))
+    m.cone(0.05, 0.0, 0.16, (math.cos(turn) * 0.62, math.sin(turn) * 0.62, 0.16), STEEL, seg=4, rot=(0, math.radians(90), turn))
+add(m)
+
+# Two wooden leaves in a frame, a dark gap between them.
+m = Model("trapdoor")
+m.box((0.96, 0.96, 0.04), (0, 0, 0.02), WOOD_DARK)
+m.box((0.4, 0.84, 0.03), (-0.22, 0, 0.055), WOOD)
+m.box((0.4, 0.84, 0.03), (0.22, 0, 0.055), WOOD)
+m.box((0.03, 0.84, 0.035), (0, 0, 0.05), "15110d")
+for y in (-0.3, 0.3):
+    m.box((0.86, 0.05, 0.02), (0, y, 0.075), IRON)
+add(m)
+
+# Wall trap: a housing with the end of a heavy beam and its iron head sticking out.
+m = Model("push_plate")
+m.box((0.6, 0.6, 0.5), (0, 0, 0.25), WOOD_DARK)
+m.box((0.66, 0.66, 0.06), (0, 0, 0.53), WOOD)
+for (x, y) in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+    m.box((0.2 if x else 0.26, 0.2 if y else 0.26, 0.26), (x * 0.36, y * 0.36, 0.26), WOOD)
+    m.box((0.06 if x else 0.3, 0.06 if y else 0.3, 0.3), (x * 0.48, y * 0.48, 0.26), IRON)
+add(m)
+
+# Wall trap: a timber cradle holding a boulder ready to go.
+m = Model("boulder")
+m.box((0.8, 0.8, 0.1), (0, 0, 0.05), WOOD_DARK)
+for (x, y) in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+    m.box((0.1, 0.1, 0.4), (x * 0.32, y * 0.32, 0.25), WOOD)
+m.ball(0.34, (0, 0, 0.44), "8a8d92", squash=(1.0, 0.95, 0.9))
 add(m)
 
 # Open fighting platform with a banner, so it never reads as a house.

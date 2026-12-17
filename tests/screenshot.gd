@@ -19,6 +19,8 @@ func _initialize() -> void:
 	if args.has("level"):
 		session.level_id = session.resolve(args[args.find("level") + 1])
 	_main = load("res://scenes/menu.tscn" if _menu else "res://scenes/main.tscn").instantiate()
+	if not _menu and not OS.get_cmdline_user_args().has("intro"):
+		_main.show_intro = false
 	root.add_child(_main)
 
 
@@ -71,6 +73,10 @@ func _process(_delta: float) -> bool:
 				_main.sim.try_place(mounted + Vector2i(dx, 0), "stone_wall")
 			_main.sim.try_place(mounted, "archer_post")
 			_main.sim.try_place(mounted + Vector2i(2, 0), "ballista")
+			# Barricades: one alone, a row, a corner and a T, to see how they join.
+			var fence: Vector2i = _main.sim.grid.keep + Vector2i(-8, 5)
+			for offset in [Vector2i(-2, -1), Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(3, 1), Vector2i(3, 2), Vector2i(1, 1), Vector2i(1, -1)]:
+				_main.sim.try_place(fence + offset, "barricade")
 			_main._select_cell(mounted)
 			_main._camera_rig.look_at_cell(_main.sim.grid.keep + Vector2i(0, 4))
 			_main._camera_rig.distance = 13.0

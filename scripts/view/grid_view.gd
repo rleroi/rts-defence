@@ -20,6 +20,7 @@ const TREE_HEIGHT := 1.5
 const ROCK_HEIGHT := 1.3
 ## A mounted tower sits this far down between the merlons of its wall.
 const MOUNT_SINK := 0.2
+const ARM_NAME := "Arm"
 const HEALTH_FULL := Color("4fd65a")
 const HEALTH_LOW := Color("e0392b")
 
@@ -254,6 +255,10 @@ func _on_structure_added(cell: Vector2i) -> void:
 	if below != null:
 		node.add_child(below)
 	_structure_nodes[cell] = node
+	if def.get("connects", false):
+		_link(cell)
+		for offset in Grid.NEIGHBORS:
+			_link(cell + offset)
 	# Health bar, hidden until the structure takes damage.
 	var bar_material := StandardMaterial3D.new()
 	bar_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -295,6 +300,40 @@ func _on_structure_removed(cell: Vector2i) -> void:
 	if node != null:
 		node.queue_free()
 		_structure_nodes.erase(cell)
+	for offset in Grid.NEIGHBORS:
+		_link(cell + offset)
+
+
+## Structures marked "connects" (barricades) are drawn joined to neighbours of
+## their own type: a post with one arm toward each of them, from the models
+## "<type>_post" and "<type>_arm" (the arm points along +X). One standing
+## alone, or a type without those models, keeps its ordinary model.
+func _link(cell: Vector2i) -> void:
+	var node: MeshInstance3D = _structure_nodes.get(cell)
+	var structure = grid.structure_at(cell)
+	if node == null or structure == null or not structure.def.get("connects", false):
+		return
+	var post := Models.find("%s_post" % structure.type)
+	var arm := Models.find("%s_arm" % structure.type)
+	if post == null or arm == null:
+		return
+	for child in node.get_children():
+		if child.name.begins_with(ARM_NAME):
+			node.remove_child(child)
+			child.queue_free()
+	var sides: Array[Vector2i] = []
+	for offset in Grid.NEIGHBORS:
+		var other = grid.structure_at(cell + offset)
+		if other != null and other.type == structure.type and _structure_nodes.has(cell + offset):
+			sides.append(offset)
+	node.mesh = Models.find(structure.type) if sides.is_empty() else post
+	for side in sides:
+		var piece := MeshInstance3D.new()
+		piece.name = "%s_%d_%d" % [ARM_NAME, side.x, side.y]
+		piece.mesh = arm
+		# Board y runs along world z; the arm model points along +x.
+		piece.rotation.y = atan2(-float(side.y), float(side.x))
+		node.add_child(piece)
 
 
 func _on_structure_damaged(cell: Vector2i) -> void:
