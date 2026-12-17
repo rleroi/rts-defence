@@ -4,6 +4,12 @@ Top-down maze and trap defense game with a real-time economy. Build walls, traps
 
 Early alpha. All art and sound are placeholders.
 
+![Keep, walls, traps and economy buildings](docs/screenshots/buildings.jpg)
+
+![Raiders' Ford: three gates, a river, the Keep in the middle](docs/screenshots/raiders_ford.jpg)
+
+![Level menu](docs/screenshots/menu.jpg)
+
 ## Play
 
 Download a build for Linux (x86-64), Windows (x86-64) or macOS (Apple silicon) from the [releases page](https://github.com/rleroi/rts-defence/releases).
