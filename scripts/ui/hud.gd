@@ -397,6 +397,9 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 			lines.append("%d building%s without a worker: no way there from the stronghold" % [cut_off, "" if cut_off == 1 else "s"])
 		if simulation.hungry:
 			lines.append("Workers are hungry: half speed, no tax. Build farms")
+	var trade_advice := simulation.trade_advice()
+	if trade_advice != "":
+		lines.append(trade_advice)
 	if simulation.phase == Simulation.Phase.BUILD:
 		lines.append_array(simulation.wave_advice(simulation.wave_index))
 		var hint_at := int(simulation.rules.get("advice", {}).get("upgrade_hint_at", 0))

@@ -465,6 +465,33 @@ func upgradable_count() -> int:
 	return count
 
 
+## A line for the HUD when gold piles up while upgrades wait for another
+## resource that the market sells ("trade_hint_gold" and "trade_hint_blocked"
+## under "advice"): the owner lost the Narrows with 7000 gold and no wood.
+func trade_advice() -> String:
+	var advice: Dictionary = rules.get("advice", {})
+	var at_gold := int(advice.get("trade_hint_gold", 0))
+	if at_gold <= 0 or stock.gold < at_gold or trade_lot() <= 0:
+		return ""
+	if not has_market() and not (structure_defs.has("market") and can_build("market")):
+		return ""
+	var waiting := {}
+	for cell: Vector2i in grid.structures:
+		var cost: Dictionary = next_upgrade(cell).get("cost", {})
+		var missing := missing_resource(cost)
+		if missing != "" and missing != "gold" and trade_price(missing, true) > 0:
+			waiting[missing] = int(waiting.get(missing, 0)) + 1
+	var worst := ""
+	for resource: String in waiting:
+		if worst == "" or waiting[resource] > waiting[worst]:
+			worst = resource
+	if worst == "" or waiting[worst] < int(advice.get("trade_hint_blocked", 1)):
+		return ""
+	if has_market():
+		return "%d gold unspent, %d upgrades wait for %s: buy %s at the market (buttons on the right)" % [int(stock.gold), waiting[worst], worst, worst]
+	return "%d gold unspent, %d upgrades wait for %s: build a market (Economy) to buy %s with gold" % [int(stock.gold), waiting[worst], worst, worst]
+
+
 ## Everything paid for a structure: its build price plus the upgrades it has.
 func invested(structure: Dictionary) -> Dictionary:
 	var total: Dictionary = cost_of(structure.type).duplicate()

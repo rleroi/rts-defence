@@ -166,3 +166,23 @@ func test_gates_are_open_passes_with_nothing_built_beside_them() -> void:
 							if sim.spot_error(near, sim.structure_defs[type_id]) == "":
 								check(false, "%s: %s can be built at %s beside a gate" % [entry.id, type_id, str(near)])
 	done()
+
+
+## Gold piling up while upgrades wait for wood: the HUD points to the market.
+func test_trade_advice_points_to_the_market() -> void:
+	var level := LevelLoader.load_level(Session.level_file("narrows"))
+	var sim := Simulation.new(level, Data.load_json("res://data/structures.json"), Data.load_json("res://data/enemies.json"), 1, Data.load_json("res://data/economy.json"))
+	sim.stock = {"gold": 5000, "wood": 5000, "stone": 5000, "iron": 5000, "food": 5000}
+	var keep: Vector2i = sim.grid.keep
+	for i in 4:
+		check_eq(sim.try_place(keep + Vector2i(-3 + i * 2, 6), "archer_post"), "", "archer post %d built" % i)
+	check_eq(sim.trade_advice(), "", "nothing to say while upgrades can be paid")
+	sim.stock.wood = 0
+	check(sim.trade_advice().contains("build a market"), "no wood, no market: %s" % sim.trade_advice())
+	sim.stock.wood = 100
+	check_eq(sim.try_place(keep + Vector2i(-6, 8), "market"), "", "market built")
+	sim.stock.wood = 0
+	check(sim.trade_advice().contains("buy wood at the market"), "with a market: %s" % sim.trade_advice())
+	sim.stock.gold = 100
+	check_eq(sim.trade_advice(), "", "no hint without gold to spare")
+	done()

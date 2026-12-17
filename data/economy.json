@@ -32,6 +32,8 @@
 	"advice": {
 		"armoured_per_piercer": 4,
 		"flyers_per_shooter": 3,
-		"upgrade_hint_at": 5
+		"upgrade_hint_at": 5,
+		"trade_hint_gold": 600,
+		"trade_hint_blocked": 3
 	}
 }
