@@ -684,10 +684,7 @@
 	"market": {
 		"footprint": [2, 2],
 		"name": "Market",
-		"cost": {
-			"gold": 80,
-			"wood": 40
-		},
+		"cost": { "gold": 120 },
 		"market": true,
 		"health": 200,
 		"blocks_path": true,

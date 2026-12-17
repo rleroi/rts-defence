@@ -186,3 +186,11 @@ func test_trade_advice_points_to_the_market() -> void:
 	sim.stock.gold = 100
 	check_eq(sim.trade_advice(), "", "no hint without gold to spare")
 	done()
+
+
+## The market is the way out when a resource runs dry, so it must never need
+## anything but gold: the owner sat on 7000 gold with no wood to build one.
+func test_market_costs_gold_only() -> void:
+	var cost: Dictionary = Data.load_json("res://data/structures.json").market.cost
+	check_eq(cost.keys(), ["gold"], "market costs gold alone, got %s" % str(cost))
+	done()
