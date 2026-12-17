@@ -20,6 +20,11 @@ const TREE_HEIGHT := 1.5
 const ROCK_HEIGHT := 1.3
 ## A mounted tower sits this far down between the merlons of its wall.
 const MOUNT_SINK := 0.2
+const GRASS_DARK := Color("34462a")
+const GRASS_LIGHT := Color("485a30")
+## How dark the cell borders are drawn with a build tool in hand, and how fast they come and go.
+const GRID_LINES := 0.2
+const GRID_FADE_SECONDS := 0.2
 const ARM_NAME := "Arm"
 const HEALTH_FULL := Color("4fd65a")
 const HEALTH_LOW := Color("e0392b")
@@ -29,6 +34,10 @@ var _structure_nodes: Dictionary = {}
 var _trees: MultiMesh
 var _tree_index: Dictionary = {}  # cell -> instance in _trees
 
+
+var _grid_materials: Array[ShaderMaterial] = []
+var _grid_shown := false
+var _grid_tween: Tween
 
 func setup(target_grid: Grid) -> void:
 	grid = target_grid
@@ -58,7 +67,7 @@ func _build_terrain() -> void:
 				by_terrain[terrain] = []
 			by_terrain[terrain].append(cell)
 
-	var grass := _ground(FLOOR_COLOR, FLOOR_COLOR.lightened(0.1).lerp(Color("6a6238"), 0.35))
+	var grass := _ground(GRASS_DARK, GRASS_LIGHT)
 	_add_ground(by_terrain.get(Grid.Terrain.FLOOR, []), grass)
 	# Trees stand on darker forest floor, which shows once they are felled.
 	_add_ground(by_terrain.get(Grid.Terrain.TREE, []), _ground(Color("3f4a30"), Color("4d4a2e")))
@@ -104,8 +113,28 @@ func _flat(color: Color) -> StandardMaterial3D:
 
 ## Patchy ground in two colours; plain colour when the shader is missing.
 func _ground(color_a: Color, color_b: Color, patch_size: float = 7.0) -> Material:
-	var material := Models.terrain("ground", {"color_a": color_a, "color_b": color_b, "patch_size": patch_size})
-	return material if material != null else _flat(color_a)
+	var material := Models.terrain("ground", {"color_a": color_a, "color_b": color_b, "patch_size": patch_size, "grid_lines": 0.0})
+	if material == null:
+		return _flat(color_a)
+	_grid_materials.append(material)
+	return material
+
+
+## The build grid on the ground: drawn only while it is of use (a build tool in
+## hand), fading in and out.
+func show_grid(shown: bool) -> void:
+	if shown == _grid_shown:
+		return
+	_grid_shown = shown
+	if _grid_tween != null:
+		_grid_tween.kill()
+	_grid_tween = create_tween()
+	_grid_tween.tween_method(_set_grid_lines, GRID_LINES if not shown else 0.0, GRID_LINES if shown else 0.0, GRID_FADE_SECONDS)
+
+
+func _set_grid_lines(strength: float) -> void:
+	for material in _grid_materials:
+		material.set_shader_parameter("grid_lines", strength)
 
 
 ## A model on each cell, turned by position so they do not look stamped;

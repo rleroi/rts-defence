@@ -68,6 +68,7 @@ var _hud: Hud
 var _cursor: MeshInstance3D
 var _cursor_material: StandardMaterial3D
 var _ghost: MeshInstance3D
+var _grid_view: GridView
 var _ghost_material: StandardMaterial3D
 var _paint: int = Paint.NONE
 var _last_painted := Grid.INVALID_CELL
@@ -102,9 +103,9 @@ func _ready() -> void:
 	level_name = level.name
 
 	_add_environment()
-	var view := GridView.new()
-	add_child(view)
-	view.setup(grid)
+	_grid_view = GridView.new()
+	add_child(_grid_view)
+	_grid_view.setup(grid)
 	var enemies_view := EnemiesView.new()
 	add_child(enemies_view)
 	enemies_view.setup(sim)
@@ -404,6 +405,8 @@ func _select(type_id: String) -> void:
 		_selected = Grid.INVALID_CELL
 	_hovered = Grid.INVALID_CELL
 	_hud.set_selected(type_id)
+	# The build grid is only of use with something to build.
+	_grid_view.show_grid(type_id != "")
 
 
 ## Tells the player what this level brings for the first time.
@@ -723,15 +726,31 @@ func _add_environment() -> void:
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color("15171c")
+	# Cool fill light against a warm sun, so lit and shaded sides part ways.
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("aab4c8")
-	environment.ambient_light_energy = 0.6
+	environment.ambient_light_color = Color("9fb2d6")
+	environment.ambient_light_energy = 0.4
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_white = 2.5
+	# Contact shadows where things meet the ground and each other.
+	environment.ssao_enabled = true
+	environment.ssao_radius = 1.2
+	environment.ssao_intensity = 2.2
+	environment.ssao_power = 1.6
+	# Richer colour. (Distance haze was tried: seen from this high up it only washes the board out.)
+	environment.adjustment_enabled = true
+	environment.adjustment_saturation = 1.1
+	environment.adjustment_contrast = 1.1
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	add_child(world)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55.0, -35.0, 0.0)
+	sun.rotation_degrees = Vector3(-48.0, -35.0, 0.0)
+	sun.light_color = Color("fff0d8")
+	sun.light_energy = 1.25
 	sun.shadow_enabled = true
+	sun.shadow_blur = 1.6
+	sun.light_angular_distance = 0.6
 	# Two shadow splits instead of four: every split draws the whole scene again.
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
