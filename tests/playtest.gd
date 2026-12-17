@@ -25,6 +25,8 @@ const ECONOMY := [
 	["house", Vector2i(83, 34)], ["woodcutter", Vector2i(29, 35)], ["woodcutter", Vector2i(26, 28)],
 	["farm", Vector2i(71, 35)], ["house", Vector2i(80, 33)], ["woodcutter", Vector2i(36, 27)], ["woodcutter", Vector2i(23, 28)],
 ]
+## Economy buildings stay this many cells clear of every route.
+const ROUTE_MARGIN := 5
 const UPGRADE_ORDER: Array[String] = ["archer_post", "ballista", "spike_trap", "fire_vent", "mortar", "tar_pit", "farm", "woodcutter", "iron_mine", "barricade"]
 
 var sim: Simulation
@@ -35,6 +37,11 @@ var _types := {}
 var _selling := false
 ## Economy build order in use: the hand-picked one on level 1, found spots elsewhere.
 var _economy: Array = ECONOMY
+## True on maps where the bot finds its own economy spots.
+var _found_spots := false
+## What the economy is saving for: resource -> amount the defence must leave.
+var _reserve := {}
+var _by_distance: Array[Vector2i] = []
 
 
 func _init() -> void:
@@ -47,8 +54,7 @@ func _init() -> void:
 	var level := LevelLoader.load_level(Session.level_file(level_id))
 	sim = Simulation.new(level, Data.load_json("res://data/structures.json"), Data.load_json("res://data/enemies.json"), 1, Data.load_json("res://data/economy.json"))
 	print("plan: %s   level %s: %s   start: %s" % [plan, level_id, level.name, str(sim.stock)])
-	if level_id != "four_passes":
-		_economy = _find_economy_spots()
+	_found_spots = level_id != "four_passes"
 	sim.grid.structure_added.connect(func(cell): _types[cell] = sim.grid.structures[cell].type)
 	sim.grid.structure_removed.connect(func(cell):
 		if not _selling:
@@ -153,12 +159,14 @@ func _act() -> void:
 			if sim.try_trade(short, true) != "":
 				break
 	# Grow the economy a few buildings per wave, so defence gets its share of the gold.
-	for i in mini(_economy.size(), 5 + sim.wave_index * 3):
-		if not sim.can_build(_economy[i][0]):
-			continue
-		if _free(_economy[i][1]) and sim.try_place(_economy[i][1], _economy[i][0]) != "":
-			if not (_economy[i][0] == "woodcutter" and sim.covered_cells(_economy[i][1], "woodcutter").is_empty()):
-				break
+	_reserve.clear()
+	if _found_spots:
+		_grow_economy()
+	else:
+		for i in mini(_economy.size(), 5 + sim.wave_index * 3):
+			if _free(_economy[i][1]) and sim.try_place(_economy[i][1], _economy[i][0]) != "":
+				if not (_economy[i][0] == "woodcutter" and sim.covered_cells(_economy[i][1], "woodcutter").is_empty()):
+					break
 	if plan == "ring":
 		_act_ring()
 	elif plan == "turtle":
@@ -167,47 +175,89 @@ func _act() -> void:
 		_act_lane()
 
 
-## The same build order as ECONOMY with spots found on the map: sites nearest
-## the stronghold, woodcutters beside the nearest trees, the rest on open
-## ground a little way out, all clear of the enemy routes.
-func _find_economy_spots() -> Array:
+## Defence purchases go through here: they may not eat what the economy is
+## saving up for (see _grow_economy).
+func _buy(cell: Vector2i, type_id: String) -> String:
+	var cost := sim.cost_of(type_id)
+	for resource: String in _reserve:
+		if int(cost.get(resource, 0)) > 0 and sim.stock[resource] - int(cost[resource]) < int(_reserve[resource]):
+			return "saving"
+	return sim.try_place(cell, type_id)
+
+
+func _count(type_id: String) -> int:
+	var count := 0
+	for structure: Dictionary in sim.grid.structures.values():
+		if structure.type == type_id:
+			count += 1
+	return count
+
+
+## Economy for maps without a hand-picked build order: decides each time what
+## is wanted most (wood first, beds and food as the workforce grows, sites and
+## a market when the level has them), finds a spot for it and, when it cannot
+## be paid yet, makes the defence leave its price alone.
+func _grow_economy() -> void:
+	var workers: int = sim.workforce.workers.size() + sim.workforce.unstaffed
+	var wanted: Array[String] = []
+	if sim.workforce.unstaffed > 0 or sim.housing() - workers < 1:
+		wanted.append("house")
+	if _count("farm") < 1 + workers / 4:
+		wanted.append("farm")
+	if _count("woodcutter") < mini(2 + sim.wave_index, 6):
+		wanted.append("woodcutter")
+	if _count("market") < 1:
+		wanted.append("market")
+	for site_type in ["quarry", "iron_mine"]:
+		if _count(site_type) < (1 if sim.wave_index < 3 else 2):
+			wanted.append(site_type)
+	for type_id in wanted:
+		if not sim.can_build(type_id):
+			continue
+		var spot := _economy_spot(type_id)
+		if spot == Grid.INVALID_CELL:
+			continue
+		if sim.try_place(spot, type_id) != "":
+			# Not affordable yet: save for it, and for nothing after it.
+			_reserve = sim.cost_of(type_id).duplicate()
+			return
+
+
+## Best free spot for an economy building: woodcutters where they reach the
+## most trees, sites nearest the stronghold, the rest on open ground a little
+## way out. All well clear of the enemy routes, which grunts leave to wreck
+## buildings beside their way.
+func _economy_spot(type_id: String) -> Vector2i:
 	var keep := sim.grid.keep
 	var near_route := {}
 	for route in sim.routes():
 		for cell: Vector2i in route.cells:
-			for dy in range(-2, 3):
-				for dx in range(-2, 3):
+			for dy in range(-ROUTE_MARGIN, ROUTE_MARGIN + 1):
+				for dx in range(-ROUTE_MARGIN, ROUTE_MARGIN + 1):
 					near_route[cell + Vector2i(dx, dy)] = true
-	var cells: Array[Vector2i] = []
-	for y in sim.grid.height:
-		for x in sim.grid.width:
-			cells.append(Vector2i(x, y))
-	cells.sort_custom(func(a: Vector2i, b: Vector2i): return (a - keep).length_squared() < (b - keep).length_squared())
-	var taken := {}
-	var found: Array = []
-	for entry in ECONOMY:
-		var type_id: String = entry[0]
-		var def: Dictionary = sim.structure_defs[type_id]
-		for cell in cells:
-			var away := maxi(absi(cell.x - keep.x), absi(cell.y - keep.y))
-			if taken.has(cell) or away < 7 or sim.grid.place_error(cell, def) != "":
-				continue
-			var on_site: bool = def.get("placement", "floor") != "floor"
-			if not on_site and near_route.has(cell):
-				continue
-			if type_id == "woodcutter" and sim.covered_cells(cell, type_id).size() < 6:
-				continue
-			if not on_site and type_id != "woodcutter" and (cell.x + cell.y) % 2 != 0:
-				continue
-			taken[cell] = true
-			found.append([type_id, cell])
-			break
-	# Trade first: on a map short of wood nothing else gets built without it.
-	for i in found.size():
-		if found[i][0] == "market":
-			found.push_front(found.pop_at(i))
-			break
-	return found
+	if _by_distance.is_empty():
+		for y in sim.grid.height:
+			for x in sim.grid.width:
+				_by_distance.append(Vector2i(x, y))
+		_by_distance.sort_custom(func(a: Vector2i, b: Vector2i): return (a - keep).length_squared() < (b - keep).length_squared())
+	var def: Dictionary = sim.structure_defs[type_id]
+	var on_site: bool = def.get("placement", "floor") != "floor"
+	var best := Grid.INVALID_CELL
+	var best_trees := 5
+	for cell in _by_distance:
+		var away := maxi(absi(cell.x - keep.x), absi(cell.y - keep.y))
+		if away < 7 or near_route.has(cell) or sim.grid.place_error(cell, def) != "":
+			continue
+		if type_id == "woodcutter":
+			var trees := sim.covered_cells(cell, type_id).size()
+			if trees > best_trees:
+				best_trees = trees
+				best = cell
+			continue
+		if not on_site and (cell.x + cell.y) % 2 != 0:
+			continue
+		return cell
+	return best
 
 
 ## Works on any map: turns the last stretch of every route into a killing lane.
@@ -236,15 +286,15 @@ func _act_lane() -> void:
 			var cell: Vector2i = cells[index]
 			if _free(cell):
 				if back % 5 == 0:
-					sim.try_place(cell, "tar_pit")
+					_buy(cell, "tar_pit")
 				elif back % 5 == 1 and sim.stock["iron"] >= 5 and sim.gold >= 80:
-					sim.try_place(cell, "fire_vent")
+					_buy(cell, "fire_vent")
 				elif back % 2 == 0 and sim.gold >= 40:
-					sim.try_place(cell, "spike_trap")
+					_buy(cell, "spike_trap")
 			for offset in Grid.NEIGHBORS:
 				var beside: Vector2i = cell + offset
 				if sim.grid.get_terrain(beside) == Grid.Terrain.ROCK and _free(beside) and sim.gold >= 60:
-					sim.try_place(beside, "arrow_slits")
+					_buy(beside, "arrow_slits")
 			if back % 3 == 0:
 				for offset in [Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2)]:
 					var post: Vector2i = cell + offset
@@ -257,9 +307,9 @@ func _act_lane() -> void:
 					if near_route:
 						continue
 					if back % 9 == 0 and sim.wave_index >= 3 and sim.gold >= 160:
-						sim.try_place(post, "ballista")
+						_buy(post, "ballista")
 					elif sim.gold >= 60:
-						sim.try_place(post, "archer_post")
+						_buy(post, "archer_post")
 					break
 	for type_id in UPGRADE_ORDER:
 		for cell: Vector2i in sim.grid.structures.keys():
@@ -280,7 +330,7 @@ func _act_turtle() -> void:
 					continue
 				var cell := keep + Vector2i(dx, dy)
 				if not on_route.has(cell) and _free(cell):
-					sim.try_place(cell, "archer_post")
+					_buy(cell, "archer_post")
 	for route in sim.routes():
 		var cells: Array = route.cells
 		for back in range(3, 14):
@@ -288,7 +338,7 @@ func _act_turtle() -> void:
 			if index <= 0:
 				break
 			if _free(cells[index]) and sim.gold >= 150:
-				sim.try_place(cells[index], "tar_pit" if back % 3 == 0 else "spike_trap")
+				_buy(cells[index], "tar_pit" if back % 3 == 0 else "spike_trap")
 
 
 func _act_ring() -> void:
@@ -297,13 +347,13 @@ func _act_ring() -> void:
 	# Posts first: they are what kills.
 	for offset in [Vector2i(-2, -2), Vector2i(2, -2), Vector2i(-2, 2), Vector2i(2, 2), Vector2i(0, -2), Vector2i(-2, 0), Vector2i(2, 0)]:
 		if _free(keep + offset) and sim.gold >= 40:
-			sim.try_place(keep + offset, "archer_post")
+			_buy(keep + offset, "archer_post")
 	for dy in range(-4, 5):
 		for dx in range(-4, 5):
 			var cell := keep + Vector2i(dx, dy)
 			if maxi(absi(dx), absi(dy)) == 4 and cell != opening and _free(cell):
 				# Stone only when the wood is gone.
-				sim.try_place(cell, "stone_wall" if sim.stock["wood"] < 30 and sim.stock["stone"] >= 200 else "barricade")
+				_buy(cell, "stone_wall" if sim.stock["wood"] < 30 and sim.stock["stone"] >= 200 else "barricade")
 	# Killing ground at the opening: tar, then fire and spikes on tarred enemies.
 	var ground := {
 		opening + Vector2i(0, 2): "tar_pit", opening + Vector2i(-1, 2): "tar_pit", opening + Vector2i(1, 2): "tar_pit",
@@ -311,19 +361,19 @@ func _act_ring() -> void:
 		opening: "spike_trap", opening + Vector2i(0, -1): "snare",
 	}
 	for cell: Vector2i in ground:
-		if _free(cell) and sim.try_place(cell, ground[cell]) != "" and ground[cell] == "fire_vent":
-			sim.try_place(cell, "spike_trap")
+		if _free(cell) and _buy(cell, ground[cell]) != "" and ground[cell] == "fire_vent":
+			_buy(cell, "spike_trap")
 	for offset in [Vector2i(-1, 3), Vector2i(1, 3), Vector2i(-3, 3), Vector2i(3, 3), Vector2i(-3, 0), Vector2i(3, 0), Vector2i(0, -3), Vector2i(-3, 1), Vector2i(3, 1)]:
 		if _free(keep + offset):
-			sim.try_place(keep + offset, "ballista")
+			_buy(keep + offset, "ballista")
 	for offset in [Vector2i(-3, -3), Vector2i(3, -3)]:
 		if _free(keep + offset):
-			sim.try_place(keep + offset, "mortar")
+			_buy(keep + offset, "mortar")
 	# Outer posts along the ring once the inner ones stand.
 	for offset in [Vector2i(-6, -3), Vector2i(6, -3), Vector2i(-6, 3), Vector2i(6, 3), Vector2i(-3, 6), Vector2i(3, 6), Vector2i(-3, -6), Vector2i(3, -6),
 			Vector2i(-6, 0), Vector2i(6, 0), Vector2i(0, -6), Vector2i(-6, 6), Vector2i(6, 6), Vector2i(-6, -6), Vector2i(6, -6), Vector2i(-2, 7), Vector2i(2, 7)]:
 		if _free(keep + offset) and sim.gold >= 80:
-			sim.try_place(keep + offset, "archer_post")
+			_buy(keep + offset, "archer_post")
 	# Spend what is left on upgrades, keeping a reserve for repairs.
 	for type_id in UPGRADE_ORDER:
 		for cell: Vector2i in sim.grid.structures.keys():
