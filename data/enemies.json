@@ -108,14 +108,14 @@
 		"name": "Shieldbearer",
 		"speed": 1.6,
 		"health": 90,
-		"armor": 5,
+		"armor": 7,
 		"structure_dps": 12,
 		"keep_damage": 2,
 		"reward": 14,
 		"color": "8a94a6",
 		"radius": 0.26,
 		"height": 0.8,
-		"description": "Armour takes 5 off every hit. Use fire, ballistas or heavy hits."
+		"description": "Armour takes 7 off every hit: arrows do next to nothing. Use fire, ballistas or heavy hits."
 	},
 	"shaman": {
 		"name": "Shaman",
