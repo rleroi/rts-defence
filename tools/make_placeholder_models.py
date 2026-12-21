@@ -423,7 +423,7 @@ for i in range(5):
     m.cone(0.06, 0.06, 0.84, (0.1, 0.4, z + 0.06), WOOD_LIGHT if i % 2 else WOOD, seg=6, rot=(math.pi / 2, 0, 0))
 m.box((0.2, 0.03, 0.4), (-0.4, -0.085, 0.25), "2a1c12")
 for side in (-1, 1):
-    m.box((1.16, 0.6, 0.05), (-0.4, 0.4 + side * 0.23, 0.86), "5c4a2a", rot=(side * 0.7, 0, 0))
+    m.box((1.16, 0.6, 0.05), (-0.4, 0.4 + side * 0.23, 0.86), "5c4a2a", rot=(side * -0.7, 0, 0))
 m.box((1.0, 0.06, 0.3), (-0.4, 0.4, 0.8), WOOD_DARK)
 # Stacked trunks.
 for (y, z) in ((-0.78, 0.11), (-0.6, 0.11), (-0.42, 0.11), (-0.69, 0.27), (-0.51, 0.27), (-0.6, 0.43)):
@@ -519,9 +519,10 @@ m.box((0.03, 0.9, 0.06), (-0.15, -0.3, 0.4), WOOD_DARK)
 m.box((1.38, 0.88, 0.05), (-0.2, 0.42, 0.67), WOOD_DARK)
 m.box((0.78, 0.98, 0.05), (-0.5, -0.3, 0.67), WOOD_DARK)
 # Roofs: ridge along X on the long wing, along Y on the short one.
+# Each panel drops toward its outer edge (a turn about X lifts +Y, so the +Y panel turns the other way).
 for side in (-1, 1):
-    m.box((1.46, 0.62, 0.05), (-0.2, 0.42 + side * 0.24, 0.9), "b0553a", rot=(side * 0.75, 0, 0))
-    m.box((0.62, 1.04, 0.05), (-0.5 + side * 0.2, -0.3, 0.87), "b0553a", rot=(0, side * -0.75, 0))
+    m.box((1.46, 0.62, 0.05), (-0.2, 0.42 + side * 0.24, 0.9), "b0553a", rot=(side * -0.75, 0, 0))
+    m.box((0.62, 1.04, 0.05), (-0.5 + side * 0.2, -0.3, 0.87), "b0553a", rot=(0, side * 0.75, 0))
 m.box((1.3, 0.06, 0.34), (-0.2, 0.42, 0.86), PLASTER)
 m.box((0.16, 0.16, 0.6), (0.25, 0.6, 1.0), STONE)
 m.box((0.2, 0.2, 0.05), (0.25, 0.6, 1.32), STONE_DARK)
