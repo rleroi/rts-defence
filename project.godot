@@ -4,7 +4,7 @@ config_version=5
 
 [application]
 
-config/name="Bulwark"
+config/name="Mazekeep"
 run/main_scene="res://scenes/menu.tscn"
 
 [display]

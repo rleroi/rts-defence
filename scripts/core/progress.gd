@@ -20,6 +20,19 @@ static func open(file_path: String) -> RefCounted:
 	return progress
 
 
+## Copies progress and replays from the folder the game saved in under an older
+## name, once: never over progress that is already there. Returns true when it did.
+static func bring_over(from_dir: String, to_dir: String) -> bool:
+	if FileAccess.file_exists(to_dir.path_join("progress.json")) or not FileAccess.file_exists(from_dir.path_join("progress.json")):
+		return false
+	var replays := to_dir.path_join("replays")
+	DirAccess.make_dir_recursive_absolute(replays)
+	for file_name in DirAccess.get_files_at(from_dir.path_join("replays")):
+		if not FileAccess.file_exists(replays.path_join(file_name)):
+			DirAccess.copy_absolute(from_dir.path_join("replays").path_join(file_name), replays.path_join(file_name))
+	return DirAccess.copy_absolute(from_dir.path_join("progress.json"), to_dir.path_join("progress.json")) == OK
+
+
 func save() -> bool:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:

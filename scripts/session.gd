@@ -8,13 +8,16 @@ const Data = preload("res://scripts/core/data.gd")
 const INDEX_PATH := "res://data/levels/index.json"
 const ENDLESS_PATH := "res://data/endless.json"
 const MENU_SCENE := "res://scenes/menu.tscn"
+const DEFAULT_PROGRESS_PATH := "user://progress.json"
+## The game was called Bulwark up to Alpha 02 and saved in a folder of that name.
+const OLD_FOLDER := "Bulwark"
 const GAME_SCENE := "res://scenes/main.tscn"
 
 static var level_id := "four_passes"
 ## Play on with generated waves after the level's own.
 static var endless := false
 ## Where progress is saved; tests point this at a scratch file.
-static var progress_path := "user://progress.json"
+static var progress_path := DEFAULT_PROGRESS_PATH
 
 
 ## The level list in play order: [{ id, file, blurb }].

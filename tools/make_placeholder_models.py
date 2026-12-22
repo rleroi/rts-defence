@@ -12,7 +12,7 @@ writes the limb and material numbers that placeholder_model.gdshader reads.
 Every model is one mesh with one surface, one cell wide (1 m) unless it covers
 more, origin on the ground at the middle, Z up. Output:
 assets/placeholder/placeholder_model_<name>.glb, loaded by scripts/view/models.gd.
-The objects stay in the collection "bulwark_placeholder" for a look around;
+The objects stay in the collection "mazekeep_placeholder" for a look around;
 running again replaces them and touches nothing else in the scene.
 """
 
@@ -28,15 +28,15 @@ from mathutils import Euler, Matrix, Vector
 try:
     ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 except NameError:
-    # Run through exec() without __file__: the caller sets BULWARK_ROOT.
-    ROOT = os.environ["BULWARK_ROOT"]
+    # Run through exec() without __file__: the caller sets MAZEKEEP_ROOT.
+    ROOT = os.environ["MAZEKEEP_ROOT"]
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 for known in [name for name in sys.modules if name == "models" or name.startswith("models.")]:
     del sys.modules[known]
 kit = importlib.import_module("models.kit")
 names = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-kit.setup(ROOT, "bulwark_placeholder", names)
+kit.setup(ROOT, "mazekeep_placeholder", names)
 for part in ("people", "defences", "buildings", "nature"):
     importlib.import_module("models." + part)
 exported, linear, use_colors, OUT = kit.exported, kit.linear, kit.use_colors, kit.OUT

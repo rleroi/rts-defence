@@ -53,6 +53,30 @@ func test_every_level_loads_and_every_gate_has_a_route() -> void:
 	done()
 
 
+func test_progress_is_brought_over_from_the_old_name() -> void:
+	var base := OS.get_user_data_dir().path_join("test_move_%d" % Time.get_ticks_usec())
+	var old := base.path_join("old")
+	var new_dir := base.path_join("new")
+	DirAccess.make_dir_recursive_absolute(old.path_join("replays"))
+	DirAccess.make_dir_recursive_absolute(new_dir)
+	check(not Progress.bring_over(old, new_dir), "nothing saved, nothing to bring")
+	var progress := Progress.open(old.path_join("progress.json"))
+	progress.record_win("a", 2)
+	progress.save()
+	FileAccess.open(old.path_join("replays/replay_1.jsonl"), FileAccess.WRITE).store_string("{}")
+	check(Progress.bring_over(old, new_dir), "brought over")
+	check_eq(Progress.open(new_dir.path_join("progress.json")).stars("a"), 2, "stars are there")
+	check(FileAccess.file_exists(new_dir.path_join("replays/replay_1.jsonl")), "and the replays")
+	check(FileAccess.file_exists(old.path_join("progress.json")), "the old folder is left alone")
+	progress.record_win("a", 3)
+	progress.save()
+	check(not Progress.bring_over(old, new_dir), "only once")
+	check_eq(Progress.open(new_dir.path_join("progress.json")).stars("a"), 2, "newer progress is not overwritten")
+	for path in ["old/replays/replay_1.jsonl", "new/replays/replay_1.jsonl", "old/progress.json", "new/progress.json", "old/replays", "new/replays", "old", "new", ""]:
+		DirAccess.remove_absolute(base.path_join(path) if path != "" else base)
+	done()
+
+
 func test_progress_round_trip() -> void:
 	var path := "user://test_progress_%d.json" % Time.get_ticks_usec()
 	var ids := ["a", "b", "c"]

@@ -26,6 +26,9 @@ var _progress: Progress
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if Session.progress_path == Session.DEFAULT_PROGRESS_PATH:
+		var folder := OS.get_user_data_dir()
+		Progress.bring_over(folder.get_base_dir().path_join(Session.OLD_FOLDER), folder)
 	_progress = Progress.open(Session.progress_path)
 	if bool(_progress.setting("fullscreen", false)):
 		Session.set_fullscreen(true)
@@ -46,7 +49,7 @@ func _ready() -> void:
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	column.add_theme_constant_override("separation", 8)
 	add_child(column)
-	var title := UiSkin.make_label("BULWARK", 60, TITLE_COLOR)
+	var title := UiSkin.make_label("MAZEKEEP", 60, TITLE_COLOR)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(title)
 	var motto := UiSkin.make_label("Wall them out. Wear them down. Hold the Keep.", 18, UiSkin.DIM_TEXT)

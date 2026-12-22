@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The game is now called Mazekeep. It was Bulwark up to Alpha 02. Saved progress and replays are carried over at the first start.
+
 ## Alpha 02 (2026-12-22)
 
 **New look**
