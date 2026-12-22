@@ -1211,7 +1211,7 @@ func _separate_crowd() -> void:
 					var apart := enemy.pos - other.pos
 					var wanted := (enemy.radius + other.radius) * CROWD_SPACING
 					var distance := apart.length()
-					if distance >= wanted:
+					if distance >= wanted or _lets_past(enemy, other):
 						continue
 					if distance < 0.0001:
 						apart = Vector2.RIGHT.rotated(enemy.id * 2.4)
@@ -1219,6 +1219,15 @@ func _separate_crowd() -> void:
 					enemy.push += apart / distance * (wanted - distance) * 0.5
 	for enemy in enemies:
 		enemy.pos += enemy.push.limit_length(enemy.radius)
+
+
+## Two enemies that want opposite ways can block a narrow passage for good: a
+## ram on its way to a wall and a boss walking around it. Once either is stuck
+## they no longer push each other and slip past.
+func _lets_past(enemy: Enemy, other: Enemy) -> bool:
+	if enemy.recover_time <= 0.0 and other.recover_time <= 0.0:
+		return false
+	return enemy.vel.dot(other.vel) < 0.0
 
 
 ## Pushes an enemy out of rock, water, pits and blocking structures.

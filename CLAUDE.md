@@ -84,5 +84,6 @@ Top-down maze and trap defense game. Godot 4, GDScript. Milestones: setup, grid 
 - Logic in `scripts/core` and `scripts/sim` must stay runnable headless: no node or rendering dependencies.
 - No balance numbers in code; put them in `data/*.json`.
 - Rock, water and pits never change and are never breakable. Trees change only by felling. Only player structures block and break.
+- Enemies that want opposite ways (a ram heading for a wall, the boss on the route around it) must not block a one-cell passage: once one is stuck they stop pushing each other (`sim._lets_past`).
 - Pathing rule: enemies follow the solid flow field while a route exists; only when sealed do they follow the breach field and attack structures.
 - Placeholder art (mflux-generated 2D textures, quick Blender models) goes only in `assets/placeholder/`, every file named `placeholder_*`. Final art goes elsewhere in `assets/`. `grep -r placeholder_` must find every use.

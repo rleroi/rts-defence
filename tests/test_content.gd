@@ -14,6 +14,8 @@ const STRUCTURES := {
 const ENEMIES := {
 	"grunt": {"name": "Grunt", "speed": 2.0, "health": 40, "structure_dps": 10, "keep_damage": 1, "reward": 5},
 	"sapper": {"name": "Sapper", "speed": 2.0, "health": 40, "structure_dps": 100, "keep_damage": 2, "reward": 5, "sapper": true},
+	"boss": {"name": "Boss", "speed": 1.0, "health": 40, "structure_dps": 0, "keep_damage": 1, "reward": 5, "radius": 0.5, "heavy": true},
+	"ram": {"name": "Ram", "speed": 0.9, "health": 40, "structure_dps": 100, "keep_damage": 1, "reward": 5, "radius": 0.42, "sapper": true, "heavy": true},
 	"flyer": {"name": "Flyer", "speed": 2.0, "health": 40, "structure_dps": 0, "keep_damage": 1, "reward": 5, "flying": true},
 }
 const STEP := 1.0 / 60.0
@@ -59,6 +61,20 @@ func test_grunt_takes_the_detour_in_the_same_hall() -> void:
 	for y in range(1, 5):
 		check_eq(sim.grid.structure_at(Vector2i(5, y)).hp, 100.0, "grunt left the barricades alone")
 	check_eq(sim.keep_health, 19, "grunt walked around")
+	done()
+
+
+func test_large_enemies_get_past_each_other_in_a_narrow_passage() -> void:
+	# The upper passage is walled off from the Keep: the ram heads left to break
+	# through while the boss in there walks right, the long way around.
+	var sim := make_sim(["################", "#K............S#", "#.############.#", "#..............#", "################"], ["ram x1"])
+	sim.try_place(Vector2i(3, 1), "barricade")
+	sim.start_wave()
+	sim._add_enemy("boss", 0, Vector2(5.5, 1.5))
+	var elapsed := run_wave(sim)
+	check(sim.grid.structure_at(Vector2i(3, 1)) == null, "the ram broke the wall")
+	check_eq(sim.enemies.size(), 0, "nobody is stuck")
+	check(elapsed < 60.0, "both arrived in good time, took %.0f s" % elapsed)
 	done()
 
 
