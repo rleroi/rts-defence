@@ -1,6 +1,6 @@
 extends SceneTree
 ## Dev tool: a scripted player plays a level headless and prints how each wave went.
-## godot --headless --path . --script tests/playtest.gd -- [idle|economy|turtle|lane|ring] [level id or number]
+## godot --headless --path . --script tests/playtest.gd -- [idle|economy|turtle|lane|ring|maze] [level id or number]
 ##   idle:    builds nothing
 ##   economy: work buildings, farms and houses only
 ##   turtle:  economy, then archer posts and traps near the stronghold, no maze
@@ -8,6 +8,8 @@ extends SceneTree
 ##            rock beside it and towers a step back; works on any map
 ##   ring:    economy, a barricade ring around the stronghold with one opening, towers
 ##            inside it, traps at the opening, and upgrades with what is left over
+##   maze:    economy, rings of barricades around the stronghold with openings on opposite
+##            sides, the way between them full of traps of every kind, few towers
 
 const LevelLoader = preload("res://scripts/core/level_loader.gd")
 const Session = preload("res://scripts/session.gd")
@@ -113,7 +115,8 @@ func _init() -> void:
 			tally[structure.type] = [entry[0] + 1, entry[1] + int(structure.get("kills", 0)), entry[2] + float(structure.dealt)]
 	for type_id in tally:
 		print("  %-12s x%-3d kills %5d  damage %7d  (%d damage each)" % [type_id, tally[type_id][0], tally[type_id][1], int(tally[type_id][2]), int(tally[type_id][2] / tally[type_id][0])])
-	print("result: %s" % ["BUILD", "WAVE", "WON", "LOST"][sim.phase])
+	print("damage: %s" % str(sim.damage_summary()))
+	print("result: keep %d, %s" % [sim.keep_health, str(["BUILD", "WAVE", "WON", "LOST"][sim.phase])])
 	quit()
 
 
@@ -173,8 +176,16 @@ func _act() -> void:
 			if _free(_economy[i][1]) and sim.try_place(_economy[i][1], _economy[i][0]) != "":
 				if not (_economy[i][0] == "woodcutter" and sim.covered_cells(_economy[i][1], "woodcutter").is_empty()):
 					break
+		# The crews of ballistas and mortars need beds and food on top of that.
+		if sim.workforce.unstaffed > 0:
+			for type_id in ["house"] + (["farm"] if sim.hungry or _count("farm") * 5 < sim.workforce.workers.size() else []):
+				var spot := _economy_spot(type_id)
+				if spot != Grid.INVALID_CELL:
+					sim.try_place(spot, type_id)
 	if plan == "ring":
 		_act_ring()
+	elif plan == "maze":
+		_act_maze()
 	elif plan == "turtle":
 		_act_turtle()
 	elif plan == "lane":
@@ -252,7 +263,7 @@ func _economy_spot(type_id: String) -> Vector2i:
 	var best_trees := 5
 	for cell in _by_distance:
 		var away := maxi(absi(cell.x - keep.x), absi(cell.y - keep.y))
-		if away < 7 or near_route.has(cell) or sim.grid.place_error(cell, def) != "":
+		if away < (12 if plan == "maze" else 7) or near_route.has(cell) or sim.grid.place_error(cell, def) != "":
 			continue
 		if type_id == "woodcutter":
 			var trees := sim.covered_cells(cell, type_id).size()
@@ -345,6 +356,52 @@ func _act_turtle() -> void:
 				break
 			if _free(cells[index]) and sim.gold >= 150:
 				_buy(cells[index], "tar_pit" if back % 3 == 0 else "spike_trap")
+
+
+## Concentric rings, openings on opposite sides, so every enemy walks half way
+## round between two rings; the kinds of trap change from cell to cell.
+func _act_maze() -> void:
+	var keep := sim.grid.keep
+	# A few posts inside against flyers, ballistas against armour.
+	for offset in [Vector2i(-2, -2), Vector2i(2, -2), Vector2i(-2, 2), Vector2i(2, 2)]:
+		if _free(keep + offset) and sim.gold >= 40:
+			_buy(keep + offset, "archer_post")
+	var rings := [[4, 1], [7, -1]] if sim.wave_index < 4 else [[4, 1], [7, -1], [10, 1]]
+	for ring in rings:
+		var radius: int = ring[0]
+		for dy in range(-radius, radius + 1):
+			for dx in range(-radius, radius + 1):
+				var cell := keep + Vector2i(dx, dy)
+				if maxi(absi(dx), absi(dy)) != radius or (dx == 0 and dy == radius * int(ring[1])) or not _free(cell):
+					continue
+				_buy(cell, "stone_wall" if sim.stock["wood"] < 30 and sim.stock["stone"] >= 150 else "barricade")
+	var kinds: Array[String] = ["tar_pit", "fire_vent", "spike_trap", "snare", "blade_wheel", "spike_trap", "tar_pit", "fire_vent", "trapdoor", "spike_trap"]
+	var done_cells := {}
+	for gate_index in sim.gates.size():
+		var cells: Array = sim.routes()[gate_index].cells
+		for back in range(2, 48):
+			var index := cells.size() - 1 - back
+			if index <= 2 or sim.gold < 60:
+				break
+			var cell: Vector2i = cells[index]
+			if done_cells.has(cell) or maxi(absi(cell.x - keep.x), absi(cell.y - keep.y)) > 10:
+				continue
+			done_cells[cell] = true
+			var kind: String = kinds[back % kinds.size()]
+			if not sim.can_build(kind):
+				kind = "spike_trap"
+			# Both lanes of the way, so nobody walks past.
+			for at in [cell, cell + Vector2i(1, 0), cell + Vector2i(0, 1), cell - Vector2i(1, 0), cell - Vector2i(0, 1)]:
+				if _free(at) and sim.grid.is_open(at) and maxi(absi(at.x - keep.x), absi(at.y - keep.y)) > 1:
+					_buy(at, kind)
+	if sim.wave_index >= 2:
+		for offset in [Vector2i(-3, 3), Vector2i(3, 3), Vector2i(-3, -3), Vector2i(3, -3)]:
+			if _free(keep + offset) and sim.gold >= 120:
+				_buy(keep + offset, "ballista")
+	for type_id in ["spike_trap", "fire_vent", "blade_wheel", "archer_post", "ballista", "tar_pit", "snare", "trapdoor"]:
+		for cell: Vector2i in sim.grid.structures.keys():
+			if sim.grid.structures[cell].type == type_id and sim.gold >= 200:
+				sim.try_upgrade(cell)
 
 
 func _act_ring() -> void:

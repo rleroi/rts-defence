@@ -31,6 +31,11 @@ const WORK_STATUS := {
 	"walking": "Worker is on the way",
 	"no_trees": "IDLE: no trees left in reach. Sell it or build nearer a forest",
 }
+const CREW_STATUS := {
+	"housing": "CANNOT FIRE: no free housing for a crew. Build a house",
+	"route": "CANNOT FIRE: no way here from the stronghold for a crew",
+	"walking": "CANNOT FIRE yet: the crew is on the way",
+}
 const ReplayLog = preload("res://scripts/replay_log.gd")
 const VacancyView = preload("res://scripts/view/vacancy_view.gd")
 const UpgradeView = preload("res://scripts/view/upgrade_view.gd")
@@ -134,7 +139,7 @@ func _ready() -> void:
 	enemies_view.setup(sim)
 	var workers_view := WorkersView.new()
 	add_child(workers_view)
-	workers_view.setup(sim.workforce)
+	workers_view.setup(sim.workforce, _grid_view)
 	_upgrade_view = UpgradeView.new()
 	add_child(_upgrade_view)
 	_upgrade_view.setup(sim)
@@ -159,6 +164,7 @@ func _ready() -> void:
 	_add_cursor()
 	_add_gate_labels()
 	_hud = Hud.new()
+	_hud.chain_bonus = float(sim.rules.get("combo", {}).get("damage_per_kind", 0.0))
 	add_child(_hud)
 	_hud.start_wave_pressed.connect(_start_wave)
 	var buildable := {}
@@ -721,6 +727,8 @@ func _structure_info(cell: Vector2i) -> String:
 		lines.append("On a %s: more range, out of reach of brutes" % str(structure.base.def.get("name", "wall")).to_lower())
 	if structure.def.has("gather"):
 		lines.append(WORK_STATUS.get(sim.workforce.status(cell), "Working") + (", workers are hungry (half speed)" if sim.hungry else ""))
+	if structure.def.has("crew"):
+		lines.append(CREW_STATUS.get(sim.workforce.status(cell), "Manned"))
 	if structure.has("dealt"):
 		lines.append("%d kills, %d damage dealt" % [int(structure.get("kills", 0)), int(structure.dealt)])
 	if structure.hp < structure.max_hp:

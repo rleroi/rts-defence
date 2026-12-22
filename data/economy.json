@@ -22,7 +22,8 @@
 	},
 	"combo": {
 		"min_kinds": 2,
-		"bonus_per_kind": 0.5
+		"bonus_per_kind": 0.5,
+		"damage_per_kind": 0.4
 	},
 	"early_call": {
 		"gold_per_second": 0.0,

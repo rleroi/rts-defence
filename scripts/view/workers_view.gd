@@ -11,18 +11,22 @@ const BODY_COLOR := Color("3f7fd9")
 const STRIDE := 10.0
 const STRIKE_SPEED := 6.0
 const GROW := 16
+## How fast a crew walks around its weapon and climbs onto a wall, cells per second.
+const CREW_PACE := 1.8
 
 var time_scale := 1.0
 var _workforce: Workforce
+var _grid_view: Node3D
 var _people: MultiMesh
 var _loads: MultiMesh
 var _top := 0.6
 var _lift := 0.0
-var _poses: Dictionary = {}  # Worker -> [place, yaw, stride, walk, strike, how much it strikes]
+var _poses: Dictionary = {}  # Worker -> [place, yaw, stride, walk, strike, how much it strikes, height]
 
 
-func setup(workforce: Workforce) -> void:
+func setup(workforce: Workforce, grid_view: Node3D = null) -> void:
 	_workforce = workforce
+	_grid_view = grid_view
 	workforce.worker_removed.connect(func(worker: Worker) -> void: _poses.erase(worker))
 	var body := Models.find("worker")
 	if body == null:
@@ -56,15 +60,33 @@ func _process(delta: float) -> void:
 	var loaded := 0
 	for worker: Worker in _workforce.workers:
 		if not _poses.has(worker):
-			_poses[worker] = [worker.pos, 0.0, 0.0, 0.0, 0.0, 0.0]
+			_poses[worker] = [worker.pos, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 		var pose: Array = _poses[worker]
-		var way: Vector2 = worker.pos - pose[0]
-		pose[0] = worker.pos
-		var working: bool = worker.state == Worker.State.CHOP or worker.state == Worker.State.MINE
+		var spot := worker.pos
+		var height := 0.0
+		var facing := INF
+		var cranks := false
+		if worker.state == Worker.State.CREW and _grid_view != null:
+			# Behind the weapon, on the wall with it, cranking while it reloads.
+			var stand_at: Dictionary = _grid_view.crew_stand(worker.home)
+			if not stand_at.is_empty():
+				height = stand_at.place.y
+				facing = stand_at.yaw
+				spot = pose[0].move_toward(Vector2(stand_at.place.x, stand_at.place.z), CREW_PACE * delta)
+				cranks = float(_workforce.grid.structures[worker.home].get("cooldown", 0.0)) > 0.2
+			if delta > 0.0:
+				pose[6] = move_toward(pose[6], height, CREW_PACE * delta)
+		else:
+			pose[6] = 0.0
+		var way: Vector2 = spot - pose[0]
+		pose[0] = spot
+		var working: bool = cranks or worker.state == Worker.State.CHOP or worker.state == Worker.State.MINE
 		if delta > 0.0:
 			var walks := way.length_squared() > 0.000001
 			if walks:
 				pose[1] = lerp_angle(pose[1], atan2(-way.x, -way.y), minf(1.0, 12.0 * delta))
+			elif facing != INF:
+				pose[1] = lerp_angle(pose[1], facing, minf(1.0, 12.0 * delta))
 			elif worker.state == Worker.State.CHOP:
 				var to_tree := Vector2(worker.tree) + Vector2(0.5, 0.5) - worker.pos
 				if to_tree.length_squared() > 0.01:
@@ -73,7 +95,7 @@ func _process(delta: float) -> void:
 			pose[3] = move_toward(pose[3], 1.0 if walks else 0.0, delta * 6.0)
 			pose[4] += delta * STRIKE_SPEED if working else 0.0
 			pose[5] = move_toward(pose[5], 1.0 if working else 0.0, delta * 5.0)
-		var stand := Transform3D(Basis(Vector3.UP, pose[1]), Vector3(worker.pos.x, _lift, worker.pos.y))
+		var stand := Transform3D(Basis(Vector3.UP, pose[1]), Vector3(spot.x, _lift + pose[6], spot.y))
 		_people.set_instance_transform(used, stand)
 		_people.set_instance_custom_data(used, Color(pose[2], pose[3], pose[4], pose[5]))
 		used += 1

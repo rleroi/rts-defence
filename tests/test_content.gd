@@ -78,6 +78,77 @@ func test_large_enemies_get_past_each_other_in_a_narrow_passage() -> void:
 	done()
 
 
+func test_blade_wheel_jams_in_a_crowd() -> void:
+	var defs := {"wheel": {"cost": {"gold": 1}, "damage": 10, "cooldown": 100.0, "max_hits": 3}}
+	var sim := Simulation.new({"grid": make_grid(ROOM), "gold": 100, "keep_health": 20, "wave_lines": ["grunt x1"]}, defs, ENEMIES)
+	sim.try_place(Vector2i(3, 2), "wheel")
+	sim.start_wave()
+	for i in 5:
+		sim._add_enemy("grunt", 0, Vector2(3.5, 2.5))
+	sim.step(STEP)
+	var cut := 0
+	for enemy in sim.enemies:
+		if enemy.hp < enemy.max_hp:
+			cut += 1
+	check_eq(cut, 3, "three of five are cut, the rest gets by")
+	done()
+
+
+func test_trap_chain_adds_damage_for_other_kinds_only() -> void:
+	var defs := {
+		"spikes": {"cost": {"gold": 1}, "damage": 8, "cooldown": 100.0, "combo": true},
+		"tower": {"cost": {"gold": 1}, "attack": {"pattern": "radius", "range": 3.0, "damage": 8, "cooldown": 1.0}},
+	}
+	var sim := Simulation.new({"grid": make_grid(ROOM), "gold": 100, "keep_health": 20, "wave_lines": ["grunt x1"]}, defs, ENEMIES, 1, {"combo": {"damage_per_kind": 0.25}})
+	sim._add_enemy("grunt", 0, Vector2(3.5, 2.5))
+	var enemy = sim.enemies[0]
+	var spikes := {"type": "spikes", "def": defs.spikes}
+	sim._hurt(enemy, 8.0, false, spikes)
+	check_eq(enemy.hp, 32.0, "first trap: plain damage")
+	sim._hurt(enemy, 8.0, false, spikes)
+	check_eq(enemy.hp, 24.0, "the same kind again adds nothing")
+	enemy.touched["tar"] = true
+	enemy.touched["fire"] = true
+	sim._hurt(enemy, 8.0, false, spikes)
+	check_eq(enemy.hp, 12.0, "two other kinds: half as much again")
+	sim._hurt(enemy, 8.0, false, {"type": "tower", "def": defs.tower})
+	check_eq(enemy.hp, 4.0, "towers gain nothing")
+	done()
+
+
+func test_weapon_waits_for_its_crew() -> void:
+	var defs := {
+		"ballista": {"cost": {"gold": 1}, "health": 100, "blocks_path": true, "crew": {"speed": 2.0}, "attack": {"pattern": "radius", "range": 9.0, "damage": 5, "cooldown": 0.2}},
+		"house": {"cost": {"gold": 1}, "health": 100, "blocks_path": true, "housing": 1},
+	}
+	var rules := {"base_housing": 0, "tax_per_worker_per_minute": 60.0}
+	var sim := Simulation.new({"grid": make_grid(HALL), "gold": 100, "keep_health": 20, "wave_lines": ["grunt x1"]}, defs, ENEMIES, 1, rules)
+	sim.try_place(Vector2i(4, 4), "ballista")
+	check_eq(sim.workforce.status(Vector2i(4, 4)), "housing", "no bed, no crew")
+	sim._add_enemy("grunt", 0, Vector2(2.5, 2.5))
+	var enemy = sim.enemies[0]
+	sim._step_structures(STEP)
+	check_eq(enemy.hp, enemy.max_hp, "it does not fire")
+	sim.try_place(Vector2i(7, 4), "house")
+	check_eq(sim.workforce.status(Vector2i(4, 4)), "walking", "a worker sets out")
+	sim._step_structures(STEP)
+	check_eq(enemy.hp, enemy.max_hp, "still nobody there")
+	for i in 60 * 6:
+		sim.workforce.step(STEP)
+	check_eq(sim.workforce.status(Vector2i(4, 4)), "", "arrived")
+	sim._step_structures(STEP)
+	check(enemy.hp < enemy.max_hp, "manned: it fires")
+	var gold: int = sim.stock.gold
+	for i in 60 * 5:
+		sim._step_economy(STEP)
+	check_eq(sim.stock.gold, gold, "a crew pays no tax")
+	sim.try_sell(Vector2i(7, 4))
+	check(not sim.grid.structure_at(Vector2i(4, 4)).get("manned", false), "house gone: the crew leaves the weapon")
+	sim.try_sell(Vector2i(4, 4))
+	check_eq(sim.workforce.workers.size(), 0, "nobody left")
+	done()
+
+
 func test_sapper_walks_around_when_that_is_quicker() -> void:
 	var sim := make_sim(ROOM, ["sapper x1"])
 	sim.try_place(Vector2i(3, 1), "barricade")

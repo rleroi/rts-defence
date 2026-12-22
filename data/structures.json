@@ -420,7 +420,10 @@
 		"width": 0.75,
 		"height": 0.9,
 		"group": "Towers",
-		"description": "Tower. One heavy bolt at long range that ignores armour, always at the strongest enemy in reach. Slow to reload. Can stand on a stone wall: more range, out of reach of brutes.",
+		"crew": {
+			"speed": 2.5
+		},
+		"description": "Tower. Needs a worker to fire it. One heavy bolt at long range that ignores armour, always at the strongest enemy in reach. Slow to reload. Can stand on a stone wall: more range, out of reach of brutes.",
 		"upgrades": [
 			{
 				"name": "Steel bolts",
@@ -477,7 +480,10 @@
 		"width": 0.8,
 		"height": 0.7,
 		"group": "Towers",
-		"description": "Tower. Lobs a shell that hurts every walking enemy around the target. Cannot hit close by or in the air.",
+		"crew": {
+			"speed": 2.5
+		},
+		"description": "Tower. Needs a worker to fire it. Lobs a shell that hurts every walking enemy around the target. Cannot hit close by or in the air.",
 		"upgrades": [
 			{
 				"name": "Bigger shells",
@@ -720,9 +726,10 @@
 		"color": "9aa4b0",
 		"group": "Traps",
 		"combo": true,
-		"description": "Floor trap, two cells by two. Whirling blades cut every walking enemy on it, without pause.",
-		"good_against": "Crowds squeezing through a gap; anything held by tar or snares",
-		"poor_against": "Armoured enemies (many small cuts), flyers",
+		"max_hits": 3,
+		"description": "Floor trap, two cells by two. Whirling blades cut walking enemies without pause, but only a few at a time: a crowd jams them and the rest walks on.",
+		"good_against": "Small groups; big walkers held by tar",
+		"poor_against": "Crowds, armoured enemies (many small cuts), flyers",
 		"upgrades": [
 			{
 				"name": "Honed blades",

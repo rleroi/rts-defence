@@ -1,5 +1,5 @@
 extends Node3D
-## A floating "!" over every work building that is not producing. The colour
+## A floating "!" over every work building that is not producing and every weapon without a crew. The colour
 ## tells why (red: no housing, orange: no way there, yellow: no trees left);
 ## the HUD warnings and the hover text spell it out.
 
@@ -44,7 +44,7 @@ func _process(delta: float) -> void:
 func _refresh() -> void:
 	var wanted := {}
 	for cell: Vector2i in _sim.grid.structures:
-		if _sim.grid.structures[cell].def.has("gather"):
+		if _sim.grid.structures[cell].def.has("gather") or _sim.grid.structures[cell].def.has("crew"):
 			var status := _sim.workforce.status(cell)
 			if SIGNS.has(status):
 				wanted[cell] = status

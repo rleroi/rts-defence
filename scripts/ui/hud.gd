@@ -60,6 +60,8 @@ const KEEP_TROUGH := Rect2(0.175, 0.3, 0.69, 0.4)
 const KEEP_ART_WIDTH := 210.0
 
 var active_group := ""
+## Extra damage per other kind of trap ("combo" in the rules), for the card texts.
+var chain_bonus := 0.0
 var minimap: Minimap
 
 var _status: Label
@@ -399,7 +401,7 @@ func set_status(level_name: String, simulation: Simulation, routes: Array, speed
 		if idle > 0:
 			lines.append("%d woodcutter%s idle: no trees in reach" % [idle, "" if idle == 1 else "s"])
 		if simulation.workforce.unstaffed > 0:
-			lines.append("%d building%s without a worker: build houses" % [simulation.workforce.unstaffed, "" if simulation.workforce.unstaffed == 1 else "s"])
+			lines.append("%d building%s or weapon%s without a worker: build houses" % [simulation.workforce.unstaffed, "" if simulation.workforce.unstaffed == 1 else "s", "" if simulation.workforce.unstaffed == 1 else "s"])
 		var cut_off: int = simulation.workforce.vacant_count("route")
 		if cut_off > 0:
 			lines.append("%d building%s without a worker: no way there from the stronghold" % [cut_off, "" if cut_off == 1 else "s"])
@@ -692,6 +694,12 @@ func _tooltip(def: Dictionary) -> String:
 		lines.append("Shoves %d cells; into a pit or water kills. Heavy enemies stand firm" % int(def.attack.push.get("cells", 1)))
 	if def.has("stun"):
 		lines.append("Holds for %.1f s, every %.0f s" % [float(def.stun), float(def.get("cooldown", 1.0))])
+	if def.has("max_hits"):
+		lines.append("Cuts at most %d enemies at a time" % int(def.max_hits))
+	if def.has("crew"):
+		lines.append("Needs one worker: a bed and food. Cannot fire until the worker is there")
+	if def.get("combo", false) and chain_bonus > 0.0:
+		lines.append("Trap chain: +%d%% damage for each other kind of trap that got the enemy first" % int(round(chain_bonus * 100.0)))
 	if def.has("housing"):
 		lines.append("Houses %d workers" % int(def.housing))
 	for upgrade in def.get("upgrades", []):

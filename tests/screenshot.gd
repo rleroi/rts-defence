@@ -2,6 +2,8 @@ extends SceneTree
 ## Dev tool: opens the game, builds a barricade line, optionally runs a wave,
 ## saves a screenshot, quits.
 ## godot --path . --script tests/screenshot.gd -- /absolute/output.png [sealed] [traps] [economy] [models] [sites] [vacant] [enemies] [overview] [wave <number>]
+## or: -- /absolute/output.png played <x> <y> <distance> [wave <number>] [skip <seconds into it>] [frames <n>]
+##     the Four Passes as the owner built it up in a game that was won (tests/layouts), looking at a cell
 ## or: -- /absolute/output.png menu            the start screen
 ## or: -- /absolute/output.png level <number>  that level as it starts
 
@@ -34,6 +36,8 @@ func _process(_delta: float) -> bool:
 			print("saved ", args[0])
 			return true
 		return false
+	if args.has("played"):
+		return _show_played(args)
 	if _frames == 5:
 		_main.sim.stock = {"gold": 5000, "wood": 5000, "stone": 5000, "iron": 5000, "food": 5000}
 		# Funnel the east and west entrances of the plain down to one cell each.
@@ -181,5 +185,49 @@ func _process(_delta: float) -> bool:
 		var path: String = args[0] if args.size() > 0 else "user://screenshot.png"
 		root.get_texture().get_image().save_png(path)
 		print("saved ", path)
+		return true
+	return false
+
+
+## A real game's board instead of a staged one: every wall, trap, tower and work
+## building where the owner had put it, workers and crews at their posts.
+func _show_played(args: PackedStringArray) -> bool:
+	var sim = _main.sim
+	var at := args.find("played")
+	if _frames == 5:
+		var layout: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/layouts/played_four_passes.json"))
+		for entry: Array in layout.structures:
+			var cell := Vector2i(int(entry[1]), int(entry[2]))
+			sim.stock = {"gold": 90000, "wood": 90000, "stone": 90000, "iron": 90000, "food": 90000}
+			# Built on ground cleared of trees during that game.
+			for covered: Vector2i in sim.grid.cells_of(cell, sim.structure_defs[entry[0]]):
+				if sim.grid.get_terrain(covered) == sim.grid.Terrain.TREE:
+					sim.grid.fell_tree(covered)
+			var error: String = sim.try_place(cell, entry[0])
+			if error != "":
+				print("not placed: ", entry, " ", error)
+			for i in int(entry[3]):
+				sim.try_upgrade(cell)
+		for i in 60 * 60:
+			sim.workforce.step(1.0 / 60.0)
+		if args.has("wave"):
+			sim.wave_index = int(args[args.find("wave") + 1]) - 1
+		if args.has("skip"):
+			_main._start_wave()
+			# Straight to the moment the crowd is inside the maze.
+			var skip := int(args[args.find("skip") + 1]) if args.has("skip") else 0
+			sim.async_paths = false
+			for i in 60 * skip:
+				sim.step(1.0 / 60.0)
+			sim.async_paths = true
+		# Too little for any upgrade, so the picture is not full of upgrade arrows.
+		sim.stock = {"gold": 19, "wood": 236, "stone": 121, "iron": 38, "food": 264}
+	if _frames == 6:
+		_main._camera_rig.look_at_cell(Vector2i(int(args[at + 1]), int(args[at + 2])))
+		_main._camera_rig.distance = float(args[at + 3])
+		_main._camera_rig._apply()
+	if _frames == (int(args[args.find("frames") + 1]) if args.has("frames") else 90):
+		root.get_texture().get_image().save_png(args[0])
+		print("saved ", args[0], "  workers %d of %d, waiting %s" % [sim.workforce.workers.size(), sim.housing(), str(sim.workforce.vacant)])
 		return true
 	return false

@@ -4,6 +4,8 @@ extends Node3D
 
 const Grid = preload("res://scripts/core/grid.gd")
 const Models = preload("res://scripts/view/models.gd")
+## How far behind the middle of its weapon a worker stands.
+const CREW_BEHIND := 0.42
 
 const FLOOR_COLOR := Color("59604a")
 const ROCK_COLOR := Color("3a3d45")
@@ -789,6 +791,19 @@ func aim(cell: Vector2i, enemy) -> void:
 	moving.yaw = _yaw_to(part, enemy)
 	part.rotation.y = moving.yaw
 	moving.left = MOVE_SECONDS
+
+
+## Where the worker who serves the weapon in this cell stands: { place, yaw }, on
+## top of the wall when it is mounted, always behind the way it points.
+func crew_stand(cell: Vector2i) -> Dictionary:
+	var node: MeshInstance3D = _structure_nodes.get(cell)
+	if node == null:
+		return {}
+	var yaw := 0.0
+	if _moving.has(cell):
+		yaw = _moving[cell].parts[0].node.rotation.y
+	var lift := node.position.y if grid.structures[cell].has("base") else 0.0
+	return {"place": Vector3(node.position.x - sin(yaw) * CREW_BEHIND, lift, node.position.z - cos(yaw) * CREW_BEHIND), "yaw": yaw + PI}
 
 
 func _yaw_to(part: MeshInstance3D, enemy) -> float:

@@ -1,8 +1,8 @@
 extends RefCounted
-## One of the player's workers. Belongs to a gathering building (its home),
-## walks there from the stronghold and then works on its own.
+## One of the player's workers. Belongs to a gathering building or a weapon that
+## needs a crew (its home), walks there from the stronghold and then works on its own.
 
-enum State { TO_HOME, SEEK, TO_TREE, CHOP, RETURN, MINE, IDLE }
+enum State { TO_HOME, SEEK, TO_TREE, CHOP, RETURN, MINE, IDLE, CREW }
 
 var home := Vector2i.ZERO
 var gather: Dictionary = {}
@@ -15,6 +15,11 @@ var path_index := 0
 var timer := 0.0
 var tree := Vector2i(-1, -1)
 var carrying := 0
+
+
+## Serves a weapon instead of gathering.
+func is_crew() -> bool:
+	return resource == ""
 
 
 func is_idle() -> bool:

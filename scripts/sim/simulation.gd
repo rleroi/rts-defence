@@ -621,7 +621,8 @@ func _step_economy(delta: float) -> void:
 		hungry = false
 	workforce.pace = float(rules.get("hungry_speed", 1.0)) if hungry else 1.0
 	if not hungry:
-		_tax_owed += float(rules.get("tax_per_worker_per_minute", 0.0)) * workers * delta / 60.0
+		# The crews of weapons eat but pay nothing: more ballistas must not mean more gold.
+		_tax_owed += float(rules.get("tax_per_worker_per_minute", 0.0)) * workforce.gatherer_count() * delta / 60.0
 		if _tax_owed >= 1.0:
 			_earn("gold", int(_tax_owed))
 			_tax_owed -= int(_tax_owed)
@@ -762,8 +763,10 @@ func wave_advice(index: int) -> Array[String]:
 			breakers += count
 	var piercers := 0
 	var shooters := 0
-	for structure: Dictionary in grid.structures.values():
-		var def: Dictionary = structure.def
+	for cell: Vector2i in grid.structures:
+		if workforce.vacant.has(cell):
+			continue
+		var def: Dictionary = grid.structures[cell].def
 		if def.has("burn") or def.get("attack", {}).get("pierce", false):
 			piercers += 1
 		if def.has("attack") and not def.attack.get("ground_only", false):
@@ -973,11 +976,22 @@ func _pay_combo(enemy: Enemy) -> void:
 	combo_scored.emit(enemy, kinds, bonus)
 
 
+## Traps hit harder when other kinds of trap had the enemy before: each kind adds
+## "damage_per_kind" ("combo" in the rules). Towers gain nothing.
+func _chain_factor(enemy: Enemy, source: Dictionary) -> float:
+	if enemy.touched.is_empty() or not source.def.get("combo", false):
+		return 1.0
+	var others := enemy.touched.size() - (1 if enemy.touched.has(source.type) else 0)
+	return 1.0 + others * float(rules.get("combo", {}).get("damage_per_kind", 0.0))
+
+
 ## Damage from a hit. Armour takes its share off unless the hit pierces.
 ## `source` is the structure that dealt it; it keeps a tally in "dealt" and "kills".
 func _hurt(enemy: Enemy, amount: float, pierce: bool = false, source: Dictionary = {}) -> void:
 	if enemy.hp <= 0.0:
 		return
+	if source.has("def"):
+		amount *= _chain_factor(enemy, source)
 	if not pierce:
 		amount = maxf(amount - enemy.armor, minf(amount, 1.0))
 	if not source.is_empty():
@@ -1280,6 +1294,8 @@ func _step_structures(delta: float) -> void:
 		var is_trap := def.has("damage") or def.has("burn") or def.has("stun") or def.has("drop")
 		if not is_trap and not def.has("attack"):
 			continue
+		if def.has("crew") and not structure.get("manned", false):
+			continue
 		var cooldown := float(structure.get("cooldown", 0.0))
 		if cooldown > 0.0:
 			structure["cooldown"] = cooldown - delta
@@ -1307,6 +1323,9 @@ func _step_structures(delta: float) -> void:
 				if fell < room:
 					continue
 				structure["dropped"] = 0
+			# Blades jam in a crowd: only the first few are cut, the rest walks on.
+			if def.has("max_hits"):
+				caught = caught.slice(0, int(def.max_hits))
 			for enemy in caught:
 				if def.has("damage"):
 					_hurt(enemy, float(def.damage), false, structure)

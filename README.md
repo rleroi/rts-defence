@@ -6,9 +6,11 @@ Top-down maze and trap defense game with a real-time economy. Build walls, traps
 
 Early alpha. All art and sound are placeholders.
 
-![A wave walking into a kill lane: tar, fire, spikes and a blade wheel between walls topped with archer posts and ballistas](docs/screenshots/battle.jpg)
+![The last wave of the Four Passes inside a maze of spikes, fire and blade wheels](docs/screenshots/battle.jpg)
 
-![Keep, walls, traps and economy buildings](docs/screenshots/buildings.jpg)
+![The same stronghold from above between two waves: walls with ballistas and archers, trap corridors, houses, farms and a market](docs/screenshots/maze.jpg)
+
+![Crowds from three gates meet at the entrance of the maze](docs/screenshots/entrance.jpg)
 
 ![Level menu](docs/screenshots/menu.jpg)
 
@@ -26,7 +28,7 @@ Download a build for Linux (x86-64), Windows (x86-64) or macOS (Apple silicon) f
 
   The build is not notarized by Apple, so a copy downloaded with a browser is blocked ("damaged" or "cannot be opened"). If you downloaded the zip yourself: unzip it and run `xattr -dr com.apple.quarantine Bulwark.app`, or try to open it once and then allow it under System Settings, Privacy & Security, "Open Anyway".
 
-Controls are listed at the foot of the pause menu (Esc).
+Controls are listed at the foot of the pause menu (Esc). What changed per version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Run from source
 

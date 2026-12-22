@@ -148,8 +148,8 @@ func _on_shot(from_cell: Vector2i, enemy: Enemy) -> void:
 
 
 func _blast(at: Vector3, radius: float) -> void:
-	puffs.add(at + Vector3(0.0, 0.2, 0.0), Vector3.ZERO, 0.16, radius * 1.6, 1.5, Color(1.0, 0.85, 0.5, 0.95), 0.0, 0.0, 1.0)
-	puffs.fire(at, radius * 0.45, 10, 1.8)
+	puffs.add(at + Vector3(0.0, 0.2, 0.0), Vector3.ZERO, 0.14, minf(radius, 1.5) * 0.8, 1.5, Color(1.0, 0.7, 0.32, 0.6), 0.0, 0.0, 0.3)
+	puffs.fire(at, minf(radius, 1.5) * 0.45, 10, 1.8)
 	puffs.dust(at, radius * 0.9, 9, Color(0.42, 0.36, 0.3, 0.6))
 	puffs.chips(at, Color("4a3826"), 9, 3.6)
 

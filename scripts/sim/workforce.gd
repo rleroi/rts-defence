@@ -3,6 +3,8 @@ extends RefCounted
 ## gets one worker, who walks out from the stronghold and then works unattended:
 ##   wood:  walk to the nearest tree in reach, fell it, carry the wood home, repeat
 ##   anything else (stone, iron, food): work at home and deliver at fixed intervals
+## A weapon with a "crew" entry (ballista, mortar) gets one too; it is "manned", and
+## can fire, once the worker has arrived.
 ## Workers need housing: with `capacity` set, buildings beyond it wait unstaffed.
 ## Deliveries arrive the moment the worker is back at its building.
 
@@ -47,29 +49,30 @@ func sync() -> void:
 	for i in range(workers.size() - 1, -1, -1):
 		var worker := workers[i]
 		var structure = grid.structure_at(worker.home)
-		if structure == null or not structure.def.has("gather"):
+		if structure == null or _job(structure.def).is_empty() or structure.def.has("crew") != worker.is_crew():
 			_claimed_trees.erase(worker.tree)
 			workers.remove_at(i)
 			worker_removed.emit(worker)
 		else:
 			# An upgrade may have changed the numbers.
-			worker.gather = structure.def.gather
+			worker.gather = _job(structure.def)
 			staffed[worker.home] = true
 	# Housing lost: the workers hired last leave first.
 	while capacity >= 0 and workers.size() > capacity:
 		var leaving: Worker = workers.pop_back()
 		_claimed_trees.erase(leaving.tree)
+		grid.structure_at(leaving.home).erase("manned")
 		staffed.erase(leaving.home)
 		worker_removed.emit(leaving)
 	unstaffed = 0
 	vacant.clear()
 	for cell: Vector2i in grid.structures:
 		var def: Dictionary = grid.structures[cell].def
-		if def.has("gather") and not staffed.has(cell):
+		if not _job(def).is_empty() and not staffed.has(cell):
 			if capacity >= 0 and workers.size() >= capacity:
 				unstaffed += 1
 				vacant[cell] = "housing"
-			elif not _hire(cell, def.gather):
+			elif not _hire(cell, _job(def)):
 				vacant[cell] = "route"
 
 
@@ -115,6 +118,20 @@ func trees_in_reach(home: Vector2i, gather: Dictionary) -> Array[Vector2i]:
 	return trees
 
 
+## What the worker of this structure does; empty when it needs none.
+static func _job(def: Dictionary) -> Dictionary:
+	return def.get("gather", def.get("crew", {}))
+
+
+## Workers who feed the economy rather than serve a weapon.
+func gatherer_count() -> int:
+	var count := 0
+	for worker in workers:
+		if not worker.is_crew():
+			count += 1
+	return count
+
+
 func step(delta: float) -> void:
 	# A felled tree or a sold wall may have opened the way to a cut-off building.
 	_retry -= delta
@@ -127,7 +144,10 @@ func step(delta: float) -> void:
 		match worker.state:
 			Worker.State.TO_HOME:
 				if _walk(worker, delta):
-					if worker.resource == "wood":
+					if worker.is_crew():
+						worker.state = Worker.State.CREW
+						grid.structure_at(worker.home)["manned"] = true
+					elif worker.resource == "wood":
 						worker.state = Worker.State.SEEK
 					else:
 						worker.state = Worker.State.MINE
@@ -169,7 +189,7 @@ func _hire(home: Vector2i, gather: Dictionary) -> bool:
 	var worker := Worker.new()
 	worker.home = home
 	worker.gather = gather
-	worker.resource = gather.get("resource", "wood")
+	worker.resource = gather.get("resource", "")
 	worker.pos = Vector2(grid.keep) + Vector2(0.5, 0.5)
 	if not _set_path(worker, home, 1000000):
 		return false
