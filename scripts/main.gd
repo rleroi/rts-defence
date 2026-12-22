@@ -45,6 +45,9 @@ const GATE_ACTIVE_COLOR := Color("ff5a3a")
 const GATE_IDLE_COLOR := Color(0.75, 0.75, 0.75, 0.4)
 const GATE_BEACON_COLOR := Color(1.0, 0.3, 0.2, 0.3)
 const GATE_BEACON_HEIGHT := 14.0
+## On a screen with more lines than this the board is drawn at about this many and
+## scaled up sharply; the HUD keeps the full resolution. A Retina screen has 2200.
+const MOST_LINES := 1440.0
 
 enum Paint { NONE, PLACE, SELL }
 
@@ -71,6 +74,9 @@ var _cursor: MeshInstance3D
 var _cursor_material: StandardMaterial3D
 var _ghost: MeshInstance3D
 var _grid_view: GridView
+## Views that move at game speed: each has a time_scale, 0 while paused.
+var _moving_views: Array = []
+var _sun: DirectionalLight3D
 var _upgrade_view: UpgradeView
 var _placement_view: PlacementView
 var _ghost_material: StandardMaterial3D
@@ -108,12 +114,20 @@ func _ready() -> void:
 	level_name = level.name
 
 	_add_environment()
+	get_window().size_changed.connect(_fit_resolution)
+	_fit_resolution()
 	_grid_view = GridView.new()
 	add_child(_grid_view)
 	_grid_view.setup(grid, sim.routes())
+	if Models.find("keep") != null:
+		# The torches by the gate.
+		var hearth := Node3D.new()
+		hearth.position = Grid.cell_to_world(grid.keep)
+		add_child(hearth)
+		_add_fire_light(hearth, Vector3(0.0, 0.8, 1.9), 3.0)
 	# Moving parts: spikes jump, maces swing, ballistas turn to their target.
 	sim.trap_triggered.connect(_grid_view.strike)
-	sim.area_struck.connect(func(cell: Vector2i, _hit: Array) -> void: _grid_view.strike(cell))
+	sim.area_struck.connect(_grid_view.strike)
 	sim.shot_fired.connect(_grid_view.aim)
 	var enemies_view := EnemiesView.new()
 	add_child(enemies_view)
@@ -137,6 +151,7 @@ func _ready() -> void:
 	var effects := EffectsView.new()
 	add_child(effects)
 	effects.setup(sim)
+	_moving_views = [_grid_view, enemies_view, workers_view, effects]
 	_camera_rig = CameraRig.new()
 	add_child(_camera_rig)
 	_camera_rig.frame_board(grid.width, grid.height, grid.keep)
@@ -203,7 +218,10 @@ func _process(delta: float) -> void:
 	var started := Time.get_ticks_usec()
 	sim.advance_paths(PATH_BUDGET_USEC)
 	# Moving parts keep the pace of the game: faster at 4x, still when paused.
-	_grid_view.time_scale = 0.0 if paused or _halted() else speed
+	for view in _moving_views:
+		view.time_scale = 0.0 if paused or _halted() else speed
+	# Shadows are drawn no further than the eye reaches, so up close they are sharp.
+	_sun.directional_shadow_max_distance = _camera_rig.distance * 1.7 + 12.0
 	if not paused and not _halted():
 		_time_bank += delta * speed
 		while _time_bank >= SIM_STEP and steps < MAX_STEPS_PER_FRAME:
@@ -734,6 +752,7 @@ func _add_gate_labels() -> void:
 				pillar.mesh = post
 				pillar.position = Grid.cell_to_world(cell)
 				add_child(pillar)
+				_add_fire_light(pillar, Vector3(0.0, 2.9, 0.0), 4.5)
 		# Pillar of light over a gate that opens this wave.
 		var material := StandardMaterial3D.new()
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -751,6 +770,24 @@ func _add_gate_labels() -> void:
 		beacon.visible = false
 		add_child(beacon)
 		_gate_beacons.append(beacon)
+
+
+func _fit_resolution() -> void:
+	var window := get_window()
+	var share := minf(1.0, MOST_LINES / maxf(window.size.y, 1.0))
+	window.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if share < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
+	window.scaling_3d_scale = share
+	window.mesh_lod_threshold = 2.0
+
+
+## Warm light around a fire. Without shadows: cheap enough for a handful per map.
+func _add_fire_light(holder: Node3D, at: Vector3, reach: float) -> void:
+	var light := OmniLight3D.new()
+	light.light_color = Color("ff9a45")
+	light.light_energy = 0.9
+	light.omni_range = reach
+	light.position = at
+	holder.add_child(light)
 
 
 func _add_cursor() -> void:
@@ -781,12 +818,18 @@ func _add_environment() -> void:
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color("15171c")
-	# Cool fill light against a warm sun, so lit and shaded sides part ways.
+	# Late afternoon: cool, slightly violet fill light against a low golden sun, so lit and shaded sides part ways.
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("9fb2d6")
-	environment.ambient_light_energy = 0.4
+	environment.ambient_light_color = Color("b0b4cc")
+	environment.ambient_light_energy = 0.5
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	environment.tonemap_white = 2.5
+	environment.tonemap_white = 2.8
+	# Fire, lit windows and eyes shine a little beyond their edges.
+	environment.glow_enabled = true
+	environment.glow_intensity = 0.55
+	environment.glow_bloom = 0.0
+	environment.glow_hdr_threshold = 1.05
+	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	# Contact shadows where things meet the ground and each other.
 	environment.ssao_enabled = true
 	environment.ssao_radius = 1.2
@@ -794,18 +837,19 @@ func _add_environment() -> void:
 	environment.ssao_power = 1.6
 	# Richer colour. (Distance haze was tried: seen from this high up it only washes the board out.)
 	environment.adjustment_enabled = true
-	environment.adjustment_saturation = 1.1
-	environment.adjustment_contrast = 1.1
+	environment.adjustment_saturation = 1.04
+	environment.adjustment_contrast = 1.06
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	add_child(world)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48.0, -35.0, 0.0)
-	sun.light_color = Color("fff0d8")
-	sun.light_energy = 1.25
+	sun.rotation_degrees = Vector3(-44.0, -38.0, 0.0)
+	sun.light_color = Color("ffe2b8")
+	sun.light_energy = 1.35
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.6
 	sun.light_angular_distance = 0.6
 	# Two shadow splits instead of four: every split draws the whole scene again.
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
+	_sun = sun

@@ -4,11 +4,11 @@ extends RefCounted
 ## a type has no model; the views then draw a plain box.
 
 const PATH := "res://assets/placeholder/placeholder_model_%s.glb"
+## Texture of the model shader -> file it comes from (placeholder_texture_<name>.png).
+const TEXTURES := {"masonry_texture": "masonry", "wood_texture": "wood", "iron_texture": "iron", "roof_texture": "roof", "rock_texture": "rock"}
 
 static var _cache: Dictionary = {}
-static var _paint: StandardMaterial3D
-static var _built: Material
-const PLAIN_PREFIXES := ["enemy_", "worker", "tree", "stump", "scatter_", "site_", "gate_"]
+static var _material: Material
 
 
 ## The mesh for a structure type id (or "keep"), origin on the ground at the cell centre.
@@ -20,57 +20,48 @@ static func find(model_name: String) -> Mesh:
 	if FileAccess.file_exists(path):
 		var document := GLTFDocument.new()
 		var state := GLTFState.new()
-		if document.append_from_buffer(FileAccess.get_file_as_bytes(path), "", state) == OK:
-			var scene := document.generate_scene(state)
-			if scene != null:
-				mesh = _first_mesh(scene)
-				scene.free()
+		if document.append_from_buffer(FileAccess.get_file_as_bytes(path), "", state) == OK and not state.meshes.is_empty():
+			# Coarser versions for far away; the renderer picks one by size on screen.
+			var made: ImporterMesh = state.meshes[0].mesh
+			made.generate_lods(60.0, 25.0, [])
+			mesh = made.get_mesh()
 	if mesh != null:
 		# Every model is one surface coloured through its vertex colours, so they
 		# all share one material and a MultiMesh can tint each instance.
 		for surface in mesh.get_surface_count():
-			mesh.surface_set_material(surface, paint() if _is_plain(model_name) else built())
+			mesh.surface_set_material(surface, material())
 	_cache[model_name] = mesh
 	return mesh
 
 
-## Living things and things of the land keep the plain paint; what is built gets stonework.
-static func _is_plain(model_name: String) -> bool:
-	for prefix: String in PLAIN_PREFIXES:
-		if model_name.begins_with(prefix):
-			return true
-	return false
-
-
-## Shared material for built things: vertex colours with stonework in the
-## stone-coloured parts. Plain paint when the shader or its texture is missing.
-static func built() -> Material:
-	if _built == null:
-		var material := terrain("built")
-		var masonry := texture("masonry")
-		if material == null or masonry == null:
-			_built = paint()
+## The one material of all models: vertex colours, textures by the kind of stuff
+## (stone, wood, cloth ...) and moving limbs, see placeholder_model.gdshader.
+## Plain paint when the shader file is missing.
+static func material() -> Material:
+	if _material == null:
+		var made := terrain("model")
+		if made == null:
+			var paint := StandardMaterial3D.new()
+			paint.vertex_color_use_as_albedo = true
+			paint.roughness = 0.85
+			_material = paint
 		else:
-			material.set_shader_parameter("masonry_texture", masonry)
-			if texture("wood") != null:
-				material.set_shader_parameter("wood_texture", texture("wood"))
-				material.set_shader_parameter("has_wood", true)
-			if texture("iron") != null:
-				material.set_shader_parameter("iron_texture", texture("iron"))
-				material.set_shader_parameter("has_iron", true)
-			if texture("roof") != null:
-				material.set_shader_parameter("roof_texture", texture("roof"))
-				material.set_shader_parameter("has_roof", true)
-			_built = material
-	return _built
+			var complete := true
+			for parameter: String in TEXTURES:
+				var image := texture(TEXTURES[parameter])
+				if image == null:
+					complete = false
+				else:
+					made.set_shader_parameter(parameter, image)
+			made.set_shader_parameter("has_textures", complete)
+			_material = made
+	return _material
 
 
-static func paint() -> StandardMaterial3D:
-	if _paint == null:
-		_paint = StandardMaterial3D.new()
-		_paint.vertex_color_use_as_albedo = true
-		_paint.roughness = 0.85
-	return _paint
+## Moves flags, smoke, fire, wings and leaves along: seconds of game time so far.
+static func set_clock(seconds: float) -> void:
+	if material() is ShaderMaterial:
+		material().set_shader_parameter("clock", seconds)
 
 
 ## Terrain shader material from assets/placeholder (ground, rock, water), or
@@ -102,13 +93,3 @@ static func texture(texture_name: String) -> Texture2D:
 				made = ImageTexture.create_from_image(image)
 		_cache[key] = made
 	return _cache[key]
-
-
-static func _first_mesh(node: Node) -> Mesh:
-	if node is MeshInstance3D and node.mesh != null:
-		return node.mesh
-	for child in node.get_children():
-		var found := _first_mesh(child)
-		if found != null:
-			return found
-	return null

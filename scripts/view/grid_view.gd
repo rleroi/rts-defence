@@ -46,38 +46,52 @@ const ROCK_RIM_DROP := 0.16
 ## Trees: models to mix (those that exist), and small things strewn on open ground:
 ## [model, one cell in this many].
 const TREE_MODELS := ["tree", "tree_b", "tree_c"]
-const STREWN := [["scatter_tuft", 9], ["scatter_stone", 31], ["scatter_bush", 43]]
+const STREWN := [["scatter_tuft", 5], ["scatter_flowers", 23], ["scatter_stone", 29], ["scatter_bush", 37]]
+## Share of the cells at the foot of rock that have a crag lying there.
+const CRAG_SHARE := 0.22
+## Trees and small things are drawn in blocks of this many cells a side.
+const CHUNK := 12
 const GRASS_DARK := Color("34462a")
 const GRASS_LIGHT := Color("485a30")
 ## How dark the cell borders are drawn with a build tool in hand, and how fast they come and go.
 const GRID_LINES := 0.2
 const GRID_FADE_SECONDS := 0.2
 const ARM_NAME := "Arm"
-const PART_NAME := "Part"
-## Structures with a part that moves, from the models "<type>_base" and
-## "<type>_part" (tools/make_placeholder_models.py, moving()). pivot: where the
-## part sits in the model. kind:
+## Structures with parts that move, from the models "<type>_base" and
+## "<type>_<part>" (tools/models/, moving()). at: where the part's pivot sits
+## in the model (as given there, turned to the game's axes). kind:
 ##   spin    turns while the trap is cutting and runs down after (speed in radians per second)
 ##   aim     turns toward what it shoots at and kicks back (the part points along +Z)
+##   load    rides on the part before it: gone with the shot, slides back in (by)
 ##   pop     lies "by" lower and jumps up when the trap goes off
-##   drop    falls "by" when the trap goes off, then comes back
-##   swing   swings about its pivot when it strikes
-##   thrust  grows sideways by "by" when it strikes
+##   hinge   swings open or shut by "angle" about "axis" when the trap goes off
+##   flare   flames that shoot up from a low burn (low: their height at rest)
+##   swing   swings out about its pivot toward the side it strikes
+##   thrust  is driven out by "by" toward the side it strikes (points along +Z)
 ##   launch  vanishes when it strikes and grows back
+##   turn    turns all the time (speed), about "axis"
+##   sway    turns slowly to and fro (angle, speed)
 const MOVING := {
-	"blade_wheel": {"kind": "spin", "speed": 10.0},
-	"ballista": {"kind": "aim", "pivot": Vector3(0.0, 0.55, 0.0), "kick": 0.12},
-	"mortar": {"kind": "aim", "pivot": Vector3(0.0, 0.34, 0.0), "kick": 0.08},
-	"spike_trap": {"kind": "pop", "by": 0.2},
-	"trapdoor": {"kind": "drop", "by": 0.3},
-	"swing_log": {"kind": "swing", "pivot": Vector3(0.3, 0.9, 0.0)},
-	"push_plate": {"kind": "thrust", "by": 0.7},
-	"boulder": {"kind": "launch", "pivot": Vector3(0.0, 0.44, 0.0)},
+	"blade_wheel": [{"part": "part", "kind": "spin", "speed": 10.0}],
+	"ballista": [{"part": "part", "kind": "aim", "at": Vector3(0.0, 0.55, 0.0), "kick": 0.14}, {"part": "bolt", "kind": "load", "by": 0.3}],
+	"mortar": [{"part": "part", "kind": "aim", "at": Vector3(0.0, 0.14, 0.0), "kick": 0.1}],
+	"archer_post": [{"part": "part", "kind": "aim", "at": Vector3(0.0, 0.88, 0.06), "kick": 0.03}],
+	"spike_trap": [{"part": "part", "kind": "pop", "by": 0.34}],
+	"trapdoor": [{"part": "part", "kind": "hinge", "at": Vector3(-0.385, 0.06, 0.0), "axis": Vector3.FORWARD, "angle": 1.45},
+			{"part": "part_b", "kind": "hinge", "at": Vector3(0.385, 0.06, 0.0), "axis": Vector3.FORWARD, "angle": -1.45}],
+	"snare": [{"part": "part", "kind": "hinge", "at": Vector3(0.0, 0.05, 0.0), "axis": Vector3.RIGHT, "angle": 1.3},
+			{"part": "part_b", "kind": "hinge", "at": Vector3(0.0, 0.05, 0.0), "axis": Vector3.RIGHT, "angle": -1.3}],
+	"fire_vent": [{"part": "part", "kind": "flare", "low": 0.32}],
+	"swing_log": [{"part": "part", "kind": "swing", "at": Vector3(0.0, 0.98, 0.0)}],
+	"push_plate": [{"part": "part", "kind": "thrust", "by": 0.75}],
+	"boulder": [{"part": "part", "kind": "launch", "at": Vector3(0.0, 0.46, 0.0)}],
+	"farm": [{"part": "part", "kind": "turn", "at": Vector3(0.6, 0.74, 0.02), "axis": Vector3.BACK, "speed": 0.55}],
+	"quarry": [{"part": "part", "kind": "sway", "at": Vector3(0.66, 0.74, -0.4), "angle": 0.35, "speed": 0.5}],
 }
 ## How long a part takes to settle after it went off, how fast aiming parts turn.
 const MOVE_SECONDS := 0.9
 const AIM_TURN := 9.0
-const SWING_ANGLE := 1.1
+const SWING_ANGLE := 1.35
 const SWING_SPEED := 9.0
 const HEALTH_FULL := Color("4fd65a")
 const HEALTH_LOW := Color("e0392b")
@@ -99,7 +113,8 @@ var _scatter_index: Dictionary = {}  # cell -> [MultiMesh, instance]
 var _grid_tween: Tween
 ## Game speed, set by the game scene: 0 while paused.
 var time_scale := 1.0
-var _moving: Dictionary = {}  # cell -> { part, kind, rule, left, yaw }
+var _moving: Dictionary = {}  # cell -> { parts: [{ node, rule }], left, yaw, side, time }
+var _clock := 0.0
 
 ## `routes`: the enemy routes of the untouched level (sim.routes()), worn into the ground as roads.
 func setup(target_grid: Grid, routes: Array = []) -> void:
@@ -151,6 +166,7 @@ func _build_terrain() -> void:
 		rock.set_shader_parameter("side_texture", Models.texture("cliff"))
 	var rock_material: Material = rock if rock != null else _flat(ROCK_COLOR)
 	_add_rock(by_terrain.get(Grid.Terrain.ROCK, []), rock_material)
+	_add_crags(by_terrain.get(Grid.Terrain.FLOOR, []))
 	_add_strewn(by_terrain.get(Grid.Terrain.FLOOR, []))
 	_add_passes(by_terrain.get(Grid.Terrain.PASS, []), rock_material)
 	var water := Models.terrain("water")
@@ -356,6 +372,32 @@ func _face(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, outward: Vecto
 
 
 ## Tufts, stones and bushes on a share of the open cells, gone once something is built there.
+## Many of one model on the board, in one MultiMesh per block of CHUNK by CHUNK
+## cells: blocks out of sight are skipped and far ones drawn coarser.
+## items: [cell, transform]; index gets cell -> [multimesh, instance].
+func _add_in_chunks(mesh: Mesh, items: Array, index: Dictionary, shadows: bool) -> void:
+	var chunks := {}
+	for item: Array in items:
+		var chunk: Vector2i = item[0] / CHUNK
+		if not chunks.has(chunk):
+			chunks[chunk] = []
+		chunks[chunk].append(item)
+	for chunk in chunks:
+		var here: Array = chunks[chunk]
+		var multimesh := MultiMesh.new()
+		multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		multimesh.mesh = mesh
+		multimesh.instance_count = here.size()
+		for i in here.size():
+			multimesh.set_instance_transform(i, here[i][1])
+			index[here[i][0]] = [multimesh, i]
+		var instance := MultiMeshInstance3D.new()
+		instance.multimesh = multimesh
+		if not shadows:
+			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(instance)
+
+
 func _add_strewn(cells: Array) -> void:
 	for entry in STREWN:
 		var model := Models.find(entry[0])
@@ -367,21 +409,30 @@ func _add_strewn(cells: Array) -> void:
 				chosen.append(cell)
 		if chosen.is_empty():
 			continue
-		var multimesh := MultiMesh.new()
-		multimesh.transform_format = MultiMesh.TRANSFORM_3D
-		multimesh.mesh = model
-		multimesh.instance_count = chosen.size()
-		for i in chosen.size():
-			var cell: Vector2i = chosen[i]
+		var items: Array = []
+		for cell: Vector2i in chosen:
 			var size := 0.7 + 0.6 * _scatter(cell + Vector2i(2, 9))
 			var basis := Basis(Vector3.UP, _scatter(cell + Vector2i(4, 1)) * TAU).scaled(Vector3.ONE * size)
 			var nudge := Vector3(_scatter(cell + Vector2i(8, 2)) - 0.5, 0.0, _scatter(cell + Vector2i(1, 6)) - 0.5) * 0.5
-			multimesh.set_instance_transform(i, Transform3D(basis, Grid.cell_to_world(cell) + nudge))
-			_scatter_index[cell] = [multimesh, i]
-		var instance := MultiMeshInstance3D.new()
-		instance.multimesh = multimesh
-		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(instance)
+			items.append([cell, Transform3D(basis, Grid.cell_to_world(cell) + nudge)])
+		_add_in_chunks(model, items, _scatter_index, false)
+
+
+## Broken rock lying against the foot of cliffs, on some of the open cells beside them.
+func _add_crags(cells: Array) -> void:
+	var model := Models.find("scatter_crag")
+	if model == null:
+		return
+	var items: Array = []
+	for cell: Vector2i in cells:
+		if _scatter_index.has(cell) or grid.in_keep(cell) or _scatter(cell + Vector2i(21, 8)) > CRAG_SHARE:
+			continue
+		for offset: Vector2i in Grid.NEIGHBORS:
+			if _same_terrain(cell + offset, Grid.Terrain.ROCK):
+				var basis := Basis(Vector3.UP, _scatter(cell + Vector2i(4, 12)) * TAU).scaled(Vector3.ONE * (0.75 + 0.6 * _scatter(cell + Vector2i(6, 2))))
+				items.append([cell, Transform3D(basis, Grid.cell_to_world(cell) + Vector3(offset.x, 0.0, offset.y) * 0.46)])
+				break
+	_add_in_chunks(model, items, _scatter_index, true)
 
 
 func _flat(color: Color) -> StandardMaterial3D:
@@ -548,12 +599,8 @@ func _add_trees(cells: Array) -> void:
 		var standing: Array = by_kind[kind]
 		if standing.is_empty():
 			continue
-		var multimesh := MultiMesh.new()
-		multimesh.transform_format = MultiMesh.TRANSFORM_3D
-		multimesh.mesh = meshes[kind]
-		multimesh.instance_count = standing.size()
-		for i in standing.size():
-			var cell: Vector2i = standing[i]
+		var items: Array = []
+		for cell: Vector2i in standing:
 			# Size, turn and place vary by position so a forest does not look stamped.
 			var tall := 0.8 + 0.5 * _scatter(cell)
 			var wide := 0.85 + 0.3 * _scatter(cell + Vector2i(3, 17))
@@ -561,11 +608,8 @@ func _add_trees(cells: Array) -> void:
 			var nudge := Vector3(_scatter(cell + Vector2i(9, 4)) - 0.5, 0.0, _scatter(cell + Vector2i(2, 15)) - 0.5) * 0.3
 			# The models stand on their origin; the fallback cone is centred on it.
 			var lift := 0.0 if has_models else TREE_HEIGHT * tall * 0.5
-			multimesh.set_instance_transform(i, Transform3D(basis, Grid.cell_to_world(cell) + nudge + Vector3(0.0, lift, 0.0)))
-			_tree_index[cell] = [multimesh, i]
-		var instance := MultiMeshInstance3D.new()
-		instance.multimesh = multimesh
-		add_child(instance)
+			items.append([cell, Transform3D(basis, Grid.cell_to_world(cell) + nudge + Vector3(0.0, lift, 0.0))])
+		_add_in_chunks(meshes[kind], items, _tree_index, true)
 	# A stump for every tree, out of sight until it is felled.
 	var stump := Models.find("stump")
 	if stump != null:
@@ -634,19 +678,20 @@ func _on_structure_added(cell: Vector2i) -> void:
 			below.position.y = base_height * 0.5
 		below.position.y -= base_y + base_height if model != null else base_y + base_height + height * 0.5
 		base_y += base_height
-	var part_model := Models.find(structure.type + "_part") if MOVING.has(structure.type) else null
-	var still_model := Models.find(structure.type + "_base") if part_model != null else null
+	var rules: Array = MOVING.get(structure.type, [])
+	var still_model := Models.find(structure.type + "_base") if not rules.is_empty() else null
 	if model != null:
 		node.mesh = still_model if still_model != null else model
 		if still_model != null:
-			var rule: Dictionary = MOVING[structure.type]
-			var part := MeshInstance3D.new()
-			part.name = PART_NAME
-			part.mesh = part_model
-			part.position = rule.get("pivot", Vector3.ZERO)
-			node.add_child(part)
-			_moving[cell] = {"part": part, "kind": rule.kind, "rule": rule, "left": 0.0, "yaw": 0.0}
-			_pose(_moving[cell])
+			var parts: Array = []
+			for rule: Dictionary in rules:
+				var part := MeshInstance3D.new()
+				part.mesh = Models.find("%s_%s" % [structure.type, rule.part])
+				# What is loaded into a weapon rides on it.
+				(parts[-1].node if rule.kind == "load" else node).add_child(part)
+				parts.append({"node": part, "rule": rule})
+			_moving[cell] = {"parts": parts, "left": 0.0, "yaw": 0.0, "side": 0.0, "time": _scatter(cell) * TAU}
+			_pose(_moving[cell], 0.0)
 		node.position = Grid.center_of(cell, def) + Vector3(0.0, base_y, 0.0)
 		node.scale = model_scale(def, model)
 		top = model.get_aabb().end.y
@@ -717,11 +762,16 @@ func _on_structure_removed(cell: Vector2i) -> void:
 		_link(cell + offset)
 
 
-## The trap or tower at this cell went off: its moving part plays its move.
-func strike(cell: Vector2i) -> void:
+## The trap or tower at this cell went off: its moving parts play their move,
+## toward the first of the cells that were hit where that matters.
+func strike(cell: Vector2i, hit_cells: Array = []) -> void:
 	var moving = _moving.get(grid.origin(cell))
-	if moving != null:
-		moving.left = MOVE_SECONDS
+	if moving == null:
+		return
+	moving.left = MOVE_SECONDS
+	if not hit_cells.is_empty():
+		var way: Vector2i = hit_cells[0] - cell
+		moving.side = atan2(float(way.x), float(way.y))
 
 
 ## The tower at this cell shot at this enemy (anything with `pos` in cells and
@@ -729,11 +779,12 @@ func strike(cell: Vector2i) -> void:
 ## points, kicks back, and keeps following that enemy until the next shot.
 func aim(cell: Vector2i, enemy) -> void:
 	var moving = _moving.get(grid.origin(cell))
-	if moving == null or moving.kind != "aim":
+	if moving == null or moving.parts[0].rule.kind != "aim":
 		return
+	var part: MeshInstance3D = moving.parts[0].node
 	moving["target"] = enemy
-	moving.yaw = _yaw_to(moving.part, enemy)
-	moving.part.rotation.y = moving.yaw
+	moving.yaw = _yaw_to(part, enemy)
+	part.rotation.y = moving.yaw
 	moving.left = MOVE_SECONDS
 
 
@@ -746,46 +797,73 @@ func _process(delta: float) -> void:
 	delta *= time_scale
 	if delta <= 0.0:
 		return
+	_clock += delta
+	Models.set_clock(_clock)
 	for cell in _moving:
 		var moving: Dictionary = _moving[cell]
-		if moving.kind == "spin":
-			# Only while enemies are on it; each cut keeps it going, then it runs down.
-			if moving.left > 0.0:
-				moving.part.rotate_y(float(moving.rule.speed) * minf(1.0, moving.left / MOVE_SECONDS * 2.0) * delta)
-				moving.left = maxf(moving.left - delta, 0.0)
-		elif moving.left > 0.0 or moving.kind == "aim":
-			moving.left = maxf(moving.left - delta, 0.0)
-			if moving.kind == "aim":
-				var target = moving.get("target")
-				if target != null and target.hp > 0.0:
-					moving.yaw = _yaw_to(moving.part, target)
-				moving.part.rotation.y = lerp_angle(moving.part.rotation.y, moving.yaw, minf(1.0, AIM_TURN * delta))
-			_pose(moving)
+		var kind: String = moving.parts[0].rule.kind
+		if moving.left <= 0.0 and kind != "aim" and kind != "turn" and kind != "sway":
+			continue
+		moving.left = maxf(moving.left - delta, 0.0)
+		if kind == "aim":
+			var part: MeshInstance3D = moving.parts[0].node
+			var target = moving.get("target")
+			if target != null and target.hp > 0.0:
+				moving.yaw = _yaw_to(part, target)
+			elif moving.left <= 0.0 and absf(angle_difference(part.rotation.y, moving.yaw)) < 0.001:
+				continue
+			part.rotation.y = lerp_angle(part.rotation.y, moving.yaw, minf(1.0, AIM_TURN * delta))
+		_pose(moving, delta)
 
 
-## Puts a moving part where it belongs "left" seconds before it is at rest again.
-func _pose(moving: Dictionary) -> void:
-	var part: MeshInstance3D = moving.part
-	var rule: Dictionary = moving.rule
-	var pivot: Vector3 = rule.get("pivot", Vector3.ZERO)
+## Puts the moving parts where they belong "left" seconds before they are at rest again.
+func _pose(moving: Dictionary, delta: float) -> void:
 	var left: float = moving.left / MOVE_SECONDS
-	# Out at once, held for a moment, then easing back.
-	var out := clampf(left * 2.5, 0.0, 1.0)
-	match moving.kind:
-		"aim":
-			var back := Vector3(sin(part.rotation.y), 0.0, cos(part.rotation.y)) * -float(rule.get("kick", 0.0)) * left * left
-			part.position = pivot + back
-		"pop":
-			part.position = pivot + Vector3(0.0, -float(rule.by) * (1.0 - out), 0.0)
-		"drop":
-			part.position = pivot + Vector3(0.0, -float(rule.by) * out, 0.0)
-			part.scale = Vector3(1.0 - 0.5 * out, 1.0, 1.0)
-		"swing":
-			part.rotation.x = sin((1.0 - left) * SWING_SPEED) * SWING_ANGLE * left
-		"thrust":
-			part.scale = Vector3(1.0 + float(rule.by) * out, 1.0, 1.0 + float(rule.by) * out)
-		"launch":
-			part.scale = Vector3.ONE * (1.0 - out)
+	# Time since it went off, 0 to 1.
+	var gone := 1.0 - left
+	# Out at once with a little overshoot, held for a moment, then easing back.
+	var out := smoothstep(0.0, 0.55, left)
+	var snap := out * (1.0 + 0.18 * sin(minf(gone * 14.0, PI)))
+	if moving.left <= 0.0:
+		snap = 0.0
+	for entry: Dictionary in moving.parts:
+		var part: MeshInstance3D = entry.node
+		var rule: Dictionary = entry.rule
+		var pivot: Vector3 = rule.get("at", Vector3.ZERO)
+		match rule.kind:
+			"spin":
+				part.rotate_y(float(rule.speed) * minf(1.0, left * 2.0) * delta)
+			"aim":
+				var back := Vector3(sin(part.rotation.y), 0.0, cos(part.rotation.y)) * -float(rule.get("kick", 0.0)) * left * left
+				part.position = pivot + back
+				part.rotation.x = -0.12 * left * left
+			"load":
+				# The next one is laid in once the weapon has settled.
+				part.visible = left < 0.55
+				part.position = Vector3(0.0, 0.0, -float(rule.by) * smoothstep(0.0, 0.55, left))
+			"pop":
+				part.position = pivot + Vector3(0.0, -float(rule.by) * (1.0 - snap), 0.0)
+			"hinge":
+				part.transform = Transform3D(Basis(rule.axis, float(rule.angle) * minf(snap, 1.06)), pivot)
+			"flare":
+				var low: float = rule.low
+				part.scale = Vector3(lerpf(0.7, 1.0, out), lerpf(low, 1.25, snap), lerpf(0.7, 1.0, out))
+			"swing":
+				# Flung out on a longer chain toward what it hits, then swinging out.
+				var angle := sin(gone * SWING_SPEED) * SWING_ANGLE * left
+				part.transform = Transform3D(Basis(Vector3.UP, moving.side) * Basis(Vector3.RIGHT, -angle) * Basis.from_scale(Vector3(1.0, 1.0 + 0.9 * maxf(sin(gone * SWING_SPEED), 0.0) * left, 1.0)), pivot)
+			"thrust":
+				part.transform = Transform3D(Basis(Vector3.UP, moving.side), pivot + Vector3(sin(moving.side), 0.0, cos(moving.side)) * float(rule.by) * minf(snap, 1.1))
+			"launch":
+				part.position = pivot
+				part.scale = Vector3.ONE * maxf(1.0 - smoothstep(0.0, 0.3, left), 0.001)
+			"turn":
+				part.position = pivot
+				part.rotate(rule.axis, float(rule.speed) * delta)
+			"sway":
+				moving.time += delta * float(rule.speed)
+				part.position = pivot
+				part.rotation.y = sin(moving.time) * float(rule.angle)
 
 
 ## Structures marked "connects" (barricades) are drawn joined to neighbours of
