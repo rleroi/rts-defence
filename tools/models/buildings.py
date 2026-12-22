@@ -109,7 +109,7 @@ def woodcutter(m):
             m.log((x0 - 0.07, y, z), (x1 + 0.07, y, z), 0.058, "8a5f38" if i % 2 else "7a5230", seg=7)
         for x in (x0, x1):
             m.log((x, y0 - 0.07, z + 0.05), (x, y1 + 0.07, z + 0.05), 0.058, "7a5230" if i % 2 else "8a5f38", seg=7)
-    m.gable(1.02, 0.98, 0.42, (-0.39, 0.385, 0.66), "7c8a4a", over=0.09, rows=4, mat="thatch", ends="8a5f38")
+    m.gable(1.02, 0.98, 0.42, (-0.39, 0.385, 0.66), "9c854a", over=0.09, rows=4, mat="thatch", ends="8a5f38")
     door(m, (-0.52, -0.105, 0.09), 0.2, 0.34)
     window(m, (-0.1, -0.1, 0.38), (0, -1), (0.15, 0.14))
     m.box((0.16, 0.16, 0.62), (-0.72, 0.6, 0.98), GREY, mat="stone", bevel=0.015)

@@ -419,7 +419,7 @@ def ram(m):
                 m.box((0.012, 0.27, 0.032), (side * 0.384, y, 0.155), "a3713a", rot=(a, 0, 0), mat="wood")
             m.cone(0.045, 0.035, 0.04, (side * 0.395, y, 0.155), "8a8e98", seg=8, rot=turn, mat="steel")
     m.on("ram")
-    m.tube([(0, -0.42, 0.42), (0, 0.48, 0.42)], 0.1, "8a5a2e", seg=9, mat="bark")
+    m.tube([(0, -0.42, 0.42), (0, 0.48, 0.42)], 0.1, "8a5a2e", seg=9, mat="bark_y")
     for y in (-0.25, 0.1, 0.38):
         m.cone(0.108, 0.108, 0.045, (0, y, 0.42), "4a4d55", seg=10, rot=(math.pi / 2, 0, 0), mat="iron")
     # An iron ram's head with curled horns.

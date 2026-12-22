@@ -30,6 +30,8 @@ LIMBS = {
 MATERIALS = {
     "plain": 0, "stone": 1, "wood": 2, "iron": 3, "steel": 4, "roof": 5, "cloth": 6, "skin": 7,
     "leaf": 8, "glow": 9, "thatch": 10, "leather": 11, "gold": 12, "bark": 13, "plaster": 14, "wet": 15, "rock": 16,
+    # Bark on lying trunks: the grooves run along X or Y instead of up.
+    "bark_x": 17, "bark_y": 18,
 }
 
 OUT = ""
@@ -344,6 +346,8 @@ class Model:
         way = end - start
         turn = Vector((0, 0, 1)).rotation_difference(way).to_euler()
         middle = (start + end) / 2
+        if mat == "bark" and abs(way.z) < max(abs(way.x), abs(way.y)):
+            mat = "bark_x" if abs(way.x) > abs(way.y) else "bark_y"
         self.cone(radius, radius * 0.94, way.length, middle, color, seg=seg, rot=turn, mat=mat, bevel=radius * 0.15)
         for tip in (start, end):
             self.cone(radius * 0.8, radius * 0.8, 0.006, tip + (tip - middle).normalized() * 0.002, cut, seg=seg, rot=turn, mat="plain", bevel=0)

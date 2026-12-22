@@ -5,7 +5,8 @@ extends RefCounted
 
 const PATH := "res://assets/placeholder/placeholder_model_%s.glb"
 ## Texture of the model shader -> file it comes from (placeholder_texture_<name>.png).
-const TEXTURES := {"masonry_texture": "masonry", "wood_texture": "wood", "iron_texture": "iron", "roof_texture": "roof", "rock_texture": "rock"}
+const TEXTURES := {"masonry_texture": "masonry", "wood_texture": "wood", "iron_texture": "iron", "roof_texture": "roof", "rock_texture": "rock",
+		"bark_texture": "bark", "cloth_texture": "cloth", "leather_texture": "leather", "leaves_texture": "leaves", "plaster_texture": "plaster", "thatch_texture": "thatch"}
 
 static var _cache: Dictionary = {}
 static var _material: Material

@@ -17,6 +17,12 @@ uniform sampler2D wood_texture : source_color, filter_linear_mipmap_anisotropic,
 uniform sampler2D iron_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D roof_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D bark_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D cloth_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D leather_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D leaves_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D plaster_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D thatch_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool has_textures = false;
 // Game time: stands still while the game is paused and runs along at 4x.
 uniform float clock = 0.0;
@@ -132,11 +138,23 @@ void vertex() {
 	}
 }
 
-float laid(sampler2D tex, vec3 weight, float size) {
+// Images stand upright on the sides: v runs down.
+float laid_at(sampler2D tex, vec3 at, vec3 weight, float size) {
 	const vec3 LUM = vec3(0.3, 0.55, 0.15);
-	return dot(texture(tex, model_pos.zy / size).rgb, LUM) * weight.x
-			+ dot(texture(tex, model_pos.xz / size).rgb, LUM) * weight.y
-			+ dot(texture(tex, model_pos.xy / size).rgb, LUM) * weight.z;
+	return dot(texture(tex, vec2(at.z, -at.y) / size).rgb, LUM) * weight.x
+			+ dot(texture(tex, at.xz / size).rgb, LUM) * weight.y
+			+ dot(texture(tex, vec2(at.x, -at.y) / size).rgb, LUM) * weight.z;
+}
+
+float laid(sampler2D tex, vec3 weight, float size) {
+	return laid_at(tex, model_pos, weight, size);
+}
+
+// Tiles and thatch: the rows run level and hang down the slope.
+float hung(sampler2D tex, vec3 facing, float size) {
+	vec2 level_way = normalize(vec2(-facing.z, facing.x) + vec2(0.0001));
+	vec2 at = vec2(dot(model_pos.xz, level_way), -model_pos.y / max(sqrt(max(1.0 - facing.y * facing.y, 0.0)), 0.3));
+	return dot(texture(tex, at / size).rgb, vec3(0.3, 0.55, 0.15));
 }
 
 float hash(vec3 p) {
@@ -166,10 +184,19 @@ void fragment() {
 	if (kind == 1) {
 		if (has_textures) shade = mix(1.0, laid(masonry_texture, weight, 2.2) / 0.31, 0.8);
 		bump = 0.02;
-	} else if (kind == 2 || kind == 13) {
-		if (has_textures) shade = mix(1.0, laid(wood_texture, weight, kind == 2 ? 1.1 : 0.7) / 0.115, 0.7);
+	} else if (kind == 2) {
+		if (has_textures) shade = mix(1.0, laid(wood_texture, weight, 1.1) / 0.115, 0.7);
 		bump = 0.012;
 		rough = 0.78;
+	} else if (kind == 13 || kind == 17 || kind == 18) {
+		// The grooves run along the trunk: up, or along X or Y (Z here) when it lies down.
+		if (has_textures) {
+			vec3 at = kind == 13 ? model_pos : (kind == 17 ? model_pos.yxz : model_pos.xzy);
+			vec3 side = kind == 13 ? weight : (kind == 17 ? weight.yxz : weight.xzy);
+			shade = mix(1.0, laid_at(bark_texture, at, side, 0.55) / 0.086, 0.7);
+		}
+		bump = 0.015;
+		rough = 0.9;
 	} else if (kind == 3) {
 		if (has_textures) shade = mix(1.0, laid(iron_texture, weight, 0.9) / 0.045, 0.6);
 		rough = 0.45;
@@ -182,16 +209,11 @@ void fragment() {
 		metal = 0.6;
 		shine = 0.6;
 	} else if (kind == 5) {
-		if (has_textures) {
-			// Tiles: the rows run level and hang down the slope.
-			vec2 level_way = normalize(vec2(-facing.z, facing.x) + vec2(0.0001));
-			vec2 at = vec2(dot(model_pos.xz, level_way), -model_pos.y / max(sqrt(max(1.0 - facing.y * facing.y, 0.0)), 0.3));
-			shade = mix(1.0, dot(texture(roof_texture, at / 1.1).rgb, vec3(0.3, 0.55, 0.15)) / 0.17, 0.75);
-		}
+		if (has_textures) shade = mix(1.0, hung(roof_texture, facing, 1.1) / 0.17, 0.75);
 		bump = 0.02;
 		rough = 0.7;
 	} else if (kind == 6) {
-		shade = 0.9 + 0.2 * grain(model_pos * 55.0);
+		if (has_textures) shade = mix(1.0, laid(cloth_texture, weight, 0.42) / 0.251, 0.6);
 		rough = 0.95;
 		shine = 0.1;
 		rim = 0.25;
@@ -200,7 +222,8 @@ void fragment() {
 		rough = 0.6;
 		rim = 0.45;
 	} else if (kind == 8) {
-		shade = 0.75 + 0.5 * grain(model_pos * 14.0);
+		if (has_textures) shade = mix(1.0, laid(leaves_texture, weight, 0.8) / 0.031, 0.6);
+		bump = 0.02;
 		rough = 0.8;
 		shine = 0.2;
 		rim = 0.35;
@@ -210,12 +233,13 @@ void fragment() {
 		if (heat >= 0.0) light *= mix(vec3(1.0, 2.2, 3.0), vec3(1.0, 0.55, 0.3), smoothstep(0.0, 0.3, heat));
 		glow = light * 1.5 * shade;
 	} else if (kind == 10) {
-		shade = 0.62 + 0.76 * grain(model_pos * vec3(70.0, 9.0, 70.0));
+		// Straw roofs hang in rows; hats, ropes and sheaves just look like straw.
+		if (has_textures) shade = mix(1.0, hung(thatch_texture, facing, 0.75) / 0.285, 0.75);
 		rough = 0.95;
 		shine = 0.1;
 		bump = 0.006;
 	} else if (kind == 11) {
-		shade = 0.82 + 0.36 * grain(model_pos * 34.0);
+		if (has_textures) shade = mix(1.0, laid(leather_texture, weight, 0.6) / 0.101, 0.7);
 		rough = 0.65;
 		rim = 0.2;
 	} else if (kind == 12) {
@@ -223,7 +247,9 @@ void fragment() {
 		metal = 0.55;
 		shine = 0.7;
 	} else if (kind == 14) {
-		shade = 0.82 + 0.36 * grain(model_pos * 11.0);
+		if (has_textures) shade = mix(1.0, laid(plaster_texture, weight, 0.9) / 0.637, 0.9);
+		rough = 0.95;
+		shine = 0.1;
 	} else if (kind == 15) {
 		rough = 0.08;
 		shine = 0.8;
@@ -249,6 +275,8 @@ void fragment() {
 	if (kind == 7 || kind == 6) {
 		// Living colours: a little earth in them, darker toward the feet.
 		color = mix(vec3(dot(color, vec3(0.3, 0.59, 0.11))) * vec3(1.06, 1.0, 0.9), color, 0.86) * 1.25;
+		// White cloth in the sun must not start to glow.
+		color = min(color, vec3(0.72));
 	}
 	float flash = clamp(1.0 - COLOR.a, 0.0, 1.0);
 	ALBEDO = mix(color, vec3(1.0), flash * 0.3);

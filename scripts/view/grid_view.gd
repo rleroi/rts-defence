@@ -164,6 +164,9 @@ func _build_terrain() -> void:
 		rock.set_shader_parameter("textured", true)
 		rock.set_shader_parameter("top_texture", Models.texture("rock"))
 		rock.set_shader_parameter("side_texture", Models.texture("cliff"))
+		if Models.texture("crag") != null:
+			rock.set_shader_parameter("crag_texture", Models.texture("crag"))
+			rock.set_shader_parameter("has_crag", true)
 	var rock_material: Material = rock if rock != null else _flat(ROCK_COLOR)
 	_add_rock(by_terrain.get(Grid.Terrain.ROCK, []), rock_material)
 	_add_crags(by_terrain.get(Grid.Terrain.FLOOR, []))

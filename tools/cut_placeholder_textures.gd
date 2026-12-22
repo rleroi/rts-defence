@@ -15,7 +15,16 @@ const WHOLE := {
 	"roof": "res://assets/placeholder/source/placeholder_texture_roof.jpeg",
 	"wood": "res://assets/placeholder/source/placeholder_texture_wood.jpeg",
 	"iron": "res://assets/placeholder/source/placeholder_texture_iron.jpeg",
+	"crag": "res://assets/placeholder/source/placeholder_texture_crag.jpeg",
+	"bark": "res://assets/placeholder/source/placeholder_texture_bark.jpeg",
+	"cloth": "res://assets/placeholder/source/placeholder_texture_cloth.jpeg",
+	"leather": "res://assets/placeholder/source/placeholder_texture_leather.jpeg",
+	"leaves": "res://assets/placeholder/source/placeholder_texture_leaves.jpeg",
+	"plaster": "res://assets/placeholder/source/placeholder_texture_plaster.jpeg",
+	"thatch": "res://assets/placeholder/source/placeholder_texture_thatch.jpeg",
 }
+## Only ever seen small, on models: half size is plenty.
+const HALVED := ["bark", "cloth", "leather", "leaves", "plaster", "thatch"]
 const STRIPS := {"grass": [4, 200], "dirt": [212, 404], "road": [416, 608], "rock": [622, 814], "cliff": [828, 1020]}
 const TOP := 4
 const BOTTOM := 1020
@@ -32,6 +41,17 @@ func _init() -> void:
 	for whole_name: String in WHOLE:
 		var image := Image.new()
 		image.load_jpg_from_buffer(FileAccess.get_file_as_bytes(WHOLE[whole_name]))
+		if whole_name in HALVED:
+			image.resize(image.get_width() / 2, image.get_height() / 2, Image.INTERPOLATE_LANCZOS)
 		image.save_png(TARGET % whole_name)
+		# Raw file in exports, see CLAUDE.md on release builds.
+		var note := FileAccess.open((TARGET % whole_name) + ".import", FileAccess.WRITE)
+		note.store_string("[remap]\n\nimporter=\"keep\"\n")
+		# What the model shader takes as "no change" for this texture.
+		var level := 0.0
+		for i in 4096:
+			var c := image.get_pixel((i * 31) % image.get_width(), (i * 97) % image.get_height()).srgb_to_linear()
+			level += (c.r * 0.3 + c.g * 0.55 + c.b * 0.15) / 4096.0
+		print("  level %.3f" % level)
 		print("%s  %dx%d" % [TARGET % whole_name, image.get_width(), image.get_height()])
 	quit()

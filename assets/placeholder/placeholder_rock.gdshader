@@ -10,6 +10,10 @@ uniform vec3 color_side_light : source_color = vec3(0.34, 0.35, 0.37);
 uniform bool textured = false;
 uniform sampler2D top_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D side_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+// Stacked blocks for the sides: a square that tiles, crag_size cells wide.
+uniform bool has_crag = false;
+uniform sampler2D crag_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float crag_size = 2.6;
 uniform vec2 strip_cells = vec2(4.0, 20.0);
 uniform float height = 1.3;
 // Where water, rock and roads lie (grid_view._terrain_mask): red water, green rock, blue road, each
@@ -74,6 +78,9 @@ void fragment() {
 		top = mix(near, far, smoothstep(0.3, 0.7, blotch)) * mix(0.85, 1.05, blotch);
 		// The cliff strip stands upright on the sides, one strip width per rock height.
 		side = texture(side_texture, strip_uv(vec2(world_pos.y * 2.0, along), vec2(4.0, 12.0))).rgb * 0.8;
+		if (has_crag) {
+			side = texture(crag_texture, vec2(along, -world_pos.y) / crag_size).rgb * 1.15;
+		}
 	}
 	// Worn, lighter rim along the top edge; sides darker toward the foot.
 	top *= 1.0 + (1.0 - smoothstep(0.0, 0.4, edge_distance(p).y)) * 0.22;
